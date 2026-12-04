@@ -1,0 +1,23 @@
+name: Core build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['tools/build_core.py', 'Makefile', '.github/workflows/core.yml']
+permissions:
+  contents: read
+jobs:
+  core:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: sudo apt-get update && sudo apt-get install -y dosbox xvfb xauth
+      - run: make core
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: core-build
+          path: |
+            build/core/*.LOG
+            build/core/*.MAP
+            build/system/

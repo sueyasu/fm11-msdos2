@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Build the MS-DOS 2.11 OEM kernel and shell on Linux using DOSBox."""
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import shutil
+import struct
+import subprocess
+import sys
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+UP = ROOT / "upstream"
+WORK = ROOT / "build" / "core"
+DEPS = ROOT / "build" / "deps"
+OUT = ROOT / "build" / "system"
+MS_PIN = "2d04cacc5322951f187bb17e017c12920ac8ebe2"
+PCJS_PIN = "c0fbf5d1e5e62157f3f4448b6a8acc3cf731049e"
+
+def blob_sha(data):
+    return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+
+def dependency(name, url, sha):
+    DEPS.mkdir(parents=True, exist_ok=True)
+    p = DEPS / name
+    if not p.exists():
+        data = urllib.request.urlopen(url, timeout=60).read()
+        if blob_sha(data) != sha:
+            raise RuntimeError("Dependency SHA mismatch: " + name)
+        p.write_bytes(data)
+    if blob_sha(p.read_bytes()) != sha:
+        raise RuntimeError("Dependency SHA mismatch: " + name)
+    return p
+
+def clean(data):
+    # DOS EOF/padding; preserve embedded bytes, including form feeds.
+    data = data.split(b"\x1a", 1)[0]
+    data = data.rstrip(b"\0\r\n\x1b ")
+    # Some originals end in NUL padding followed by CR/LF/ESC.
+    data = data.rstrip(b"\0\r\n\x1b ")
+    return data.replace(b"\r\n", b"\n").replace(b"\r", b"\n") + b"\n"
+
+def write_text(path, data):
+    path.write_bytes(data.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+
+def edit(path, pattern, replacement, count=1):
+    data = path.read_bytes().replace(b"\r\n", b"\n")
+    data, n = re.subn(pattern, replacement, data, flags=re.M | re.I)
+    if n != count:
+        raise RuntimeError(f"{path.name}: expected {count} replacements, got {n}")
+    write_text(path, data)
+
+def modules(name):
+    data = clean((UP / "source" / name).read_bytes()).decode("ascii")
+    return re.findall(r"[A-Za-z0-9]+", data.split(";")[0].upper())
+
+def prepare():
+    subprocess.run([sys.executable, str(ROOT / "tools/import_upstream.py"), "--check"], check=True)
+    if WORK.exists():
+        shutil.rmtree(WORK)
+    WORK.mkdir(parents=True)
+    for p in (UP / "source").glob("*.ASM"):
+        if "_v211" not in p.name:
+            write_text(WORK / p.name, clean(p.read_bytes()))
+    for name in ("DOSMAC", "DOSSYM"):
+        write_text(WORK / (name + ".ASM"), clean((UP / "source" / (name + "_v211.ASM")).read_bytes()))
+    # Retain both spellings because the OEM sources use ISIBM.
+    edit(WORK / "DEVSYM.ASM", rb"^(ISIBM[ \t]+EQU[^\n]*)$", rb"\1\nISSPEC EQU ISIBM")
+    for name in ("STDSW.ASM", "COMSW.ASM"):
+        p = WORK / name
+        edit(p, rb"^(MSVER[ \t]+EQU[ \t]+)false\b", rb"\1TRUE")
+        if name == "STDSW.ASM":
+            edit(p, rb"^(IBM[ \t]+EQU[ \t]+)true\b", rb"\1FALSE")
+        else:
+            edit(p, rb"^(IBMVER[ \t]+EQU[ \t]+)true\b", rb"\1FALSE")
+    # MS style MSCODE already receives IBM from STDSW; its fallback is guarded.
+    # Reconstructed missing kernel module, obtained separately (not vendored).
+    base = "https://raw.githubusercontent.com/jeffpar/pcjs/" + PCJS_PIN + "/software/pcx86/sys/dos/microsoft/2.11/src/MSDOS/"
+    for name, sha in (("IO.ASM", "176431240a7494f2eabf3957a6e1c3faeca1dfc4"),
+                      ("IO2.ASM", "f104db8cf87bc1f101aa48522efcd3381543d78d")):
+        write_text(WORK / name, clean(dependency(name, base + name, sha).read_bytes()))
+    edit(WORK / "STDIO.ASM", rb"^INCLUDE IO\.ASM$", b"CODE SEGMENT BYTE PUBLIC 'CODE'\nINCLUDE IO.ASM\nINCLUDE STRIN.ASM\nINCLUDE IO2.ASM\nCODE ENDS\nEND")
+    masm = dependency("MASM.EXE", "https://raw.githubusercontent.com/microsoft/MS-DOS/" + MS_PIN + "/v4.0/src/TOOLS/MASM.EXE", "eacbb6312af49633d2228d0baacb1e9a0a5efc97")
+    shutil.copyfile(masm, WORK / "MASM.EXE")
+    for name in ("LINK.EXE", "EXE2BIN.EXE"):
+        shutil.copyfile(UP / "bin" / name, WORK / name)
+    kernel, shell = modules("DOSLINK"), modules("COMLINK")
+    commands = ["@echo off"]
+    for name in kernel + shell:
+        commands += [f"MASM {name}.ASM,{name}.OBJ,{name}.LST; > {name}.LOG",
+                     "if errorlevel 1 goto fail"]
+    for name, objs, ext in (("MSDOS", kernel, "SYS"), ("COMMAND", shell, "COM")):
+        # Response file avoids DOS's 127-character command-tail limit.
+        groups = [objs[i:i+6] for i in range(0, len(objs), 6)]
+        response = " +\n".join(" ".join(x + ".OBJ" for x in group) for group in groups)
+        write_text(WORK / (name + ".LRF"), (response + "\n" + name + ".EXE\n" + name + ".MAP\n;\n").encode("ascii"))
+        commands += [f"LINK @{name}.LRF > {name}L.LOG",
+                     f"if not exist {name}.EXE goto fail",
+                     f"EXE2BIN {name}.EXE {name}.{ext} > {name}B.LOG",
+                     f"if errorlevel 1 goto fail",
+                     f"if not exist {name}.{ext} goto fail"]
+    commands += ["echo OK>SUCCESS.TXT", "goto done", ":fail", "echo FAIL>FAILED.TXT", ":done", "exit"]
+    write_text(WORK / "BUILD.BAT", ("\n".join(commands) + "\n").encode("ascii"))
+
+def validate_exe(path, flat, origin):
+    raw = path.read_bytes()
+    if len(raw) < 28 or raw[:2] != b"MZ":
+        raise RuntimeError("Invalid linked executable: " + str(path))
+    last, pages, relocs, paras, _, _, ss, sp, _, ip, cs = struct.unpack_from("<11H", raw, 2)
+    end = (pages - 1) * 512 + (last or 512)
+    if relocs or cs or ss or sp or ip not in (0, origin):
+        raise RuntimeError(f"Unexpected MZ layout: {path.name}, reloc={relocs}, CS:IP={cs:x}:{ip:x}, SS:SP={ss:x}:{sp:x}")
+    if end > len(raw) or paras * 16 + origin >= end:
+        raise RuntimeError("Invalid MZ image extent")
+    if raw[paras*16+origin:end] != flat.read_bytes():
+        raise RuntimeError("EXE2BIN output differs from linked image: " + flat.name)
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--dosbox", default=os.environ.get("DOSBOX", "dosbox"))
+    args = parser.parse_args()
+    prepare()
+    if args.prepare_only:
+        return
+    OUT.mkdir(parents=True, exist_ok=True)
+    for name in ("MSDOS.SYS", "COMMAND.COM"):
+        (OUT / name).unlink(missing_ok=True)
+    command = [args.dosbox, "-c", f'mount c "{WORK}"', "-c", "c:", "-c", "BUILD.BAT", "-c", "exit"]
+    if not os.environ.get("DISPLAY"):
+        command = ["xvfb-run", "-a"] + command
+    env = dict(os.environ, SDL_AUDIODRIVER="dummy")
+    subprocess.run(command, check=True, timeout=900, env=env)
+    for log in sorted(WORK.glob("*.LOG")):
+        data = log.read_bytes().decode("cp437", errors="replace")
+        print(f"--- {log.name} ---\n{data}")
+    if not (WORK / "SUCCESS.TXT").exists():
+        raise SystemExit("DOS build failed; see build/core/*.LOG")
+    for name, ext, origin in (("MSDOS", "SYS", 0), ("COMMAND", "COM", 0x100)):
+        flat = WORK / (name + "." + ext)
+        validate_exe(WORK / (name + ".EXE"), flat, origin)
+        if not 4096 <= flat.stat().st_size < 65536:
+            raise RuntimeError("Unexpected output size: " + flat.name)
+        shutil.copyfile(flat, OUT / flat.name)
+        print(f"{OUT / flat.name}: {flat.stat().st_size} bytes")
+if __name__ == "__main__":
+    main()
