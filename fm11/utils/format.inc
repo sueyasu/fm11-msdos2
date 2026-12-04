@@ -25,7 +25,9 @@ format_volume:
     mov ah,0dh
     int 21h
     cmp byte [format_media],2
-    je .metadata
+    jne .floppy
+    jmp .metadata
+.floppy:
     mov dx,physical_msg
     mov ah,9
     int 21h

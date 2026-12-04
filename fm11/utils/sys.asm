@@ -432,7 +432,11 @@ limits dw 8192,20480,20480
 %ifdef FORMAT_BUILD
 %include 'fm11/utils/format.inc'
 %else
-help db 13,10,'Usage: SYS B: (source = current drive, target = another FM-11 volume)',13,10,'
+help db 13,10,'Usage: SYS B: (source = current drive, target = another FM-11 volume)',13,10,24h
+confirm db 13,10,'Replace target system files and boot area (Y/N)? ',24h
+failed db 13,10,'System transfer failed. Target may be incomplete.',13,10,24h
+success db 13,10,'System transferred.',13,10,24h
+%endif
 ipl2d incbin 'build/ipl_2d.bin'
 ipl2hd incbin 'build/ipl_2hd.bin'
 iplhdd incbin 'build/ipl_hdd.bin'
@@ -442,27 +446,3 @@ buffer: times 21800 db 0
 %else
 buffer: times 20481 db 0
 %endif
-
-confirm db 13,10,'Replace target system files and boot area (Y/N)? 
-ipl2d incbin 'build/ipl_2d.bin'
-ipl2hd incbin 'build/ipl_2hd.bin'
-iplhdd incbin 'build/ipl_hdd.bin'
-buffer: times 20481 db 0
-
-failed db 13,10,'System transfer failed. Target may be incomplete.',13,10,'
-ipl2d incbin 'build/ipl_2d.bin'
-ipl2hd incbin 'build/ipl_2hd.bin'
-iplhdd incbin 'build/ipl_hdd.bin'
-buffer: times 20481 db 0
-
-success db 13,10,'System transferred.',13,10,'
-ipl2d incbin 'build/ipl_2d.bin'
-ipl2hd incbin 'build/ipl_2hd.bin'
-iplhdd incbin 'build/ipl_hdd.bin'
-buffer: times 20481 db 0
-
-%endif
-ipl2d incbin 'build/ipl_2d.bin'
-ipl2hd incbin 'build/ipl_2hd.bin'
-iplhdd incbin 'build/ipl_hdd.bin'
-buffer: times 20481 db 0
