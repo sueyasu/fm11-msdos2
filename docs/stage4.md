@@ -39,4 +39,11 @@ Do not infer the physical device from the drive letter or FAT ID alone
 Do not modify upstream originals. Build FM-11 utilities separately
 and include them in the generated images once implemented.
 
-Status: design recorded; guest utilities not yet implemented.
+Stage 4-A: native SYS.COM is built by make sys and included in all boot images.
+Run SYS B: (or C:) from the source drive. Only existing native FAT12
+volumes are supported; blank media must await FORMAT. Confirm Y to
+replace the target system files and boot area. Existing other files
+are retained. A failed transfer is not transactional; retry after
+correcting the error. The 2HD physical IPL uses the FM11SYS1 resident
+hardware entry, so boot the updated IO.SYS before running SYS.
+Guest execution and build validation remain pending.

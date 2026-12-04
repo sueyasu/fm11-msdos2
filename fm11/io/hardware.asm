@@ -16,6 +16,16 @@ call near serial_in
 retf
 call near detect_ram
 retf
+; OEM SYS extension: signature at 001Ch, entry at 0024h.
+db 'FM11SYS1'
+call near boot_side_write
+retf
+boot_side_write:
+    push dx
+    mov dl,3
+    call disk_write
+    pop dx
+    ret
 ; Disk: AX=256-byte sector index, DL=media (0=2D, 1=2HD, 2=HDD), ES:DI=buffer.
 ; 2HD index zero is C0/H1/S1; the FM boot side is not exposed to DOS.
 ; Local and serial: AL character, input returns CF=1 if no character.
@@ -40,6 +50,21 @@ disk_io:
     mov [user_off],di
     mov [user_seg],es
     mov [media],dl
+    mov byte [dma_count],0xff
+    cmp dl,3
+    jne .normal
+    cmp ax,4
+    jb .boot_side
+    jmp .bad
+.boot_side:
+    mov byte [media],1
+    mov byte [dma_count],0x7f
+    mov byte [cyl],0
+    mov byte [head],0
+    inc ax
+    mov [sector],al
+    jmp .geometry
+.normal:
     cmp dl,2
     jne .floppy
     cmp ax,40320
@@ -217,7 +242,7 @@ transfer:
     mov al,0x20
     out dx,al
     inc dx
-    mov al,0xff
+    mov al,[dma_count]
     out dx,al
     xor al,al
     out dx,al
@@ -306,6 +331,7 @@ idle:
     stc
 .done:
     ret
+dma_count db 0xff
 mode db 0
 media db 0
 pos db 0xff,0xff

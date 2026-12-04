@@ -42,3 +42,7 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 ## CHKDSK
 
 `make chkdsk` は Microsoft 公式ソースの CHKDSK 2.30（DOS 2.11対応）から `build/system/CHKDSK.COM` を生成します。通常の `make` および各 boot ターゲットで全媒体のルートディレクトリに自動収録されます。起動後 `CHKDSK` を実行すると、ディスク使用量に続いて `bytes total memory` と `bytes free` が表示されます。検証時には修復オプション `/F` を付けないでください。
+
+## Stage 4-A: SYS
+
+`make sys` で `build/system/SYS.COM` を生成し、通常の起動イメージにも収録します。現在のドライブを転送元として `SYS B:` または `SYS C:` を実行します。転送先は既存のFM-11 FAT12形式に限ります。詳細は [docs/stage4.md](docs/stage4.md) を参照してください。
