@@ -1,0 +1,948 @@
+{
+  "repository": "https://github.com/microsoft/MS-DOS.git",
+  "commit": "2d04cacc5322951f187bb17e017c12920ac8ebe2",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha": "6d74843eb54e16ca0e1c906c80e6aa1be07986dd",
+      "size": 1074,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/ANSI.DOC",
+      "sha": "040d9d279d0fa3aa3f6b937977ec50a3755cdbca",
+      "size": 6784,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/CHKDSK.COM",
+      "sha": "152bc38d6d0cc92c85818848feaa461589eec64a",
+      "size": 6330,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/COMMAND.COM",
+      "sha": "820f39322f00e0cecd52568ac5505b8d1611b552",
+      "size": 15480,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/CONFIG.DOC",
+      "sha": "bfb1985d1d3255b5c2e23cbc5dc13efa600fb0e9",
+      "size": 3456,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/CREF.EXE",
+      "sha": "a88c2fa3233dcb00e01dca8140b1f6c1fec2242d",
+      "size": 13824,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/DEBUG.COM",
+      "sha": "41d127b04cb1dfa3e3f8238480adb2488bf7beec",
+      "size": 11764,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/DEVDRIV.DOC",
+      "sha": "3c82793823efc75da7be076448733d0646dd42e7",
+      "size": 37888,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/DISKCOPY.COM",
+      "sha": "ea4e0d2fc91db189770c5b0a7b673573dc3a78a5",
+      "size": 1419,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/DOSPATCH.TXT",
+      "sha": "20ebd9535a7cf5bff68133b1e97f05b9e2d94daa",
+      "size": 2485,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/EDLIN.COM",
+      "sha": "81e097b969951ce42e33d46a9b8a2be220304f2f",
+      "size": 4389,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/EXE2BIN.EXE",
+      "sha": "f4b0dd75e16d7697f38758d448d6d21cc20ecb6e",
+      "size": 1649,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/FC.EXE",
+      "sha": "aa06624e8f5665076818a615348390fcad4535d7",
+      "size": 2553,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/FILBP.PAS",
+      "sha": "71decc88c6e2f3dc05b7fa80a79e62510bb2528e",
+      "size": 6144,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/FIND.EXE",
+      "sha": "b5d07d00e2f2478ba6ddef97e1d6a93dd801ab52",
+      "size": 5796,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/FORMAT.DOC",
+      "sha": "ab47f54d17572e05f08c0c32b9d86554ce8a3b60",
+      "size": 16640,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/FORMAT.OBJ",
+      "sha": "61fe10703152887135ff8744f09b50333114d8d1",
+      "size": 4864,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/FORMES.OBJ",
+      "sha": "247f39e84b67a976b1a31bc3e287b3aa8367340f",
+      "size": 1152,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/INCOMP.DOC",
+      "sha": "6c187b625246e356308f778df8173f9b9505f09f",
+      "size": 2688,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/INT24.DOC",
+      "sha": "d38d6fa8310a1154aa6217b74f629841ebde851d",
+      "size": 4224,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/LINK.EXE",
+      "sha": "aa58151c1b8d1fe84c22bcf3b70ad8b7ea4b7062",
+      "size": 42368,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/MASM.EXE",
+      "sha": "d43bfb751a52bad45d443100dda14296764628d2",
+      "size": 77440,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/MORE.COM",
+      "sha": "b28f8070d4f0a11865b611e5c869139761f39cb8",
+      "size": 4364,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/MSDOS.SYS",
+      "sha": "803eb7004b3e3d0093d955565beff7ec39f5b8c4",
+      "size": 16690,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/PRINT.COM",
+      "sha": "b2788d378d21c610ef16063c6228825c4abb4a05",
+      "size": 3808,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/PROFIL.OBJ",
+      "sha": "66946b38a4c8aeb807f4eaadc1b36a600cb693d8",
+      "size": 2304,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/PROFILE.DOC",
+      "sha": "2d50631bee34d5f03a607a81606054700842a571",
+      "size": 3968,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/PROHST.EXE",
+      "sha": "dfa8983fbf5d4dc8a7fb33faf0e01ad832237c5d",
+      "size": 41728,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/PROHST.PAS",
+      "sha": "4ee13fc6c6e79cdfcf93f4da0c54fdb09ea0eb1f",
+      "size": 11520,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/QUICK.DOC",
+      "sha": "d443b8eda0e100b1bd49a11fcb821cc2407a4c70",
+      "size": 3456,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/README.DOC",
+      "sha": "c5bbf2566b37bc8b4d5c536354dd72858213a5cc",
+      "size": 8832,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/RECOVER.COM",
+      "sha": "fa51faefa80a6f6e4f6807e2982902587c11de9d",
+      "size": 2277,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/SORT.EXE",
+      "sha": "9e2c19a5e7817ae5d8731a487e04f4ce0ba7285c",
+      "size": 1216,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/SYS.COM",
+      "sha": "2d315d7320baa764d85dac6852f065ddc4754783",
+      "size": 850,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/SYSCALL.DOC",
+      "sha": "26d4729625981e6b239bdff8243894181d958aed",
+      "size": 59136,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/SYSIMES.OBJ",
+      "sha": "3172652e327af170404de7c9342e61201a7a361c",
+      "size": 384,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/SYSINIT.DOC",
+      "sha": "fa20d0832dbc4f6424db88f22f4f485e7dde36f0",
+      "size": 3072,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/SYSINIT.OBJ",
+      "sha": "3dc2c13b11d6bff036f8a9c4b7c0f75d371072e3",
+      "size": 3328,
+      "mode": "100644"
+    },
+    {
+      "path": "bin/UTILITY.DOC",
+      "sha": "a63793cd8f3cb3d535b9fe16daf79d666b9d3f59",
+      "size": 27776,
+      "mode": "100644"
+    },
+    {
+      "path": "source/ALLOC.ASM",
+      "sha": "7b698260f52a9ae4a0af28d72219c5b2835ca3ed",
+      "size": 11648,
+      "mode": "100644"
+    },
+    {
+      "path": "source/ANSI.txt",
+      "sha": "040d9d279d0fa3aa3f6b937977ec50a3755cdbca",
+      "size": 6784,
+      "mode": "100644"
+    },
+    {
+      "path": "source/BUF.ASM",
+      "sha": "f1ad8009f3cf8dd8be4e4c64c4b85c91fbaa6b63",
+      "size": 14208,
+      "mode": "100644"
+    },
+    {
+      "path": "source/CHKDSK.ASM",
+      "sha": "c305a1dd4d7f775739c5468d38e3a252e578156c",
+      "size": 26880,
+      "mode": "100644"
+    },
+    {
+      "path": "source/CHKMES.ASM",
+      "sha": "83af5bab4d24e63b2822c47a6b6f5f1380782670",
+      "size": 14080,
+      "mode": "100644"
+    },
+    {
+      "path": "source/CHKPROC.ASM",
+      "sha": "b003f83c0ad804d9634b94eddbe212fc77935cf9",
+      "size": 40704,
+      "mode": "100644"
+    },
+    {
+      "path": "source/COMEQU.ASM",
+      "sha": "81763fb41d9c5afd17a265284d9a69197b82f610",
+      "size": 867,
+      "mode": "100644"
+    },
+    {
+      "path": "source/COMLINK",
+      "sha": "f7dd961cf614199e08e5b067323c00d68ec407f0",
+      "size": 128,
+      "mode": "100644"
+    },
+    {
+      "path": "source/COMMAND.ASM",
+      "sha": "db2783a9fa8958163705a73f91a05e532ec5efb7",
+      "size": 23936,
+      "mode": "100644"
+    },
+    {
+      "path": "source/COMSEG.ASM",
+      "sha": "81ab3c87f596e75416b1fc974ee88aae560a4a6d",
+      "size": 744,
+      "mode": "100644"
+    },
+    {
+      "path": "source/COMSW.ASM",
+      "sha": "830585fd775788ac9b724ebc359eacb7a3ffcef3",
+      "size": 512,
+      "mode": "100644"
+    },
+    {
+      "path": "source/CONFIG.txt",
+      "sha": "bfb1985d1d3255b5c2e23cbc5dc13efa600fb0e9",
+      "size": 3456,
+      "mode": "100644"
+    },
+    {
+      "path": "source/COPY.ASM",
+      "sha": "0456a4f9d57a695190ec0a42f4a2b1dfa51ead9c",
+      "size": 20480,
+      "mode": "100644"
+    },
+    {
+      "path": "source/COPYPROC.ASM",
+      "sha": "f6e3bb1b0d7f9d032f2cf3dcc8fa7052330256e5",
+      "size": 18304,
+      "mode": "100644"
+    },
+    {
+      "path": "source/CPARSE.ASM",
+      "sha": "967efaaccbe8391d82a2a69dc931283e2742e783",
+      "size": 9472,
+      "mode": "100644"
+    },
+    {
+      "path": "source/CTRLC.ASM",
+      "sha": "054903d8859db22500e0fa653efd5a6a68b5e9b6",
+      "size": 14296,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBASM.ASM",
+      "sha": "a0fb0dbdd1e80be106925eca94651aafbe19b2a6",
+      "size": 34304,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBCOM1.ASM",
+      "sha": "8e992d97a176c9361beb97efeeba2536444d256a",
+      "size": 27008,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBCOM2.ASM",
+      "sha": "a800d4b93d91e306724f4f03682fe85c5c2a776e",
+      "size": 36087,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBCONST.ASM",
+      "sha": "e8f8c359d2595ca7279f7c02f54a692f3493cd31",
+      "size": 38912,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBDATA.ASM",
+      "sha": "fbe4a3fdd5b8dd5258989c269f8068451869b06c",
+      "size": 2816,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBEQU.ASM",
+      "sha": "5a20f017cac8c0c7c643e2f745a287e991600516",
+      "size": 1280,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBMES.ASM",
+      "sha": "791b2e5d40e316c3d8f33531871b888b18f88939",
+      "size": 5248,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBUASM.ASM",
+      "sha": "6a5312464a158d9e540d0b0fe0bc8cf333958f11",
+      "size": 21888,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEBUG.ASM",
+      "sha": "91db1cae3c3f7beba9d5317722bc772ddec16f8a",
+      "size": 22016,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEV.ASM",
+      "sha": "b640d55e940cc8ecb970d6ae6f5ff65c19460a8c",
+      "size": 12032,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEVDRIV.txt",
+      "sha": "3c82793823efc75da7be076448733d0646dd42e7",
+      "size": 37888,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DEVSYM.ASM",
+      "sha": "b648f043cd478e38c38aa8639a89f31dac444aeb",
+      "size": 2688,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DIR.ASM",
+      "sha": "d0bb84f65a0d1d2b81f42d4a471e7949fb4a76db",
+      "size": 29568,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DIRCALL.ASM",
+      "sha": "db55ab8bac774c364dc9cd73d48cc30cfbf00c3d",
+      "size": 14592,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DISK.ASM",
+      "sha": "b1acd82dce7c775aa93b022d156aea5292d2b71a",
+      "size": 38016,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DISKCOPY.ASM",
+      "sha": "56e39cbcece208d4726f17f121c082ed7cdf4b5b",
+      "size": 6656,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DISKMES.ASM",
+      "sha": "d5f0226903efc73f3ca7aaa8e2b88cc27ea9b6cf",
+      "size": 7808,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DOSLINK",
+      "sha": "9d56841bf2ac5815fa2686d93dc408176307f7a3",
+      "size": 137,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DOSMAC.ASM",
+      "sha": "35c16f1d3167ec0a51207c356981a42cf2a13ce8",
+      "size": 6656,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DOSMAC_v211.ASM",
+      "sha": "3340505f9481ce88776927d5876bf18f94cc1252",
+      "size": 4121,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DOSMES.ASM",
+      "sha": "fb3f17acd8d9413e7b2e0c12c662f0aca071cb2e",
+      "size": 14098,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DOSSEG.ASM",
+      "sha": "5d7e8c215559dd7e2344233b7769c58d23b849f2",
+      "size": 340,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DOSSYM.ASM",
+      "sha": "918ed5d12ecc5026bd5c545759f9f61ddf0cb280",
+      "size": 42112,
+      "mode": "100644"
+    },
+    {
+      "path": "source/DOSSYM_v211.ASM",
+      "sha": "106e115f75bbfd5041a1921679b9c980600e4045",
+      "size": 43924,
+      "mode": "100644"
+    },
+    {
+      "path": "source/EDLIN.ASM",
+      "sha": "f795ac4a4b87977589dccda7f5a12f5272219853",
+      "size": 55115,
+      "mode": "100644"
+    },
+    {
+      "path": "source/EDLMES.ASM",
+      "sha": "f49ed960326154ace552463d6c34087205d067c2",
+      "size": 3200,
+      "mode": "100644"
+    },
+    {
+      "path": "source/EDLPROC.ASM",
+      "sha": "0128b1d9fe2a1bec22aecf8e637b11b3787165a4",
+      "size": 13190,
+      "mode": "100644"
+    },
+    {
+      "path": "source/EXE2BIN.ASM",
+      "sha": "80deb4362bf8e4c00ac61367c9f9d4b8847658df",
+      "size": 13824,
+      "mode": "100644"
+    },
+    {
+      "path": "source/EXEC.ASM",
+      "sha": "d41acebe6109bb91673f2695d61668cf9b1bb325",
+      "size": 29976,
+      "mode": "100644"
+    },
+    {
+      "path": "source/EXEMES.ASM",
+      "sha": "542ec127572f5b51a37a1b9e3b441da55d23a458",
+      "size": 768,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FAT.ASM",
+      "sha": "b1a4863f31b643b5b0df820c33958492c5d288ec",
+      "size": 10112,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FC.ASM",
+      "sha": "21ed991fc578e087e87c89bf1831a5edf23e367d",
+      "size": 65024,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FCB.ASM",
+      "sha": "11528f79f608d63a4c1109a054781f25af5dc4d5",
+      "size": 12880,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FCMES.ASM",
+      "sha": "1fc52cb49f3bd68e1f5fa7e0b845bbbf51f2985a",
+      "size": 2048,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FIND.ASM",
+      "sha": "7c82768b6e774286bf9bec5e883000e8f97e9839",
+      "size": 39168,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FINDMES.ASM",
+      "sha": "cb120dbc0adcbb7925bf91370bba5b9f68ad252e",
+      "size": 1408,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FORMAT.ASM",
+      "sha": "694857b2546ce35b4391f566bb882bf3d3f7d381",
+      "size": 45094,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FORMAT.txt",
+      "sha": "ab47f54d17572e05f08c0c32b9d86554ce8a3b60",
+      "size": 16640,
+      "mode": "100644"
+    },
+    {
+      "path": "source/FORMES.ASM",
+      "sha": "eedae271fe1c6afb3c3398f569b307b71b4aad67",
+      "size": 4529,
+      "mode": "100644"
+    },
+    {
+      "path": "source/GENFOR.ASM",
+      "sha": "a10859302d39008fa145bd09978a4650f065a2e9",
+      "size": 4096,
+      "mode": "100644"
+    },
+    {
+      "path": "source/GETSET.ASM",
+      "sha": "289f4c84dafedec0df742243a656997c80e0f491",
+      "size": 18048,
+      "mode": "100644"
+    },
+    {
+      "path": "source/HRDDRV.ASM",
+      "sha": "672b99daaeb3fe5614e3b9e11799422892276e0a",
+      "size": 17536,
+      "mode": "100644"
+    },
+    {
+      "path": "source/IFEQU.ASM",
+      "sha": "ff5f581669474226ba3e0d62baa652f12d8489bf",
+      "size": 285,
+      "mode": "100644"
+    },
+    {
+      "path": "source/INCOMP.txt",
+      "sha": "6c187b625246e356308f778df8173f9b9505f09f",
+      "size": 2688,
+      "mode": "100644"
+    },
+    {
+      "path": "source/INIT.ASM",
+      "sha": "0ea86f51b24829e9faea37bc03a41a83bc932ce7",
+      "size": 24832,
+      "mode": "100644"
+    },
+    {
+      "path": "source/INT24.txt",
+      "sha": "d38d6fa8310a1154aa6217b74f629841ebde851d",
+      "size": 4224,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MISC.ASM",
+      "sha": "e0a5cee23c7b6332d83f7d4531b27be5bead7d15",
+      "size": 18304,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MORE.ASM",
+      "sha": "6c9bf9510681df4c1fd8ce54f0d6a0300b6a4ac9",
+      "size": 3712,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MOREMES.ASM",
+      "sha": "57c28d198e1a7c778b153009d40fc23054be7a07",
+      "size": 297,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MSCODE.ASM",
+      "sha": "c4b58bc0f189eefcb05ed9c32acf31da0fdad61c",
+      "size": 21594,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MSDATA.ASM",
+      "sha": "ed524e85e7c47e15b5583568a3c4911aa41fc6ab",
+      "size": 11520,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MSDOS.ASM",
+      "sha": "1d43531d043e7684e7c3f654f2d6802b1c244a88",
+      "size": 165,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MSHEAD.ASM",
+      "sha": "108197dba4f7a0b694bcf6954584a65c7bd15336",
+      "size": 9019,
+      "mode": "100644"
+    },
+    {
+      "path": "source/MSINIT.ASM",
+      "sha": "36edf9f529a63c9d302bee0cb54832e23eae3848",
+      "size": 13568,
+      "mode": "100644"
+    },
+    {
+      "path": "source/PCLOCK.ASM",
+      "sha": "6018bfd6481eec8ea27fccd9744cab77495342fa",
+      "size": 3200,
+      "mode": "100644"
+    },
+    {
+      "path": "source/PRINT.ASM",
+      "sha": "dd5873510d76b3d2aa26980f89e57f7ad6ad5c72",
+      "size": 48000,
+      "mode": "100644"
+    },
+    {
+      "path": "source/PRINT_v211.ASM",
+      "sha": "4585af701d4f96d889dda7fc7a57c9f29545c50f",
+      "size": 46356,
+      "mode": "100644"
+    },
+    {
+      "path": "source/PROC.ASM",
+      "sha": "abc6f9c2fda27044d21c225fd63c0f0226fe00b1",
+      "size": 3092,
+      "mode": "100644"
+    },
+    {
+      "path": "source/PROFIL.ASM",
+      "sha": "08a5ada3b3bb7182d8902fdf6053cdc2da706fa6",
+      "size": 21248,
+      "mode": "100644"
+    },
+    {
+      "path": "source/PROFILE.txt",
+      "sha": "2d50631bee34d5f03a607a81606054700842a571",
+      "size": 3968,
+      "mode": "100644"
+    },
+    {
+      "path": "source/PROHST.HLP",
+      "sha": "13880e57f302b61423484ae519814f2998dd82d9",
+      "size": 1536,
+      "mode": "100644"
+    },
+    {
+      "path": "source/QUICK.txt",
+      "sha": "d443b8eda0e100b1bd49a11fcb821cc2407a4c70",
+      "size": 3456,
+      "mode": "100644"
+    },
+    {
+      "path": "source/RDATA.ASM",
+      "sha": "7a9b3682f66c7d84a5090564944b358b0ef6a287",
+      "size": 6784,
+      "mode": "100644"
+    },
+    {
+      "path": "source/README.txt",
+      "sha": "38a95096e322a8b52bc672b0728e7f271ecda04e",
+      "size": 8831,
+      "mode": "100644"
+    },
+    {
+      "path": "source/RECMES.ASM",
+      "sha": "0723208bf80f584f0605e24b4396e2833a2cbeb2",
+      "size": 5760,
+      "mode": "100644"
+    },
+    {
+      "path": "source/RECOVER.ASM",
+      "sha": "05d27f91fa10dd5ea39cbe68dbeb8740120a06f2",
+      "size": 23808,
+      "mode": "100644"
+    },
+    {
+      "path": "source/ROM.ASM",
+      "sha": "f66898645e362de72f6bb02313c049960daed7c5",
+      "size": 14336,
+      "mode": "100644"
+    },
+    {
+      "path": "source/RUCODE.ASM",
+      "sha": "927a559ee312175972e261974bc8373fd5242589",
+      "size": 6912,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SKELIO.ASM",
+      "sha": "b2ff8e3c69d77dbd783e55cd777bb8b2e37579a9",
+      "size": 45056,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SORT.ASM",
+      "sha": "a4f39e85ca5640a82eac7e6467f86856b2a82945",
+      "size": 17099,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SORTMES.ASM",
+      "sha": "4fb6556e3e5caa390770439291a434fddfa1a205",
+      "size": 2688,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STDBUF.ASM",
+      "sha": "400280a140f93bea9c1c41c654c68c24d77fef0d",
+      "size": 256,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STDCALL.ASM",
+      "sha": "5d9d9266084f85be49a4bb45cf48a694e9d54308",
+      "size": 256,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STDCTRLC.ASM",
+      "sha": "a02d90dc2eee2af7aef763ff203f20036696e5f1",
+      "size": 256,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STDFCB.ASM",
+      "sha": "17cf4e977417031074e1f045b410efbc2d2fba5b",
+      "size": 178,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STDIO.ASM",
+      "sha": "c14c98a1b257a962b06ef1e00840a20deccd35bd",
+      "size": 194,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STDPROC.ASM",
+      "sha": "3d44849e53bc86d448d8c93225c25cb444f42b50",
+      "size": 170,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STDSW.ASM",
+      "sha": "30a8a16637b4ad8bbe831a448cad8de1e5529881",
+      "size": 1280,
+      "mode": "100644"
+    },
+    {
+      "path": "source/STRIN.ASM",
+      "sha": "2bc58fbab0f03819d232fd4f8a8ac0e9f639aae8",
+      "size": 9434,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SYS.ASM",
+      "sha": "e15758e5d6e3df5b027e437f52cea8ad5d8b50d3",
+      "size": 22784,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SYSCALL.ASM",
+      "sha": "02d38d8b183c3907c238ae41e39453457949da08",
+      "size": 20472,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SYSCALL.txt",
+      "sha": "26d4729625981e6b239bdff8243894181d958aed",
+      "size": 59136,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SYSIMES.ASM",
+      "sha": "1ff4f0d9cb2ecaa09e4ffe64b739b62ba2772883",
+      "size": 512,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SYSINIT.ASM",
+      "sha": "0c198b13e2cab9d7c8de7c5f9d0d7b19c66a33bd",
+      "size": 37644,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SYSINIT.txt",
+      "sha": "fa20d0832dbc4f6424db88f22f4f485e7dde36f0",
+      "size": 3072,
+      "mode": "100644"
+    },
+    {
+      "path": "source/SYSMES.ASM",
+      "sha": "c7dea6d5c07d6a9189159e956a1f7923fb52f42c",
+      "size": 1156,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TCODE.ASM",
+      "sha": "dfe6ca54fd3c969a77420812c8f0f706d0f0f85d",
+      "size": 33664,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TCODE2.ASM",
+      "sha": "bc2742d90ed7650ac60522f1e78c1e06896ab304",
+      "size": 13568,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TCODE3.ASM",
+      "sha": "547c937024b67c66d431bd840cb7bde542799f99",
+      "size": 16896,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TCODE4.ASM",
+      "sha": "a8c44a68677ae94ae87731f369afbbd406c51a80",
+      "size": 27392,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TCODE5.ASM",
+      "sha": "63fb3cfda31fc9cc88803743d63834b32d035c1e",
+      "size": 24576,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TDATA.ASM",
+      "sha": "9a4af2e924f2190a00ce1500e84ec09811297c2d",
+      "size": 9088,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TIME.ASM",
+      "sha": "f1e4a1cadb97a693f0f24566f580fefaefef7998",
+      "size": 7040,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TSPC.ASM",
+      "sha": "85f02e79afba750dbbe27dfe0b6dda7e16eb67e9",
+      "size": 4480,
+      "mode": "100644"
+    },
+    {
+      "path": "source/TUCODE.ASM",
+      "sha": "1a69b7758931452adcbdafbcd2d7b764154c24f2",
+      "size": 7808,
+      "mode": "100644"
+    },
+    {
+      "path": "source/UINIT.ASM",
+      "sha": "2e6bc77a94b01f9f38e4baf1892140e5deddf5ff",
+      "size": 896,
+      "mode": "100644"
+    },
+    {
+      "path": "source/UTILITY.txt",
+      "sha": "a63793cd8f3cb3d535b9fe16daf79d666b9d3f59",
+      "size": 27776,
+      "mode": "100644"
+    },
+    {
+      "path": "source/WSBAUD.BAS",
+      "sha": "cc5426c1a5e5a111a7cbbe7c112c2efc857f0876",
+      "size": 1152,
+      "mode": "100644"
+    },
+    {
+      "path": "source/WSMSGS.OVR",
+      "sha": "714ecbf2a10fa257c3489bfac545a873f1ecca1b",
+      "size": 27264,
+      "mode": "100644"
+    },
+    {
+      "path": "source/WSOVLY1.OVR",
+      "sha": "123b56e8ce519f3d2529843ff1c2e430670a29cf",
+      "size": 40960,
+      "mode": "100644"
+    },
+    {
+      "path": "source/XENIX.ASM",
+      "sha": "dd20b50ee1b9b28a867bd58a66f103cbad3534c7",
+      "size": 25984,
+      "mode": "100644"
+    },
+    {
+      "path": "source/XENIX2.ASM",
+      "sha": "1535dbb6b67797581279cfb288c819eac1c727a4",
+      "size": 17792,
+      "mode": "100644"
+    }
+  ]
+}
