@@ -84,7 +84,7 @@ END
     img=relocate((dest/"IO.EXE").read_bytes(),0x0400)
     if len(img)>0x1800:
         raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
-    subprocess.run([a.nasm,"-f","bin",str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True)
+    subprocess.run([a.nasm,"-f","bin",str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True,cwd=ROOT)
     hw=(dest/"hardware.bin").read_bytes()
     if len(hw)>0x800:
         raise SystemExit("Hardware transport exceeds reserved slot")

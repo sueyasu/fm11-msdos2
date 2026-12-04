@@ -35,7 +35,7 @@ rebuilt 2.11 binaries. Runtime testing and FM-11 IO.SYS/IPL remain separate.
 
 ## Incremental builds
 
-`make boot-2d`, `make boot-2hd` or `make` reuses existing DOS kernel and shell binaries
+`make boot-2d`, `make boot-2hd`, `make boot-hdd` or `make` reuses existing DOS kernel and shell binaries
 unless their build inputs have changed or required outputs are missing.
 Changes under `fm11/io/` rebuild IO.SYS and the disk images, without
 reassembling MSDOS.SYS or COMMAND.COM. Changes to the IPL or image builder

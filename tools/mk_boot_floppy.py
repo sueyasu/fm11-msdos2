@@ -11,10 +11,13 @@ FAT_SECTORS=2
 ROOT_ENTRIES=64
 ROOT_START=RESERVED+FATS*FAT_SECTORS
 DATA_START=ROOT_START+4
-def make(ipl, io, dos, command, hd=False):
-    TOTAL, FAT_SECTORS = (1989, 6) if hd else (640, 2)
+def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, media):
+    TOTAL, FAT_SECTORS = total, fat_sectors
     ROOT_START = RESERVED + FATS * FAT_SECTORS
-    DATA_START = ROOT_START + ROOT_ENTRIES * 32 // SECTOR
+    DATA_START = ROOT_START + root_entries * 32 // SECTOR
+    clusters = (TOTAL - DATA_START) // spc
+    if not 0 < clusters < 4085 or (clusters + 2)*3 > FAT_SECTORS*SECTOR*2:
+        raise ValueError("Invalid FAT12 geometry")
     if len(ipl)!=512:
         raise ValueError(f"IPL size: {len(ipl)} bytes; expected 512")
     if len(io)!=8192:
@@ -23,14 +26,14 @@ def make(ipl, io, dos, command, hd=False):
         raise ValueError(f"MSDOS.SYS size: {len(dos)} bytes; expected 1..20480")
     if ipl[510:512]!=b"\x55\xaa":
         raise ValueError("IPL boot signature missing")
-    if struct.unpack_from("<HBHBHHBH",ipl,11)!=(512,1,RESERVED,2,64,TOTAL,0xf9,FAT_SECTORS):
+    if struct.unpack_from("<HBHBHHBH",ipl,11)!=(512,spc,RESERVED,2,root_entries,TOTAL,media,FAT_SECTORS):
         raise ValueError("IPL BPB mismatch")
     raw=bytearray(TOTAL*SECTOR)
     raw[:512]=ipl
     raw[512:512+len(io)]=io
     raw[512+len(io):512+len(io)+len(dos)]=dos
     fat=bytearray(FAT_SECTORS*SECTOR)
-    fat[:3]=b"\xf9\xff\xff"
+    fat[:3]=bytes((media,0xff,0xff))
     def setfat(n,v):
         i=n+n//2
         w=int.from_bytes(fat[i:i+2],"little")
@@ -38,14 +41,15 @@ def make(ipl, io, dos, command, hd=False):
         fat[i:i+2]=w.to_bytes(2,"little")
     cluster=2
     for index,(name,data,attr) in enumerate([(b"IO      SYS",io,7),(b"MSDOS   SYS",dos,7),(b"COMMAND COM",command,0x20)]):
-        count=(len(data)+511)//512
-        if not count or DATA_START+cluster-2+count>TOTAL:
+        block=spc*SECTOR
+        count=(len(data)+block-1)//block
+        if not count or DATA_START+(cluster-2+count)*spc>TOTAL:
             raise ValueError("File exceeds data area")
         start=cluster
         for j in range(count):
             setfat(cluster,0xfff if j==count-1 else cluster+1)
-            off=(DATA_START+cluster-2)*SECTOR
-            chunk=data[j*512:(j+1)*512]
+            off=(DATA_START+(cluster-2)*spc)*SECTOR
+            chunk=data[j*block:(j+1)*block]
             raw[off:off+len(chunk)]=chunk
             cluster+=1
         e=ROOT_START*SECTOR+index*32
@@ -55,11 +59,19 @@ def make(ipl, io, dos, command, hd=False):
     for j in range(FATS):
         off=(RESERVED+j*FAT_SECTORS)*SECTOR
         raw[off:off+len(fat)]=fat
-    # 2HD has a 26x128-byte FM boot side outside the logical DOS disk.
-    # Duplicate the IPL in logical sector zero; the payload follows it.
-    if hd:
-        return ipl + bytes(26*128-len(ipl)) + bytes(raw)
     return bytes(raw)
+
+def make(ipl, io, dos, command, hd=False):
+    total, fat_sectors = (1989,6) if hd else (640,2)
+    raw=make_volume(ipl,io,dos,command,total,fat_sectors,64,1,0xf9)
+    # 2HD FM boot side lies outside the logical DOS volume.
+    if hd:
+        return ipl + bytes(26*128-len(ipl)) + raw
+    return raw
+
+def make_hdd(ipl, io, dos, command):
+    return make_volume(ipl,io,dos,command,20160,8,128,8,0xf8)
+
 def d88(raw, hd=False):
     out=bytearray(0x2b0)
     out[:10]=b"FM11 DOS21"
@@ -85,11 +97,16 @@ def main():
     p.add_argument("--dos",type=Path,required=True)
     p.add_argument("--command",type=Path,required=True)
     p.add_argument("--output",type=Path,required=True)
-    p.add_argument("--media", choices=("2d","2hd"), default="2d")
+    p.add_argument("--media", choices=("2d","2hd","hdd"), default="2d")
     a=p.parse_args()
     hd=a.media=="2hd"
-    raw=make(*(x.read_bytes() for x in (a.ipl,a.io,a.dos,a.command)), hd=hd)
+    parts=[x.read_bytes() for x in (a.ipl,a.io,a.dos,a.command)]
     a.output.mkdir(parents=True,exist_ok=True)
+    if a.media=="hdd":
+        (a.output/"fm11_msdos2_hdd.img").write_bytes(make_hdd(*parts))
+        print("M2233B HDD FAT12 image created")
+        return
+    raw=make(*parts,hd=hd)
     (a.output/f"fm11_msdos2_{a.media}.raw").write_bytes(raw)
     (a.output/f"fm11_msdos2_{a.media}.d88").write_bytes(d88(raw,hd))
     print(f"{a.media.upper()} FAT12 images created")

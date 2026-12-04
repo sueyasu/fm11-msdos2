@@ -9,17 +9,18 @@ CORE_WORK := $(addprefix build/core/,MASM.EXE LINK.EXE DOSSYM.ASM DOSMAC.ASM DEV
 CORE_INPUTS := tools/build_core.py tools/import_upstream.py upstream-manifest.json \
 	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
 	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE
-IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm \
+IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
 
-.PHONY: all core prepare check clean boot-2d boot-2hd boot-2d-diag io rebuild-core test-build
+.PHONY: all core prepare check clean boot-2d boot-2hd boot-hdd boot-2d-diag io rebuild-core test-build
 .DELETE_ON_ERROR:
-all: boot-2d boot-2hd
+all: boot-2d boot-2hd boot-hdd
 check:
 	$(PYTHON) tools/import_upstream.py --check
 test-build:
+	$(PYTHON) tests/test_hdd_image.py
 	$(PYTHON) tests/test_floppy_images.py
 	$(PYTHON) tests/test_link_map.py
 	$(PYTHON) tests/test_source_normalization.py
@@ -44,6 +45,14 @@ build/ipl_2hd.bin: fm11/ipl/ipl_floppy.asm
 	mkdir -p build
 	$(NASM) -D MEDIA_2HD=1 -f bin $< -o $@
 
+build/ipl_hdd.bin: fm11/ipl/ipl_hdd.asm fm11/io/mdc.inc
+	mkdir -p build
+	$(NASM) -f bin $< -o $@
+
+boot-hdd: $(IMAGES)/fm11_msdos2_hdd.img
+$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
+
 boot-2hd: $(HD_IMAGES)
 $(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
 	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
@@ -64,4 +73,4 @@ rebuild-core:
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
 
 clean:
-	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/io-diag build/system-diag
+	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag

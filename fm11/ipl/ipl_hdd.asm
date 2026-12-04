@@ -1,0 +1,58 @@
+; FM-11 M2233B HDD IPL; standard ROM loads LBA0..1 at 07C0:0000.
+cpu 8086
+bits 16
+org 0
+    jmp short relocate
+    db 0x90
+    db 'FM11DOS '
+    dw 512
+    db 8
+    dw 57
+    db 2
+    dw 128,20160
+    db 0xf8
+    dw 8
+    dw 16,4
+    dw 0
+relocate:
+    cli
+    xor ax,ax
+    mov ss,ax
+    mov sp,0x3f00
+    push cs
+    pop ds
+    mov ax,0x0100
+    mov es,ax
+    xor si,si
+    xor di,di
+    mov cx,256
+    cld
+    rep movsw
+    jmp 0x0100:boot
+boot:
+    push cs
+    pop ds
+    call hdd_check_model
+    jc halt
+    call hdd_set_binary
+    jc halt
+    mov ax,2
+    mov bx,0x4000
+    mov cl,0x46
+.load:
+    call hdd_sector
+    jc halt
+    inc ax
+    add bx,256
+    cmp bx,0xb000
+    jb .load
+    mov ax,2
+    jmp 0x0400:0
+halt:
+    cli
+.wait:
+    hlt
+    jmp .wait
+%include "fm11/io/mdc.inc"
+times 510-($-$$) db 0
+dw 0xaa55

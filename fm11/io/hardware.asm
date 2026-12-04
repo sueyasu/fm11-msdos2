@@ -14,7 +14,9 @@ call near serial_out
 retf
 call near serial_in
 retf
-; Disk: AX=256-byte sector index, DL=media (0=2D, 1=2HD), ES:DI=buffer.
+call near detect_ram
+retf
+; Disk: AX=256-byte sector index, DL=media (0=2D, 1=2HD, 2=HDD), ES:DI=buffer.
 ; 2HD index zero is C0/H1/S1; the FM boot side is not exposed to DOS.
 ; Local and serial: AL character, input returns CF=1 if no character.
 disk_read:
@@ -38,6 +40,15 @@ disk_io:
     mov [user_off],di
     mov [user_seg],es
     mov [media],dl
+    cmp dl,2
+    jne .floppy
+    cmp ax,40320
+    jb .hdd_valid
+    jmp .bad
+.hdd_valid:
+    mov [disk_lba],ax
+    jmp .geometry
+.floppy:
     cmp dl,0
     je .mini
     cmp ax,3978
@@ -89,11 +100,24 @@ disk_io:
 .start:
     mov byte [attempts],3
 .retry:
+    cmp byte [media],2
+    jne .fdc
+    call transfer_hdd
+    jnc .ok
+    mov byte [hdd_ready],0
+    ; Do not retry a command if the controller is still busy.
+    mov dx,0xfdc0
+    in al,dx
+    test al,0x80
+    jz .bad
+    jmp short .retry_count
+.fdc:
     call transfer
     jnc .ok
     xor bx,bx
     mov bl,[media]
     mov byte [pos+bx],0xff
+.retry_count:
     dec byte [attempts]
     jnz .retry
 .bad:
@@ -123,6 +147,26 @@ disk_io:
     pop bx
     pop ax
     ret
+transfer_hdd:
+    cmp byte [hdd_ready],0
+    jne .ready
+    call hdd_check_model
+    jc .done
+    call hdd_set_binary
+    jc .done
+    mov byte [hdd_ready],1
+.ready:
+    mov ax,[disk_lba]
+    mov bx,0x2000
+    mov cl,[mode]
+    or cl,2
+    call hdd_sector
+.done:
+    ret
+
+disk_lba dw 0
+hdd_ready db 0
+
 transfer:
     xor bx,bx
     mov bl,[media]
@@ -439,3 +483,50 @@ local_subcall:
     pop bx
     ret
 
+
+; Non-destructive RAM detection, same 8 KiB boundary scheme as CP/M-86.
+; Returns AX = exclusive RAM end in paragraphs (FF00h for 1 MiB).
+; Only called before SYSINIT, interrupts disabled, stack below image.
+detect_ram:
+    push bx
+    push cx
+    push dx
+    push ds
+    push es
+    xor ax,ax
+    mov ds,ax
+    mov al,[0x0500]
+    mov byte [0x0500],0x5a
+    mov bx,0x1000
+    mov cx,120
+.probe:
+    mov es,bx
+    mov dl,[es:0x0500]
+    mov byte [es:0x0500],0x55
+    cmp byte [es:0x0500],0x55
+    jne .absent
+    cmp byte [0x0500],0x5a
+    jne .absent
+    mov byte [es:0x0500],0xaa
+    cmp byte [es:0x0500],0xaa
+    jne .absent
+    cmp byte [0x0500],0x5a
+    jne .absent
+    mov [es:0x0500],dl
+    add bx,0x0200
+    loop .probe
+    mov bx,0xff00
+    jmp short .done
+.absent:
+    mov [es:0x0500],dl
+.done:
+    mov [0x0500],al
+    mov ax,bx
+    pop es
+    pop ds
+    pop dx
+    pop cx
+    pop bx
+    ret
+
+%include "fm11/io/mdc.inc"
