@@ -1,0 +1,24 @@
+name: Stage 1 build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['fm11/**', 'tools/**', 'Makefile', '.github/workflows/stage1.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: sudo apt-get update && sudo apt-get install -y dosbox xvfb xauth nasm
+      - run: make boot-2d
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: stage1-build
+          path: |
+            build/core/*.LOG
+            build/io/*.LOG
+            build/io/*.MAP
+            build/images/
