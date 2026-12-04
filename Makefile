@@ -20,6 +20,7 @@ check:
 	$(PYTHON) tools/import_upstream.py --check
 test-build:
 	$(PYTHON) tests/test_link_map.py
+	$(PYTHON) tests/test_source_normalization.py
 prepare:
 	$(PYTHON) tools/build_core.py --prepare-only
 

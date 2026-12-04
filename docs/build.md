@@ -60,3 +60,8 @@ to generate a new boot image; previously generated disk images may
 still exist and are not evidence of a successful current build.
 
 Run `make test-build` for the host-side linker map validation tests.
+
+Source preparation also normalizes the four CR/8Ah line endings in the
+original TDATA.ASM before ordinary CR/LF conversion. This preserves the
+COPIED_PRE definition and other affected lines without modifying the
+upstream snapshot or message contents. Other high-bit bytes are preserved.

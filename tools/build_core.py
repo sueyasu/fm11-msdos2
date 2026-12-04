@@ -36,6 +36,10 @@ def dependency(name, url, sha):
 
 def clean(data):
     # DOS EOF/padding; preserve embedded bytes, including form feeds.
+    # TDATA.ASM contains four CR/8Ah line endings in the original snapshot.
+    # Normalize them before splitting CR/LF; otherwise 8Ah becomes the
+    # first byte of the next source line and COPIED_PRE is not exported.
+    data = data.replace(b"\r\x8a", b"\r\n")
     data = data.split(b"\x1a", 1)[0]
     data = data.rstrip(b"\0\r\n\x1b ")
     # Some originals end in NUL padding followed by CR/LF/ESC.
