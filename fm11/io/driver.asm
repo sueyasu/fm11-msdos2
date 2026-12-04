@@ -6,6 +6,8 @@ EXTRN MEMORY_SIZE:WORD, DEVICE_LIST:DWORD, DEFAULT_DRIVE:BYTE
 PUBLIC RE_INIT
 HWSEG EQU 0580H
 BIOSSEG EQU 0400H
+; Last 512 bytes of the fixed IO.SYS slot are reserved by build_io.py.
+IOSTACKTOP EQU 2000H
 CODE SEGMENT PARA PUBLIC 'BIOS'
 ASSUME CS:CODE,DS:CODE
         JMP HWINIT
@@ -20,6 +22,12 @@ CLKDEV  DW DSKDEV,BIOSSEG,8008H,STRATEGY,CLKINT
 DSKDEV  DW -1,-1,0000H,STRATEGY,DSKINT
         DB 1,7 DUP(0)
 REQPTR DD 0
+; Non-reentrant DOS device dispatcher: preserve the caller's stack and
+; entry FLAGS without placing the register frame on the DOS stack.
+OLDSS DW 0
+OLDSP DW 0
+ENTRYFLAGS DW 0
+ENTRYAX DW 0
 KIND DB 0
 KEYVALID DB 0,0
 KEYBYTE DB 0,0
@@ -65,6 +73,15 @@ DSKINT PROC FAR
 DSKINT ENDP
 DISPATCH PROC FAR
         PUSHF
+        CLI
+        POP WORD PTR CS:[ENTRYFLAGS]
+        MOV CS:[ENTRYAX],AX
+        MOV CS:[OLDSS],SS
+        MOV CS:[OLDSP],SP
+        MOV AX,CS
+        MOV SS,AX
+        MOV SP,IOSTACKTOP
+        MOV AX,CS:[ENTRYAX]
         PUSH AX
         PUSH BX
         PUSH CX
@@ -76,6 +93,9 @@ DISPATCH PROC FAR
         PUSH ES
         PUSH CS
         POP DS
+        ; Preserve the caller's interrupt-enable state during I/O.
+        PUSH WORD PTR CS:[ENTRYFLAGS]
+        POPF
         CLD
         LES BX,[REQPTR]
         MOV WORD PTR ES:[BX+3],0100H
@@ -348,6 +368,13 @@ FINISH:
         POP CX
         POP BX
         POP AX
+        CLI
+        MOV CS:[ENTRYAX],AX
+        MOV AX,CS:[OLDSS]
+        MOV SS,AX
+        MOV SP,CS:[OLDSP]
+        MOV AX,CS:[ENTRYAX]
+        PUSH WORD PTR CS:[ENTRYFLAGS]
         POPF
         RET
 DISPATCH ENDP
