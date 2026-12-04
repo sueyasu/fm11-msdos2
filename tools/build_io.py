@@ -7,7 +7,7 @@ import shutil
 import struct
 import subprocess
 import sys
-from build_core import ROOT, WORK, OUT, clean, write_text
+from build_core import ROOT, WORK, OUT, clean, write_text, validate_link_map
 
 def relocate(raw, segment):
     if len(raw)<28 or raw[:2]!=b"MZ":
@@ -34,6 +34,8 @@ def main():
     a=p.parse_args()
     if not (WORK/"MASM.EXE").exists() or not (OUT/"MSDOS.SYS").exists():
         raise SystemExit("Run make core first")
+    output = ROOT/"build"/"system-diag" if a.diagnostics else OUT
+    (output/"IO.SYS").unlink(missing_ok=True)
     # Build in a separate directory: STDIO uses IO.ASM in core.
     dest=ROOT/"build"/("io-diag" if a.diagnostics else "io")
     if dest.exists():
@@ -65,6 +67,7 @@ END
         batch += [f"MASM {name}.ASM,{name}.OBJ,{name}.LST,NUL > {name}.LOG","if errorlevel 1 goto fail"]
     batch += ["LINK FM11IO+SYSINIT+SYSIMES,IO.EXE,IO.MAP; > LINK.LOG",
               "if errorlevel 1 goto fail","if not exist IO.EXE goto fail",
+              "if not exist IO.MAP goto fail",
               "echo OK>SUCCESS.TXT","goto done",":fail","echo FAIL>FAILED.TXT",":done","exit"]
     write_text(dest/"BUILD.BAT",("\n".join(batch)+"\n").encode("ascii"))
     cmd=[a.dosbox,"-c",f'mount c "{dest}"',"-c","c:","-c","BUILD.BAT","-c","exit"]
@@ -73,8 +76,11 @@ END
     subprocess.run(cmd,check=True,timeout=300,env=dict(os.environ,SDL_AUDIODRIVER="dummy"))
     for f in sorted(dest.glob("*.LOG")):
         print(f"--- {f.name} ---\n{f.read_bytes().decode('cp437',errors='replace')}")
-    if not (dest/"SUCCESS.TXT").exists():
-        raise SystemExit("IO.SYS build failed; see build/io/*.LOG")
+    if (dest/"IO.MAP").exists():
+        validate_link_map(dest/"IO.MAP")
+    if not (dest/"SUCCESS.TXT").exists() or (dest/"FAILED.TXT").exists():
+        raise SystemExit(f"IO.SYS build failed; see {dest}/*.LOG")
+    validate_link_map(dest/"IO.MAP")
     img=relocate((dest/"IO.EXE").read_bytes(),0x0400)
     if len(img)>0x1800:
         raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
@@ -85,7 +91,6 @@ END
     img.extend(bytes(0x1800-len(img)))
     img.extend(hw)
     img.extend(bytes(0x2000-len(img)))
-    output = ROOT/"build"/"system-diag" if a.diagnostics else OUT
     output.mkdir(parents=True, exist_ok=True)
     (output/"IO.SYS").write_bytes(img)
     print(f"{output/'IO.SYS'}: {len(img)} bytes")

@@ -46,3 +46,17 @@ Use `make core` to build or update just the DOS kernel and shell,
 `make io` to build or update IO.SYS, and `make rebuild-core` to force
 reassembly of the kernel and shell. `make clean && make` rebuilds all
 components. `make prepare` explicitly regenerates the core work directory.
+
+## Link validation
+
+The build checks LINK's ERRORLEVEL and requires a map for each linked
+MSDOS, COMMAND and IO image. An `Unresolved Externals:` section is fatal,
+even if LINK produces an EXE and EXE2BIN succeeds. Both core binaries
+are validated before either is published in build/system. A missing or
+malformed map also fails validation. No STACK segment warnings are not
+fatal for these flat binaries. The original MAP and LOG files remain in
+the work directories for investigation. A failed build must not be used
+to generate a new boot image; previously generated disk images may
+still exist and are not evidence of a successful current build.
+
+Run `make test-build` for the host-side linker map validation tests.

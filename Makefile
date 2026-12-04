@@ -13,11 +13,13 @@ IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 
-.PHONY: all core prepare check clean boot-2d boot-2d-diag io rebuild-core
+.PHONY: all core prepare check clean boot-2d boot-2d-diag io rebuild-core test-build
 .DELETE_ON_ERROR:
 all: boot-2d
 check:
 	$(PYTHON) tools/import_upstream.py --check
+test-build:
+	$(PYTHON) tests/test_link_map.py
 prepare:
 	$(PYTHON) tools/build_core.py --prepare-only
 

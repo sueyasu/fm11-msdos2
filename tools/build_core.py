@@ -102,12 +102,26 @@ def prepare():
         response = " +\n".join(" ".join(x + ".OBJ" for x in group) for group in groups)
         write_text(WORK / (name + ".LRF"), (response + "\n" + name + ".EXE\n" + name + ".MAP\n;\n").encode("ascii"))
         commands += [f"LINK @{name}.LRF > {name}L.LOG",
+                     "if errorlevel 1 goto fail",
                      f"if not exist {name}.EXE goto fail",
+                     f"if not exist {name}.MAP goto fail",
                      f"EXE2BIN {name}.EXE {name}.{ext} > {name}B.LOG",
                      f"if errorlevel 1 goto fail",
                      f"if not exist {name}.{ext} goto fail"]
     commands += ["echo OK>SUCCESS.TXT", "goto done", ":fail", "echo FAIL>FAILED.TXT", ":done", "exit"]
     write_text(WORK / "BUILD.BAT", ("\n".join(commands) + "\n").encode("ascii"))
+
+def validate_link_map(path):
+    """Reject unresolved externals even if the legacy LINK writes an EXE."""
+    if not path.is_file():
+        raise RuntimeError(f"Missing linker map: {path}")
+    report = path.read_bytes().decode("cp437", errors="replace").replace("\x1a", "")
+    match = re.search(r"(?im)^\s*Unresolved Externals\s*:", report)
+    if match:
+        raise RuntimeError(f"Unresolved externals in {path}:\n{report[match.start():].strip()}")
+    if not re.search(r"(?im)^\s*Start\s+Stop\s+Length\s+Name\s+Class\b", report):
+        raise RuntimeError(f"Missing segment table in linker map: {path}")
+
 
 def validate_exe(path, flat, origin):
     raw = path.read_bytes()
@@ -141,13 +155,24 @@ def main():
     for log in sorted(WORK.glob("*.LOG")):
         data = log.read_bytes().decode("cp437", errors="replace")
         print(f"--- {log.name} ---\n{data}")
-    if not (WORK / "SUCCESS.TXT").exists():
+    # Inspect maps even if LINK returned a failure, to report the symbols.
+    for name in ("MSDOS", "COMMAND"):
+        path = WORK / (name + ".MAP")
+        if path.exists():
+            validate_link_map(path)
+    if not (WORK / "SUCCESS.TXT").exists() or (WORK / "FAILED.TXT").exists():
         raise SystemExit("DOS build failed; see build/core/*.LOG")
+    for name in ("MSDOS", "COMMAND"):
+        validate_link_map(WORK / (name + ".MAP"))
+    # Validate both outputs before publishing either one.
+    validated = []
     for name, ext, origin in (("MSDOS", "SYS", 0), ("COMMAND", "COM", 0x100)):
         flat = WORK / (name + "." + ext)
         validate_exe(WORK / (name + ".EXE"), flat, origin)
         if not 4096 <= flat.stat().st_size < 65536:
             raise RuntimeError("Unexpected output size: " + flat.name)
+        validated.append(flat)
+    for flat in validated:
         shutil.copyfile(flat, OUT / flat.name)
         print(f"{OUT / flat.name}: {flat.stat().st_size} bytes")
 if __name__ == "__main__":
