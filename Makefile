@@ -1,18 +1,46 @@
 PYTHON ?= python3
 DOSBOX ?= dosbox
 NASM ?= nasm
-.PHONY: all core prepare check clean boot-2d io
+
+SYSTEM := build/system
+IMAGES := build/images
+CORE_OUTPUTS := $(SYSTEM)/MSDOS.SYS $(SYSTEM)/COMMAND.COM
+CORE_WORK := $(addprefix build/core/,MASM.EXE LINK.EXE DOSSYM.ASM DOSMAC.ASM DEVSYM.ASM)
+CORE_INPUTS := tools/build_core.py tools/import_upstream.py upstream-manifest.json \
+	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
+	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE
+IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm \
+	upstream/source/SYSINIT.ASM
+IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
+
+.PHONY: all core prepare check clean boot-2d io rebuild-core
+.DELETE_ON_ERROR:
 all: boot-2d
 check:
 	$(PYTHON) tools/import_upstream.py --check
 prepare:
 	$(PYTHON) tools/build_core.py --prepare-only
-core:
+
+# GNU make 4.3 grouped targets: one invocation creates all outputs.
+# Existing successful builds are reusable immediately after git pull.
+core: $(CORE_OUTPUTS) $(CORE_WORK)
+$(CORE_OUTPUTS) $(CORE_WORK) &: $(CORE_INPUTS)
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
-io: core
+
+io: $(SYSTEM)/IO.SYS
+$(SYSTEM)/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)"
-boot-2d: io
-	$(NASM) -f bin fm11/ipl/ipl_2d.asm -o build/ipl_2d.bin
-	$(PYTHON) tools/mk_boot_2d.py --ipl build/ipl_2d.bin --io build/system/IO.SYS --dos build/system/MSDOS.SYS --command build/system/COMMAND.COM --output build/images
+
+build/ipl_2d.bin: fm11/ipl/ipl_2d.asm
+	mkdir -p build
+	$(NASM) -f bin $< -o $@
+
+boot-2d: $(IMAGE_OUTPUTS)
+$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_2d.py
+	$(PYTHON) tools/mk_boot_2d.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
+
+rebuild-core:
+	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
+
 clean:
 	rm -rf build/core build/system build/io build/images build/ipl_2d.bin

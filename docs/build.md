@@ -32,3 +32,17 @@ References:
 
 The original 2.0 binaries under upstream/bin are not substituted for the
 rebuilt 2.11 binaries. Runtime testing and FM-11 IO.SYS/IPL remain separate.
+
+## Incremental builds
+
+`make boot-2d` (or `make`) reuses existing DOS kernel and shell binaries
+unless their build inputs have changed or required outputs are missing.
+Changes under `fm11/io/` rebuild IO.SYS and the disk images, without
+reassembling MSDOS.SYS or COMMAND.COM. Changes to the IPL or image builder
+only rebuild the affected boot artifacts. GNU make 4.3 or newer is required
+for grouped output targets (available on Ubuntu 24.04).
+
+Use `make core` to build or update just the DOS kernel and shell,
+`make io` to build or update IO.SYS, and `make rebuild-core` to force
+reassembly of the kernel and shell. `make clean && make` rebuilds all
+components. `make prepare` explicitly regenerates the core work directory.
