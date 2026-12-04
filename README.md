@@ -38,3 +38,7 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 ## Stage 3: HDD起動とRAM自動認識
 
 `make boot-hdd` で `build/images/fm11_msdos2_hdd.img` を生成します。M2233B (315 cylinders, 4 heads, 32 sectors of 256 bytes) を選択し、HDD起動を有効にしてください。HDD起動時はA:がHDD、B:が2D FDD0、C:が2HD FDD0です。現時点で他のHDDモデルには対応しません。詳細は [docs/stage3.md](docs/stage3.md) を参照してください。
+
+## CHKDSK
+
+`make chkdsk` は Microsoft 公式ソースの CHKDSK 2.30（DOS 2.11対応）から `build/system/CHKDSK.COM` を生成します。通常の `make` および各 boot ターゲットで全媒体のルートディレクトリに自動収録されます。起動後 `CHKDSK` を実行すると、ディスク使用量に続いて `bytes total memory` と `bytes free` が表示されます。検証時には修復オプション `/F` を付けないでください。

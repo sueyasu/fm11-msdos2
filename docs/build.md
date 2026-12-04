@@ -65,3 +65,15 @@ Source preparation also normalizes the four CR/8Ah line endings in the
 original TDATA.ASM before ordinary CR/LF conversion. This preserves the
 COPIED_PRE definition and other affected lines without modifying the
 upstream snapshot or message contents. Other high-bit bytes are preserved.
+
+## CHKDSK utility
+
+`make chkdsk` builds CHKDSK, CHKPROC and CHKMES in the original documented
+link order, using the prepared 2.11 DOSSYM and existing tools. Its workdir
+is build/chkdsk; it publishes build/system/CHKDSK.COM only after LINK map
+and MZ/COM validation. No core rebuild is needed if the prepared core
+outputs are current. All boot targets include the utility as a normal
+FAT12 root file, not in the reserved boot payload. Existing image files
+are regenerated when the utility changes; preserve any modified disks
+before running make. The image generator's --chkdsk option is optional
+for direct invocations.

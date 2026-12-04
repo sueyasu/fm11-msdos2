@@ -5,6 +5,8 @@ NASM ?= nasm
 SYSTEM := build/system
 IMAGES := build/images
 CORE_OUTPUTS := $(SYSTEM)/MSDOS.SYS $(SYSTEM)/COMMAND.COM
+CHKDSK := $(SYSTEM)/CHKDSK.COM
+CHKDSK_INPUTS := tools/build_chkdsk.py tools/build_core.py $(addprefix upstream/source/,CHKDSK.ASM CHKPROC.ASM CHKMES.ASM) upstream/bin/EXE2BIN.EXE
 CORE_WORK := $(addprefix build/core/,MASM.EXE LINK.EXE DOSSYM.ASM DOSMAC.ASM DEVSYM.ASM)
 CORE_INPUTS := tools/build_core.py tools/import_upstream.py upstream-manifest.json \
 	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
@@ -14,12 +16,13 @@ IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/m
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
 
-.PHONY: all core prepare check clean boot-2d boot-2hd boot-hdd boot-2d-diag io rebuild-core test-build
+.PHONY: all core prepare check clean boot-2d boot-2hd boot-hdd boot-2d-diag io chkdsk rebuild-core test-build
 .DELETE_ON_ERROR:
 all: boot-2d boot-2hd boot-hdd
 check:
 	$(PYTHON) tools/import_upstream.py --check
 test-build:
+	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_hdd_image.py
 	$(PYTHON) tests/test_floppy_images.py
 	$(PYTHON) tests/test_link_map.py
@@ -32,6 +35,10 @@ prepare:
 core: $(CORE_OUTPUTS) $(CORE_WORK)
 $(CORE_OUTPUTS) $(CORE_WORK) &: $(CORE_INPUTS)
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
+
+chkdsk: $(CHKDSK)
+$(CHKDSK): $(CHKDSK_INPUTS) $(CORE_WORK)
+	$(PYTHON) tools/build_chkdsk.py --dosbox "$(DOSBOX)"
 
 io: $(SYSTEM)/IO.SYS
 $(SYSTEM)/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
@@ -50,27 +57,27 @@ build/ipl_hdd.bin: fm11/ipl/ipl_hdd.asm fm11/io/mdc.inc
 	$(NASM) -f bin $< -o $@
 
 boot-hdd: $(IMAGES)/fm11_msdos2_hdd.img
-$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
-	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
+$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --output $(IMAGES)
 
 boot-2hd: $(HD_IMAGES)
-$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
-	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
+$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --output $(IMAGES)
 
 boot-2d: $(IMAGE_OUTPUTS)
-$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
-	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
+$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --output $(IMAGES)
 
 # Separate diagnostic image: does not change normal IO.SYS or rebuild DOS.
 DIAG_IMAGES := build/images/diag/fm11_msdos2_2d.d88 build/images/diag/fm11_msdos2_2d.raw
 build/system-diag/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --diagnostics
 boot-2d-diag: $(DIAG_IMAGES)
-$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
-	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output build/images/diag
+$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --output build/images/diag
 
 rebuild-core:
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
 
 clean:
-	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag
+	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag build/chkdsk

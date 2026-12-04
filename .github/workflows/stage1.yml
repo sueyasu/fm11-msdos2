@@ -22,4 +22,6 @@ jobs:
             build/core/*.LOG
             build/io/*.LOG
             build/io/*.MAP
+            build/chkdsk/*.LOG
+            build/chkdsk/*.MAP
             build/images/
