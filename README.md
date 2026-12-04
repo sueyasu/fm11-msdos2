@@ -46,3 +46,7 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 ## Stage 4-A: SYS
 
 `make sys` で `build/system/SYS.COM` を生成し、通常の起動イメージにも収録します。現在のドライブを転送元として `SYS B:` または `SYS C:` を実行します。転送先は既存のFM-11 FAT12形式に限ります。詳細は [docs/stage4.md](docs/stage4.md) を参照してください。
+
+## Stage 4-B: FORMAT
+
+`make format` で `build/system/FORMAT.COM` を生成します。`FORMAT B:` / `FORMAT C:` でデータ用に初期化し、`/S` を追加すると起動可能なシステムディスクを作成します。A:（起動ドライブ）と現在のドライブは保護します。2D/2HDは物理フォーマット、M2233Bは論理フォーマットです。対象の全ファイルが失われるため、テスト用の媒体を使用してください。

@@ -11,7 +11,7 @@ FAT_SECTORS=2
 ROOT_ENTRIES=64
 ROOT_START=RESERVED+FATS*FAT_SECTORS
 DATA_START=ROOT_START+4
-def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, media, chkdsk=None, syscom=None):
+def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, media, chkdsk=None, syscom=None, formatcom=None):
     TOTAL, FAT_SECTORS = total, fat_sectors
     ROOT_START = RESERVED + FATS * FAT_SECTORS
     DATA_START = ROOT_START + root_entries * 32 // SECTOR
@@ -45,6 +45,8 @@ def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, me
         files.append((b"CHKDSK  COM",chkdsk,0x20))
     if syscom is not None:
         files.append((b'SYS     COM',syscom,0x20))
+    if formatcom is not None:
+        files.append((b'FORMAT  COM',formatcom,0x20))
     for index,(name,data,attr) in enumerate(files):
         block=spc*SECTOR
         count=(len(data)+block-1)//block
@@ -66,16 +68,16 @@ def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, me
         raw[off:off+len(fat)]=fat
     return bytes(raw)
 
-def make(ipl, io, dos, command, hd=False, chkdsk=None, syscom=None):
+def make(ipl, io, dos, command, hd=False, chkdsk=None, syscom=None, formatcom=None):
     total, fat_sectors = (1989,6) if hd else (640,2)
-    raw=make_volume(ipl,io,dos,command,total,fat_sectors,64,1,0xf9,chkdsk,syscom)
+    raw=make_volume(ipl,io,dos,command,total,fat_sectors,64,1,0xf9,chkdsk,syscom,formatcom)
     # 2HD FM boot side lies outside the logical DOS volume.
     if hd:
         return ipl + bytes(26*128-len(ipl)) + raw
     return raw
 
-def make_hdd(ipl, io, dos, command, chkdsk=None, syscom=None):
-    return make_volume(ipl,io,dos,command,20160,8,128,8,0xf8,chkdsk,syscom)
+def make_hdd(ipl, io, dos, command, chkdsk=None, syscom=None, formatcom=None):
+    return make_volume(ipl,io,dos,command,20160,8,128,8,0xf8,chkdsk,syscom,formatcom)
 
 def d88(raw, hd=False):
     out=bytearray(0x2b0)
@@ -103,6 +105,7 @@ def main():
     p.add_argument("--command",type=Path,required=True)
     p.add_argument("--chkdsk",type=Path,help="Optional CHKDSK.COM to include in root directory")
     p.add_argument("--sys",type=Path,help="Optional SYS.COM")
+    p.add_argument("--format",type=Path,help="Optional FORMAT.COM")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--media", choices=("2d","2hd","hdd"), default="2d")
     a=p.parse_args()
@@ -110,12 +113,13 @@ def main():
     parts=[x.read_bytes() for x in (a.ipl,a.io,a.dos,a.command)]
     chkdsk=a.chkdsk.read_bytes() if a.chkdsk is not None else None
     syscom=a.sys.read_bytes() if a.sys is not None else None
+    formatcom=a.format.read_bytes() if a.format is not None else None
     a.output.mkdir(parents=True,exist_ok=True)
     if a.media=="hdd":
-        (a.output/"fm11_msdos2_hdd.img").write_bytes(make_hdd(*parts,chkdsk=chkdsk,syscom=syscom))
+        (a.output/"fm11_msdos2_hdd.img").write_bytes(make_hdd(*parts,chkdsk=chkdsk,syscom=syscom,formatcom=formatcom))
         print("M2233B HDD FAT12 image created")
         return
-    raw=make(*parts,hd=hd,chkdsk=chkdsk,syscom=syscom)
+    raw=make(*parts,hd=hd,chkdsk=chkdsk,syscom=syscom,formatcom=formatcom)
     (a.output/f"fm11_msdos2_{a.media}.raw").write_bytes(raw)
     (a.output/f"fm11_msdos2_{a.media}.d88").write_bytes(d88(raw,hd))
     print(f"{a.media.upper()} FAT12 images created")

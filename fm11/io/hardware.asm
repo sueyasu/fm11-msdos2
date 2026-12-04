@@ -20,6 +20,12 @@ retf
 db 'FM11SYS1'
 call near boot_side_write
 retf
+; FORMAT extension: boot medium at 0028h, signature at 0029h,
+; WRITE TRACK entry at 002Dh. Existing SYS ABI remains unchanged.
+boot_media db 0
+db 'FMT1'
+call near format_track
+retf
 boot_side_write:
     push dx
     mov dl,3
@@ -50,7 +56,10 @@ disk_io:
     mov [user_off],di
     mov [user_seg],es
     mov [media],dl
-    mov byte [dma_count],0xff
+    mov word [dma_count],0xff
+    mov word [dma_address],0x2000
+    mov byte [dma_bank],0
+    mov byte [fdc_command],0
     cmp dl,3
     jne .normal
     cmp ax,4
@@ -58,7 +67,7 @@ disk_io:
     jmp .bad
 .boot_side:
     mov byte [media],1
-    mov byte [dma_count],0x7f
+    mov word [dma_count],0x7f
     mov byte [cyl],0
     mov byte [head],0
     inc ax
@@ -117,7 +126,9 @@ disk_io:
     xor ax,ax
     mov es,ax
     mov di,0x2000
-    mov cx,128
+    mov cx,[cs:dma_count]
+    inc cx
+    shr cx,1
     cld
     rep movsw
     push cs
@@ -192,6 +203,71 @@ transfer_hdd:
 disk_lba dw 0
 hdd_ready db 0
 
+; AX=C/H (AL cylinder, AH head), DL=0/1, CX=stream bytes,
+; ES:DI=DMA-safe track buffer. Preserve caller registers, return CF.
+format_track:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    push di
+    push bp
+    push ds
+    push es
+    push cs
+    pop ds
+    cmp dl,1
+    ja .bad
+    mov [media],dl
+    mov [cyl],al
+    mov [head],ah
+    mov byte [sector],1
+    mov byte [mode],0x48
+    mov byte [fdc_command],0xf0
+    mov ax,es
+    mov bx,16
+    mul bx
+    add ax,di
+    adc dx,0
+    cmp dx,15
+    ja .bad
+    mov bx,ax
+    add bx,cx
+    jc .bad
+    mov [dma_address],ax
+    mov [dma_bank],dl
+    dec cx
+    mov [dma_count],cx
+    ; Force RESTORE at start of each new disk; subsequent seeks use cache.
+    xor bx,bx
+    mov bl,[media]
+    cmp byte [cyl],0
+    jne .transfer
+    cmp byte [head],0
+    jne .transfer
+    mov byte [pos+bx],0xff
+.transfer:
+    call transfer
+    ; Do not leave stale position on error (normal sector path shares cache).
+    jnc .done
+    xor bx,bx
+    mov bl,[media]
+    mov byte [pos+bx],0xff
+.bad:
+    stc
+.done:
+    pop es
+    pop ds
+    pop bp
+    pop di
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+
 transfer:
     xor bx,bx
     mov bl,[media]
@@ -238,17 +314,19 @@ transfer:
     mov dx,0x10
     shl si,1
     add dx,si
+    mov ax,[dma_address]
     out dx,al
-    mov al,0x20
+    mov al,ah
     out dx,al
     inc dx
-    mov al,[dma_count]
+    mov ax,[dma_count]
     out dx,al
-    xor al,al
+    mov al,ah
     out dx,al
     shr si,1
     mov dx,0x20
     add dx,si
+    mov al,[dma_bank]
     out dx,al
     mov ax,si
     or al,[mode]
@@ -264,6 +342,9 @@ transfer:
     mov ax,si
     out 0x1a,al
     mov dx,bp
+    mov al,[fdc_command]
+    or al,al
+    jnz .issue
     mov al,0x80
     cmp byte [mode],0x44
     je .issue
@@ -331,7 +412,10 @@ idle:
     stc
 .done:
     ret
-dma_count db 0xff
+dma_count dw 0xff
+dma_address dw 0x2000
+dma_bank db 0
+fdc_command db 0
 mode db 0
 media db 0
 pos db 0xff,0xff

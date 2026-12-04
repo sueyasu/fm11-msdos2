@@ -20,13 +20,20 @@ class ChkdskImageTests(unittest.TestCase):
                 struct.pack_into("<HBHBHHBH",ipl,11,512,spc,57,2,roots,total,marker,fats)
                 ipl[510:]=b"\x55\xaa"
                 args=(bytes(ipl),b"I"*8192,b"D"*17051,b"C"*15957)
-                raw=(make_hdd(*args,chkdsk=payload) if media=="hdd" else
-                     make(*args,hd=media=="2hd",chkdsk=payload))
+                raw=(make_hdd(*args,chkdsk=payload,syscom=b'SYS',formatcom=b'FORMAT') if media=="hdd" else
+                     make(*args,hd=media=="2hd",chkdsk=payload,syscom=b'SYS',formatcom=b'FORMAT'))
                 disk=raw[prefix:]
                 root=(57+2*fats)*512
                 start=root+roots*32
                 fat=disk[57*512:(57+fats)*512]
                 entry=disk[root+96:root+128]
+                self.assertEqual(disk[root+128:root+139],b'SYS     COM')
+                self.assertEqual(disk[root+160:root+171],b'FORMAT  COM')
+                for slot, expected in ((4,b'SYS'),(5,b'FORMAT')):
+                    c,n=struct.unpack_from('<HI',disk,root+slot*32+26)
+                    self.assertEqual(n,len(expected))
+                    off=start+(c-2)*spc*512
+                    self.assertEqual(disk[off:off+n],expected)
                 self.assertEqual(entry[:11],b"CHKDSK  COM")
                 self.assertEqual(entry[11],0x20)
                 cluster,size=struct.unpack_from("<HI",entry,26)

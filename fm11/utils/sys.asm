@@ -23,6 +23,18 @@ start:
     je .driver_ok
     jmp bad
 .driver_ok:
+%ifdef FORMAT_BUILD
+    cmp word [es:29h],4d46h ; 'FM'
+    je .fmt_sig2
+    jmp bad
+.fmt_sig2:
+    cmp word [es:2bh],3154h ; 'T1'
+    je .fmt_sig_ok
+    jmp bad
+.fmt_sig_ok:
+    mov al,[es:28h]
+    mov [boot_media],al
+%endif
     push cs
     pop es
     mov si,81h
@@ -41,10 +53,31 @@ start:
     jmp usage
 .colon:
     call spaces
+%ifdef FORMAT_BUILD
+    cmp byte [si],'/'
+    jne .no_switch
+    inc si
+    lodsb
+    and al,0dfh
+    cmp al,'S'
+    je .system_switch
+    jmp usage
+.system_switch:
+    mov byte [system_switch],1
+    call spaces
+.no_switch:
+%endif
     cmp byte [si],13
     je .parsed
     jmp usage
 .parsed:
+%ifdef FORMAT_BUILD
+    ; Protect the boot drive, including when the current drive is elsewhere.
+    cmp byte [target],0
+    jne .not_boot
+    jmp usage
+.not_boot:
+%endif
     mov ah,19h
     int 21h
     cmp al,[target]
@@ -56,6 +89,14 @@ start:
     mov al,[target]
     add al,'A'
     mov [dest_path],al
+%ifdef FORMAT_BUILD
+    ; The disk may be unformatted: select by resident physical mapping,
+    ; not by reading any existing BPB or FAT.
+    call select_format_media
+    cmp byte [system_switch],0
+    jne .geometry_ok
+    jmp .ask
+%else
     ; Read target BPB and match one of our three native layouts.
     mov al,[target]
     xor dx,dx
@@ -111,6 +152,10 @@ start:
     je .geometry_ok
     jmp bad
 .geometry_ok:
+%endif
+%ifdef FORMAT_BUILD
+.geometry_ok:
+%endif
     ; Preflight source files before changing destination.
     mov si,names
     mov di,limits
@@ -133,6 +178,12 @@ start:
     add di,2
     dec bp
     jnz .preflight
+.ask:
+%ifdef FORMAT_BUILD
+    mov al,[target]
+    add al,'A'
+    mov [target_letter],al
+%endif
     mov dx,confirm
     mov ah,9
     int 21h
@@ -144,6 +195,13 @@ start:
     mov ax,4c01h
     int 21h
 .confirmed:
+%ifdef FORMAT_BUILD
+    call format_volume
+    cmp byte [system_switch],0
+    jne .copy_system
+    jmp .done
+.copy_system:
+%endif
     mov si,names
     mov bp,3
     mov word [reserved],1
@@ -209,6 +267,10 @@ start:
     cmp ax,4
     jb .physical
 .done:
+%ifdef FORMAT_BUILD
+    mov ah,0dh
+    int 21h
+%endif
     mov dx,success
     mov ah,9
     int 21h
@@ -216,7 +278,10 @@ start:
     int 21h
 spaces:
     cmp byte [si],' '
+    je .skip
+    cmp byte [si],9
     jne .done
+.skip:
     inc si
     jmp spaces
 .done:
@@ -364,10 +429,39 @@ names db 'IO.SYS',0,0,0,0,0,0
       db 'MSDOS.SYS',0,0,0
       db 'COMMAND.COM',0
 limits dw 8192,20480,20480
-help db 13,10,'Usage: SYS B: (source = current drive, target = another FM-11 volume)',13,10,'$'
-confirm db 13,10,'Replace target system files and boot area (Y/N)? $'
-failed db 13,10,'System transfer failed. Target may be incomplete.',13,10,'$'
-success db 13,10,'System transferred.',13,10,'$'
+%ifdef FORMAT_BUILD
+%include 'fm11/utils/format.inc'
+%else
+help db 13,10,'Usage: SYS B: (source = current drive, target = another FM-11 volume)',13,10,'
+ipl2d incbin 'build/ipl_2d.bin'
+ipl2hd incbin 'build/ipl_2hd.bin'
+iplhdd incbin 'build/ipl_hdd.bin'
+%ifdef FORMAT_BUILD
+; Two 10900-byte alternatives guarantee a DMA-safe track buffer.
+buffer: times 21800 db 0
+%else
+buffer: times 20481 db 0
+%endif
+
+confirm db 13,10,'Replace target system files and boot area (Y/N)? 
+ipl2d incbin 'build/ipl_2d.bin'
+ipl2hd incbin 'build/ipl_2hd.bin'
+iplhdd incbin 'build/ipl_hdd.bin'
+buffer: times 20481 db 0
+
+failed db 13,10,'System transfer failed. Target may be incomplete.',13,10,'
+ipl2d incbin 'build/ipl_2d.bin'
+ipl2hd incbin 'build/ipl_2hd.bin'
+iplhdd incbin 'build/ipl_hdd.bin'
+buffer: times 20481 db 0
+
+success db 13,10,'System transferred.',13,10,'
+ipl2d incbin 'build/ipl_2d.bin'
+ipl2hd incbin 'build/ipl_2hd.bin'
+iplhdd incbin 'build/ipl_hdd.bin'
+buffer: times 20481 db 0
+
+%endif
 ipl2d incbin 'build/ipl_2d.bin'
 ipl2hd incbin 'build/ipl_2hd.bin'
 iplhdd incbin 'build/ipl_hdd.bin'

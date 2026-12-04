@@ -719,6 +719,13 @@ BOOTHDD:
         MOV BYTE PTR [MEDIATAB+1],0
         MOV BYTE PTR [MEDIATAB+2],1
 BOOTBPBOK:
+        ; Publish boot-relative drive mapping to the FORMAT OEM extension.
+        PUSH ES
+        MOV AX,HWSEG
+        MOV ES,AX
+        MOV AL,[BOOTMEDIA]
+        MOV BYTE PTR ES:[28H],AL
+        POP ES
         XOR AX,AX
         MOV SS,AX
         MOV SP,3F00H

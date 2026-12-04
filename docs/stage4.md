@@ -47,3 +47,22 @@ are retained. A failed transfer is not transactional; retry after
 correcting the error. The 2HD physical IPL uses the FM11SYS1 resident
 hardware entry, so boot the updated IO.SYS before running SYS.
 Guest execution and build validation remain pending.
+
+## Stage 4-B: FORMAT
+
+The six SYS cross-media transfer directions were confirmed in the emulator.
+`make format` builds FORMAT.COM; all boot images include it. `FORMAT B:` or
+`FORMAT C:` initializes a data volume; add `/S` to transfer the current
+root's IO.SYS, MSDOS.SYS and COMMAND.COM through the shared SYS code.
+The boot drive A: and current drive are protected, and an explicit Y
+confirmation is required. Use expendable mounted images.
+
+Floppies: WD179x WRITE TRACK with 40x2x16 or 77x2x26 geometry, E5 fill,
+128-byte FM sectors on the first 2HD side, DMA-safe alternate buffers.
+HDD: M2233B logical initialization only; data clusters are not wiped.
+Both FATs and root directory are initialized; reserved system sectors
+are cleared. Non-system format installs a BPB with a nonbootable halt
+stub, including the separate 2HD boot side. `/S` installs the proper IPL
+last. DOS buffers are flushed and invalidated before and after formatting.
+Abort on detected I/O failure; no bad-cluster recovery, full surface
+verification, label option, or rollback yet. Build and guest testing pending.
