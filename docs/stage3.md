@@ -32,4 +32,4 @@ Configure M2233B and HDD boot in the emulator; use the 8088 or V20
 configuration and the normal boot ROM. Test HDD boot, DIR, COPY/DEL,
 cross-media copy in both directions, and RAM reporting (CHKDSK if
 available or a DOS allocation probe). Test 128/256/512/1024 KiB
-configurations. Real hardware and emulator execution remain pending.
+configurations. HDD boot, cross-media copying and CHKDSK RAM reporting have been confirmed in the emulator. The 128 KiB reset failure was resolved by the emulator worker-lifecycle fix (fm11-emulator 36c897e). Real hardware execution remains pending.

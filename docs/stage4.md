@@ -1,0 +1,42 @@
+# Stage 4: FORMAT and SYS
+
+The Stage 3 emulator acceptance checks passed. The OEM disk layout
+requires more than the upstream MSVER SYS file-copy implementation.
+
+## System transfer contract
+
+A target must use the native FM-11 FAT12 geometry: 512-byte logical
+sectors, 57 reserved sectors, two FATs, and the medium-specific BPB.
+The IPL occupies logical sector 0; IO.SYS occupies sectors 1..16 and
+MSDOS.SYS occupies sectors 17..56 (zero padded). The FAT copies of
+IO.SYS and MSDOS.SYS must match these reserved copies. COMMAND.COM
+must also be available in the target root for standalone boot.
+
+2HD additionally requires the IPL on physical C0/H0, which is outside
+the DOS logical address space. Do not copy a source IPL between different
+media. Embed or otherwise supply the target-specific IPL and validate
+its BPB. The 2HD physical boot side requires an explicit OEM operation.
+
+Drive numbers are boot-relative: 2D boot maps A/B/C to 2D/2HD/HDD,
+2HD boot maps to 2HD/2D/HDD, HDD boot maps to HDD/2D/2HD.
+Do not infer the physical device from the drive letter or FAT ID alone
+(both floppy formats use F9h).
+
+## Implementation order
+
+1. SYS: validate target geometry, read source system files, transfer the
+   root files and reserved system payload, and install target IPL last.
+   Check every DOS and raw-I/O return status. Reject same-drive transfer
+   until disk swapping is implemented safely.
+2. FORMAT: provide OEM geometry and physical floppy track formatting;
+   initialize FATs and root directory, explicitly confirm destructive
+   operations. HDD initialization is logical, not a low-level format.
+3. FORMAT /S: reuse the SYS transfer path. Test boot from each newly
+   prepared medium, including cross-media transfers and 128 KiB RAM.
+4. Validate error handling for absent/write-protected media and ensure
+   DOS buffers cannot later overwrite raw metadata writes.
+
+Do not modify upstream originals. Build FM-11 utilities separately
+and include them in the generated images once implemented.
+
+Status: design recorded; guest utilities not yet implemented.
