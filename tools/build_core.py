@@ -16,7 +16,7 @@ UP = ROOT / "upstream"
 WORK = ROOT / "build" / "core"
 DEPS = ROOT / "build" / "deps"
 OUT = ROOT / "build" / "system"
-MS_PIN = "2d04cacc5322951f187bb17e017c12920ac8ebe2"
+DOS211_PIN = "07303a0fa9566a9e5dda371925c2bdb040478371"
 PCJS_PIN = "c0fbf5d1e5e62157f3f4448b6a8acc3cf731049e"
 
 def blob_sha(data):
@@ -68,10 +68,9 @@ def prepare():
         write_text(WORK / (name + ".ASM"), clean((UP / "source" / (name + "_v211.ASM")).read_bytes()))
     # The original listing directive has one extra closing angle bracket.
     edit(WORK / "MSCODE.ASM", rb"^(BREAK <AbsDRD, AbsDWRT -- INT int_disk_read, int_disk_write handlers>)>$", rb"\1")
-    # RETCODE is resident data, DS is unspecified after EXEC, and SS was
-    # explicitly set to CS above. Spell out the segment override rather than
-    # allowing MASM 5.10 to choose an implicit prefix differently on each pass.
-    edit(WORK / "COMMAND.ASM", rb"^([ \t]*MOV[ \t]+)\[RETCODE\],AX([ \t]*)$", rb"\1CS:[RETCODE],AX\2")
+    # Match the working neozeed/dos211 OEM source: WAIT is an opcode.
+    edit(WORK / "DOSSYM.ASM", rb"^Wait([ \t]+EQU[ \t]+77\b)", rb"DWAIT\1")
+    edit(WORK / "COMMAND.ASM", rb"^([ \t]*MOV[ \t]+AH,)WAIT\b", rb"\1DWAIT")
     # Retain both spellings because the OEM sources use ISIBM.
     edit(WORK / "DEVSYM.ASM", rb"^(ISIBM[ \t]+EQU[^\n]*)$", rb"\1\nISSPEC EQU ISIBM")
     for name in ("STDSW.ASM", "COMSW.ASM"):
@@ -88,14 +87,14 @@ def prepare():
                       ("IO2.ASM", "f104db8cf87bc1f101aa48522efcd3381543d78d")):
         write_text(WORK / name, clean(dependency(name, base + name, sha).read_bytes()))
     edit(WORK / "STDIO.ASM", rb"^INCLUDE IO\.ASM$", b"CODE SEGMENT BYTE PUBLIC 'CODE'\nINCLUDE IO.ASM\nINCLUDE STRIN.ASM\nINCLUDE IO2.ASM\nCODE ENDS\nEND")
-    masm = dependency("MASM.EXE", "https://raw.githubusercontent.com/microsoft/MS-DOS/" + MS_PIN + "/v4.0/src/TOOLS/MASM.EXE", "eacbb6312af49633d2228d0baacb1e9a0a5efc97")
+    masm = dependency("MASM125.EXE", "https://raw.githubusercontent.com/neozeed/dos211/" + DOS211_PIN + "/tools/masm.exe", "71e2ee88e414e15770797e76c67d1c56592a9134")
     shutil.copyfile(masm, WORK / "MASM.EXE")
     for name in ("LINK.EXE", "EXE2BIN.EXE"):
         shutil.copyfile(UP / "bin" / name, WORK / name)
     kernel, shell = modules("DOSLINK"), modules("COMLINK")
     commands = ["@echo off"]
     for name in kernel + shell:
-        commands += [f"MASM {name}.ASM,{name}.OBJ,{name}.LST; > {name}.LOG",
+        commands += [f"MASM {name}.ASM,{name}.OBJ,{name}.LST,NUL > {name}.LOG",
                      "if errorlevel 1 goto fail"]
     for name, objs, ext in (("MSDOS", kernel, "SYS"), ("COMMAND", shell, "COM")):
         # Response file avoids DOS's 127-character command-tail limit.
