@@ -66,6 +66,8 @@ def prepare():
             write_text(WORK / p.name, clean(p.read_bytes()))
     for name in ("DOSMAC", "DOSSYM"):
         write_text(WORK / (name + ".ASM"), clean((UP / "source" / (name + "_v211.ASM")).read_bytes()))
+    # The original listing directive has one extra closing angle bracket.
+    edit(WORK / "MSCODE.ASM", rb"^(BREAK <AbsDRD, AbsDWRT -- INT int_disk_read, int_disk_write handlers>)>$", rb"\1")
     # Retain both spellings because the OEM sources use ISIBM.
     edit(WORK / "DEVSYM.ASM", rb"^(ISIBM[ \t]+EQU[^\n]*)$", rb"\1\nISSPEC EQU ISIBM")
     for name in ("STDSW.ASM", "COMSW.ASM"):
