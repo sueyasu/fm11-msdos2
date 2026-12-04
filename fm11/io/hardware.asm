@@ -1,7 +1,7 @@
 cpu 8086
 bits 16
 org 0
-; Far-call entry table at 0500:0000.
+; Far-call entry table at 0580:0000.
 call near disk_read
 retf
 call near disk_write
@@ -14,7 +14,8 @@ call near serial_out
 retf
 call near serial_in
 retf
-; Calling convention disk: AX=physical LBA, ES:DI=256-byte buffer.
+; Disk: AX=256-byte sector index, DL=media (0=2D, 1=2HD), ES:DI=buffer.
+; 2HD index zero is C0/H1/S1; the FM boot side is not exposed to DOS.
 ; Local and serial: AL character, input returns CF=1 if no character.
 disk_read:
     mov byte [cs:mode],0x44
@@ -36,6 +37,24 @@ disk_io:
     mov bx,ax
     mov [user_off],di
     mov [user_seg],es
+    mov [media],dl
+    cmp dl,0
+    je .mini
+    cmp ax,3978
+    jae .bad
+    xor dx,dx
+    mov cx,26
+    div cx
+    inc ax                 ; skip C0/H0 FM boot side
+    inc dx
+    mov [sector],dl
+    mov dl,al
+    and dl,1
+    mov [head],dl
+    shr ax,1
+    mov [cyl],al
+    jmp short .geometry
+.mini:
     cmp ax,1280
     jae .bad
     mov cl,5
@@ -52,6 +71,7 @@ disk_io:
     mov cl,4
     shr al,cl
     mov [head],al
+.geometry:
     ; Fixed DMA bounce at physical 02000h, below IO.SYS load address.
     cmp byte [mode],0x48
     jne .start
@@ -71,7 +91,9 @@ disk_io:
 .retry:
     call transfer
     jnc .ok
-    mov byte [pos],0xff
+    xor bx,bx
+    mov bl,[media]
+    mov byte [pos+bx],0xff
     dec byte [attempts]
     jnz .retry
 .bad:
@@ -102,23 +124,30 @@ disk_io:
     pop ax
     ret
 transfer:
-    mov dx,0x1a
-    mov al,4
-    out dx,al
+    xor bx,bx
+    mov bl,[media]
+    mov si,bx
+    mov al,bl
+    or al,4
+    out 0x1a,al
     mov dx,0xfd1d
+    or bl,bl
+    jz .select
+    mov dx,0xfd35
+.select:
     xor al,al
     out dx,al
-    mov dx,0xfd18
+    sub dx,5
     call idle
     jc .fail
-    cmp byte [pos],0xff
+    cmp byte [pos+si],0xff
     jne .known
     mov al,0x0b
     call type1
     jc .fail
-    mov byte [pos],0
+    mov byte [pos+si],0
 .known:
-    mov al,[pos]
+    mov al,[pos+si]
     inc dx
     out dx,al
     dec dx
@@ -132,30 +161,40 @@ transfer:
     call type1
     jc .fail
     mov al,[cyl]
-    mov [pos],al
+    mov [pos+si],al
 .positioned:
+    mov bp,dx
     xor al,al
     out 0x1c,al
-    out 0x10,al
+    mov dx,0x10
+    shl si,1
+    add dx,si
+    out dx,al
     mov al,0x20
-    out 0x10,al
+    out dx,al
+    inc dx
     mov al,0xff
-    out 0x11,al
+    out dx,al
     xor al,al
-    out 0x11,al
-    out 0x20,al
-    mov al,[mode]
+    out dx,al
+    shr si,1
+    mov dx,0x20
+    add dx,si
+    out dx,al
+    mov ax,si
+    or al,[mode]
     out 0x1b,al
     in al,0x18
-    mov dx,0xfd1a
+    mov dx,bp
+    add dx,2
     mov al,[sector]
     out dx,al
-    mov dx,0xfd1c
+    add dx,2
     mov al,[head]
     out dx,al
-    xor al,al
+    mov ax,si
     out 0x1a,al
-    mov dx,0xfd18
+    mov dx,bp
     mov al,0x80
     cmp byte [mode],0x44
     je .issue
@@ -182,6 +221,8 @@ transfer:
     or al,al
     jnz .fail
     in al,0x18
+    mov cx,si
+    shr al,cl
     test al,1
     jz .fail
     clc
@@ -190,7 +231,8 @@ transfer:
     stc
 .mask:
     pushf
-    mov al,4
+    mov ax,si
+    or al,4
     out 0x1a,al
     popf
     ret
@@ -221,7 +263,8 @@ idle:
 .done:
     ret
 mode db 0
-pos db 0xff
+media db 0
+pos db 0xff,0xff
 cyl db 0
 head db 0
 sector db 0

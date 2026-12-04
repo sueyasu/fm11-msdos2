@@ -20,7 +20,6 @@ the FAT12 filesystem; the IPL uses the reserved copies, not the FAT chains.
 SYS/FORMAT support and updating the reserved copies are future work.
 Do not replace IO.SYS or MSDOS.SYS by an ordinary file copy.
 
-Stage 1 limitations: one 2D drive, fixed 128 KiB, no asynchronous keyboard
+Stage 1 limitations: Stage 1 originally one 2D drive, fixed 128 KiB, no asynchronous keyboard
 IRQ, software-stored date/time (no ticking), PRN uses serial, no true write
-verification, no validated media-change detection. No boot test performed
-yet. The original Microsoft snapshot remains unchanged.
+verification, no validated media-change detection. 2D boot and COPY verified in both emulators. The original Microsoft snapshot remains unchanged.

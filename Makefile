@@ -12,13 +12,15 @@ CORE_INPUTS := tools/build_core.py tools/import_upstream.py upstream-manifest.js
 IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
+HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
 
-.PHONY: all core prepare check clean boot-2d boot-2d-diag io rebuild-core test-build
+.PHONY: all core prepare check clean boot-2d boot-2hd boot-2d-diag io rebuild-core test-build
 .DELETE_ON_ERROR:
-all: boot-2d
+all: boot-2d boot-2hd
 check:
 	$(PYTHON) tools/import_upstream.py --check
 test-build:
+	$(PYTHON) tests/test_floppy_images.py
 	$(PYTHON) tests/test_link_map.py
 	$(PYTHON) tests/test_source_normalization.py
 prepare:
@@ -34,24 +36,32 @@ io: $(SYSTEM)/IO.SYS
 $(SYSTEM)/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)"
 
-build/ipl_2d.bin: fm11/ipl/ipl_2d.asm
+build/ipl_2d.bin: fm11/ipl/ipl_floppy.asm
 	mkdir -p build
 	$(NASM) -f bin $< -o $@
 
+build/ipl_2hd.bin: fm11/ipl/ipl_floppy.asm
+	mkdir -p build
+	$(NASM) -D MEDIA_2HD=1 -f bin $< -o $@
+
+boot-2hd: $(HD_IMAGES)
+$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
+
 boot-2d: $(IMAGE_OUTPUTS)
-$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_2d.py
-	$(PYTHON) tools/mk_boot_2d.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
+$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
 
 # Separate diagnostic image: does not change normal IO.SYS or rebuild DOS.
 DIAG_IMAGES := build/images/diag/fm11_msdos2_2d.d88 build/images/diag/fm11_msdos2_2d.raw
 build/system-diag/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --diagnostics
 boot-2d-diag: $(DIAG_IMAGES)
-$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_2d.py
-	$(PYTHON) tools/mk_boot_2d.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output build/images/diag
+$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_floppy.py
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output build/images/diag
 
 rebuild-core:
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
 
 clean:
-	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/io-diag build/system-diag
+	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/io-diag build/system-diag

@@ -1,0 +1,58 @@
+#!/usr/bin/env python3
+import struct
+import sys
+import unittest
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+from mk_boot_floppy import make, d88
+
+class FloppyTests(unittest.TestCase):
+    def test_geometries_and_files(self):
+        for hd in (False, True):
+            with self.subTest(hd=hd):
+                total, fs, tracks, spt = (1989,6,154,26) if hd else (640,2,80,16)
+                ipl = bytearray(512)
+                struct.pack_into("<HBHBHHBH",ipl,11,512,1,57,2,64,total,0xf9,fs)
+                ipl[510:] = b"\x55\xaa"
+                io, dos, cmd = b"I"*8192,b"D"*17051,b"C"*15957
+                raw = make(bytes(ipl),io,dos,cmd,hd)
+                prefix = 3328 if hd else 0
+                self.assertEqual(len(raw),prefix+512*total)
+                self.assertEqual(raw[:512],ipl)
+                disk = raw[prefix:]
+                self.assertEqual(disk[:512],ipl)
+                self.assertEqual(disk[512:8704],io)
+                self.assertEqual(disk[8704:8704+len(dos)],dos)
+                fat = disk[57*512:(57+fs)*512]
+                self.assertEqual(fat,disk[(57+fs)*512:(57+2*fs)*512])
+                root = (57+2*fs)*512
+                data = root+2048
+                def next_cluster(n):
+                    k=n+n//2
+                    v=int.from_bytes(fat[k:k+2],"little")
+                    return v>>4 if n&1 else v&4095
+                for idx,expected in enumerate((io,dos,cmd)):
+                    n,size=struct.unpack_from("<HI",disk,root+32*idx+26)
+                    actual=bytearray()
+                    for _ in range((size+511)//512):
+                        self.assertLess(n,0xff8)
+                        start=data+(n-2)*512
+                        actual.extend(disk[start:start+512])
+                        n=next_cluster(n)
+                    self.assertGreaterEqual(n,0xff8)
+                    self.assertEqual(actual[:size],expected)
+                image=d88(raw,hd)
+                self.assertEqual(image[0x1b],0x20 if hd else 0)
+                self.assertEqual(struct.unpack_from("<I",image,0x1c)[0],len(image))
+                recovered=bytearray()
+                for track in range(tracks):
+                    pos=struct.unpack_from("<I",image,0x20+4*track)[0]
+                    size=128 if hd and track==0 else 256
+                    for sec in range(spt):
+                        self.assertEqual(struct.unpack_from("<BBBBHBBB5sH",image,pos),(track//2,track%2,sec+1,0 if size==128 else 1,spt,0x40 if size==128 else 0,0,0,b"\0"*5,size))
+                        recovered.extend(image[pos+16:pos+16+size])
+                        pos+=16+size
+                self.assertEqual(recovered,raw)
+
+if __name__ == "__main__":
+    unittest.main()

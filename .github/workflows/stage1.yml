@@ -1,4 +1,4 @@
-name: Stage 1 build
+name: Floppy build
 on:
   workflow_dispatch:
   push:
@@ -12,7 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
       - run: sudo apt-get update && sudo apt-get install -y dosbox xvfb xauth nasm
-      - run: make boot-2d
+      - run: make test-build
+      - run: make
       - uses: actions/upload-artifact@v4
         if: always()
         with:
