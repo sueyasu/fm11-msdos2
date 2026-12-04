@@ -30,17 +30,19 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--nasm",default="nasm")
     p.add_argument("--dosbox",default="dosbox")
+    p.add_argument("--diagnostics", action="store_true")
     a=p.parse_args()
     if not (WORK/"MASM.EXE").exists() or not (OUT/"MSDOS.SYS").exists():
         raise SystemExit("Run make core first")
     # Build in a separate directory: STDIO uses IO.ASM in core.
-    dest=ROOT/"build"/"io"
+    dest=ROOT/"build"/("io-diag" if a.diagnostics else "io")
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
     for name in ("MASM.EXE","LINK.EXE","DOSSYM.ASM","DOSMAC.ASM","DEVSYM.ASM"):
         shutil.copyfile(WORK/name,dest/name)
-    write_text(dest/"FM11IO.ASM",clean((ROOT/"fm11/io/driver.asm").read_bytes()))
+    driver = (b"DIAGNOSTICS EQU 1\n" if a.diagnostics else b"DIAGNOSTICS EQU 0\n")
+    write_text(dest/"FM11IO.ASM",driver+clean((ROOT/"fm11/io/driver.asm").read_bytes()))
     write_text(dest/"SYSINIT.ASM",clean((ROOT/"upstream/source/SYSINIT.ASM").read_bytes()))
     # SYSIMES from the public 2.0 snapshot lacks the 2.11 message symbols.
     messages=b"""SYSINITSEG SEGMENT PUBLIC 'SYSTEM_INIT'
@@ -85,8 +87,10 @@ END
     img.extend(bytes(0x1800-len(img)))
     img.extend(hw)
     img.extend(bytes(0x2000-len(img)))
-    (OUT/"IO.SYS").write_bytes(img)
-    print(f"{OUT/'IO.SYS'}: {len(img)} bytes")
+    output = ROOT/"build"/"system-diag" if a.diagnostics else OUT
+    output.mkdir(parents=True, exist_ok=True)
+    (output/"IO.SYS").write_bytes(img)
+    print(f"{output/'IO.SYS'}: {len(img)} bytes")
 
 if __name__=="__main__":
     main()

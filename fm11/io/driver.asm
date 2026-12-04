@@ -46,6 +46,9 @@ HWOUT DD 05800008H
 HWIN DD 0580000CH
 SOUT DD 05800010H
 SIN DD 05800014H
+IF DIAGNOSTICS
+OLD21 DD 0
+ENDIF
 STRATEGY PROC FAR
         MOV WORD PTR CS:[REQPTR],BX
         MOV WORD PTR CS:[REQPTR+2],ES
@@ -106,6 +109,9 @@ DISPATCH PROC FAR
 JLOCAL1:
         JMP INITDEV
 NOTINIT:
+IF DIAGNOSTICS
+        CALL TRACE_REQ_IN
+ENDIF
         CMP BYTE PTR [KIND],4
         JE JLOCAL2
         JMP CHARDEV
@@ -199,6 +205,9 @@ CWLOOP: MOV AL,ES:[DI]
         JE JLOCAL17
         JMP CWSERIAL
 JLOCAL17:
+IF DIAGNOSTICS
+        CALL TRACE_CON
+ENDIF
         CALL DWORD PTR CS:[HWOUT]
         JMP SHORT CWNEXT
 CWSERIAL:
@@ -359,6 +368,9 @@ BERR:   MOV WORD PTR ES:[BX+18],0
 BADCOMMAND:
         MOV WORD PTR ES:[BX+3],8103H
 FINISH:
+IF DIAGNOSTICS
+        CALL TRACE_REQ_OUT
+ENDIF
         POP ES
         POP DS
         POP BP
@@ -439,8 +451,232 @@ TKLOCAL: MOV BYTE PTR [KEYVALID+SI],0
         RET
 TAKEKEY ENDP
 RE_INIT PROC FAR
+IF DIAGNOSTICS
+        PUSHF
+        CLI
+        PUSH AX
+        PUSH DS
+        XOR AX,AX
+        MOV DS,AX
+        MOV AX,DS:[84H]
+        MOV WORD PTR CS:[OLD21],AX
+        MOV AX,DS:[86H]
+        MOV WORD PTR CS:[OLD21+2],AX
+        MOV WORD PTR DS:[84H],OFFSET TRACE21
+        MOV DS:[86H],CS
+        POP DS
+        POP AX
+        POPF
+ENDIF
         RET
 RE_INIT ENDP
+
+IF DIAGNOSTICS
+; Direct USART diagnostics. No DOS calls, no changes to request fields.
+; TRACE_PUTC preserves AX, BX, CX, DX, SI, DI, BP, DS, ES.
+TRACE_PUTC PROC NEAR
+        CALL DWORD PTR CS:[SOUT]
+        RET
+TRACE_PUTC ENDP
+TRACE_HEX PROC NEAR
+        PUSHF
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        MOV BX,AX
+        MOV CX,4
+TH_LOOP:
+        ROL BX,1
+        ROL BX,1
+        ROL BX,1
+        ROL BX,1
+        MOV AL,BL
+        AND AL,0FH
+        ADD AL,'0'
+        CMP AL,'9'
+        JBE TH_DIGIT
+        ADD AL,7
+TH_DIGIT:
+        CALL TRACE_PUTC
+        LOOP TH_LOOP
+        MOV AL,' '
+        CALL TRACE_PUTC
+        POP CX
+        POP BX
+        POP AX
+        POPF
+        RET
+TRACE_HEX ENDP
+TRACE_EOL PROC NEAR
+        PUSH AX
+        MOV AL,13
+        CALL TRACE_PUTC
+        MOV AL,10
+        CALL TRACE_PUTC
+        POP AX
+        RET
+TRACE_EOL ENDP
+
+; D> cmd lba requested segment offset
+; D< cmd lba completed status
+TRACE_REQ_IN PROC NEAR
+        PUSHF
+        PUSH AX
+        CMP BYTE PTR [KIND],4
+        JNE TRI_DONE
+        CMP AL,4
+        JE TRI_LOG
+        CMP AL,8
+        JE TRI_LOG
+        CMP AL,9
+        JNE TRI_DONE
+TRI_LOG:
+        MOV AL,'D'
+        CALL TRACE_PUTC
+        MOV AL,'>'
+        CALL TRACE_PUTC
+        MOV AL,' '
+        CALL TRACE_PUTC
+        XOR AX,AX
+        MOV AL,ES:[BX+2]
+        CALL TRACE_HEX
+        MOV AX,ES:[BX+20]
+        CALL TRACE_HEX
+        MOV AX,ES:[BX+18]
+        CALL TRACE_HEX
+        MOV AX,ES:[BX+16]
+        CALL TRACE_HEX
+        MOV AX,ES:[BX+14]
+        CALL TRACE_HEX
+        CALL TRACE_EOL
+TRI_DONE:
+        POP AX
+        POPF
+        RET
+TRACE_REQ_IN ENDP
+
+TRACE_REQ_OUT PROC NEAR
+        PUSHF
+        PUSH AX
+        PUSH BX
+        PUSH ES
+        CMP BYTE PTR CS:[KIND],4
+        JNE TRO_DONE
+        LES BX,CS:[REQPTR]
+        MOV AL,ES:[BX+2]
+        CMP AL,4
+        JE TRO_LOG
+        CMP AL,8
+        JE TRO_LOG
+        CMP AL,9
+        JNE TRO_DONE
+TRO_LOG:
+        MOV AL,'D'
+        CALL TRACE_PUTC
+        MOV AL,'<'
+        CALL TRACE_PUTC
+        MOV AL,' '
+        CALL TRACE_PUTC
+        XOR AX,AX
+        MOV AL,ES:[BX+2]
+        CALL TRACE_HEX
+        MOV AX,ES:[BX+20]
+        CALL TRACE_HEX
+        MOV AX,ES:[BX+18]
+        CALL TRACE_HEX
+        MOV AX,ES:[BX+3]
+        CALL TRACE_HEX
+        CALL TRACE_EOL
+TRO_DONE:
+        POP ES
+        POP BX
+        POP AX
+        POPF
+        RET
+TRACE_REQ_OUT ENDP
+
+; C xxxx: raw byte immediately before FM-11 CHARACTER OUT.
+TRACE_CON PROC NEAR
+        PUSHF
+        PUSH AX
+        MOV AL,'C'
+        CALL TRACE_PUTC
+        MOV AL,' '
+        CALL TRACE_PUTC
+        POP AX
+        PUSH AX
+        XOR AH,AH
+        CALL TRACE_HEX
+        CALL TRACE_EOL
+        POP AX
+        POPF
+        RET
+TRACE_CON ENDP
+
+; Intercept WRITE (AH=40h) without rebuilding MSDOS.SYS or COMMAND.COM.
+; Simulate the original INT frame for the chained DOS handler. Non-WRITE
+; requests tail-chain with their registers, stack and live flags unchanged.
+; W> BX CX DS DX; W< AX CX FLAGS. Preserve DOS-returned registers and FLAGS.
+TRACE21 PROC FAR
+        PUSHF
+        CMP AH,40H
+        JE T21_WRITE
+        POPF
+        JMP DWORD PTR CS:[OLD21]
+T21_WRITE:
+        POPF
+        PUSHF
+        PUSH AX
+        MOV AL,'W'
+        CALL TRACE_PUTC
+        MOV AL,'>'
+        CALL TRACE_PUTC
+        MOV AL,' '
+        CALL TRACE_PUTC
+        MOV AX,BX
+        CALL TRACE_HEX
+        MOV AX,CX
+        CALL TRACE_HEX
+        MOV AX,DS
+        CALL TRACE_HEX
+        MOV AX,DX
+        CALL TRACE_HEX
+        CALL TRACE_EOL
+        POP AX
+        POPF
+        PUSH BP
+        MOV BP,SP
+        PUSH WORD PTR SS:[BP+6]
+        MOV BP,SS:[BP]
+        CALL DWORD PTR CS:[OLD21]
+        ; The chained handler IRET returned here with its result flags.
+        PUSHF
+        PUSH BP
+        MOV BP,SP
+        PUSH AX
+        MOV AL,'W'
+        CALL TRACE_PUTC
+        MOV AL,'<'
+        CALL TRACE_PUTC
+        MOV AL,' '
+        CALL TRACE_PUTC
+        POP AX
+        PUSH AX
+        CALL TRACE_HEX
+        MOV AX,CX
+        CALL TRACE_HEX
+        MOV AX,SS:[BP+2]
+        CALL TRACE_HEX
+        CALL TRACE_EOL
+        MOV AX,SS:[BP+2]
+        MOV SS:[BP+10],AX
+        POP AX
+        POP BP
+        POPF
+        ADD SP,2
+        IRET
+TRACE21 ENDP
+ENDIF
 HWINIT:
         CLI
         MOV AX,CS

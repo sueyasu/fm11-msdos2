@@ -13,7 +13,7 @@ IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 
-.PHONY: all core prepare check clean boot-2d io rebuild-core
+.PHONY: all core prepare check clean boot-2d boot-2d-diag io rebuild-core
 .DELETE_ON_ERROR:
 all: boot-2d
 check:
@@ -39,8 +39,16 @@ boot-2d: $(IMAGE_OUTPUTS)
 $(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_2d.py
 	$(PYTHON) tools/mk_boot_2d.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output $(IMAGES)
 
+# Separate diagnostic image: does not change normal IO.SYS or rebuild DOS.
+DIAG_IMAGES := build/images/diag/fm11_msdos2_2d.d88 build/images/diag/fm11_msdos2_2d.raw
+build/system-diag/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
+	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --diagnostics
+boot-2d-diag: $(DIAG_IMAGES)
+$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) tools/mk_boot_2d.py
+	$(PYTHON) tools/mk_boot_2d.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --output build/images/diag
+
 rebuild-core:
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
 
 clean:
-	rm -rf build/core build/system build/io build/images build/ipl_2d.bin
+	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/io-diag build/system-diag
