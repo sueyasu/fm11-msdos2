@@ -271,5 +271,5 @@ wait_type1_idle:
 transfer_bytes dw 0
 physical_cyl db 0xff
 
-times 510-($-$) db 0
+times 510-($-$$) db 0
     dw 0xaa55

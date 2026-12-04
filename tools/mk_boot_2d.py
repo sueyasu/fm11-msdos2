@@ -12,8 +12,14 @@ ROOT_ENTRIES=64
 ROOT_START=RESERVED+FATS*FAT_SECTORS
 DATA_START=ROOT_START+4
 def make(ipl, io, dos, command):
-    if len(ipl)!=512 or len(io)!=8192 or len(dos)>20480:
-        raise ValueError("Invalid IPL, IO.SYS or MSDOS.SYS size")
+    if len(ipl)!=512:
+        raise ValueError(f"IPL size: {len(ipl)} bytes; expected 512")
+    if len(io)!=8192:
+        raise ValueError(f"IO.SYS size: {len(io)} bytes; expected 8192")
+    if not 0<len(dos)<=20480:
+        raise ValueError(f"MSDOS.SYS size: {len(dos)} bytes; expected 1..20480")
+    if ipl[510:512]!=b"\x55\xaa":
+        raise ValueError("IPL boot signature missing")
     if struct.unpack_from("<HBHBHHBH",ipl,11)!=(512,1,RESERVED,2,64,640,0xf9,2):
         raise ValueError("IPL BPB mismatch")
     raw=bytearray(TOTAL*SECTOR)
