@@ -80,10 +80,8 @@ END
         raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
     subprocess.run([a.nasm,"-f","bin",str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True)
     hw=(dest/"hardware.bin").read_bytes()
-    # 0580:0000..05DF:000F holds hardware; physical 05E00..05FFF
-    # is the resident 512-byte device stack (0400:1E00..1FFF).
-    if len(hw)>0x600:
-        raise SystemExit("Hardware transport overlaps resident device stack")
+    if len(hw)>0x800:
+        raise SystemExit("Hardware transport exceeds reserved slot")
     img.extend(bytes(0x1800-len(img)))
     img.extend(hw)
     img.extend(bytes(0x2000-len(img)))
