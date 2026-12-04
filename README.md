@@ -1,0 +1,13 @@
+# MS-DOS 2.11 for FM-11
+
+富士通 FM-11（8088 / NEC V20）への MS-DOS 2.11 移植プロジェクトです。
+
+## 現状
+
+移植開始時点の上流ソースを準備する段階です。FM-11用のIPL、IO.SYS、ディスクイメージ、ビルド環境は未実装です。
+
+## 移植元
+
+Microsoft の公式公開リポジトリ [microsoft/MS-DOS](https://github.com/microsoft/MS-DOS) の `v2.0` ディレクトリ（コミット `2d04cacc5322951f187bb17e017c12920ac8ebe2`）を基準とします。この公開資料には2.0と2.11のファイルが混在しています。移植対象は2.11系のソースです。
+
+上流のライセンスは MIT です（[原文](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/LICENSE)）。
