@@ -1,0 +1,90 @@
+#!/usr/bin/env python3
+"""Link the FM-11 OEM driver and SYSINIT, relocate MZ at 0400h, append hardware."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+from build_core import ROOT, WORK, OUT, clean, write_text
+
+def relocate(raw, segment):
+    if len(raw)<28 or raw[:2]!=b"MZ":
+        raise ValueError("Invalid IO.EXE")
+    last,pages,count,paras,_,_,_,_,_,ip,cs,table=struct.unpack_from("<12H",raw,2)
+    end=(pages-1)*512+(last or 512)
+    if cs or ip or end>len(raw) or paras*16>=end or table+count*4>paras*16:
+        raise ValueError("Unexpected IO.EXE layout")
+    image=bytearray(raw[paras*16:end])
+    for i in range(count):
+        off,seg=struct.unpack_from("<HH",raw,table+i*4)
+        addr=seg*16+off
+        if addr+2>len(image):
+            raise ValueError("Invalid relocation")
+        value=struct.unpack_from("<H",image,addr)[0]
+        struct.pack_into("<H",image,addr,(value+segment)&65535)
+    return image
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--nasm",default="nasm")
+    p.add_argument("--dosbox",default="dosbox")
+    a=p.parse_args()
+    if not (WORK/"MASM.EXE").exists() or not (OUT/"MSDOS.SYS").exists():
+        raise SystemExit("Run make core first")
+    # Build in a separate directory: STDIO uses IO.ASM in core.
+    dest=ROOT/"build"/"io"
+    if dest.exists():
+        shutil.rmtree(dest)
+    dest.mkdir(parents=True)
+    for name in ("MASM.EXE","LINK.EXE","DOSSYM.ASM","DOSMAC.ASM","DEVSYM.ASM"):
+        shutil.copyfile(WORK/name,dest/name)
+    write_text(dest/"FM11IO.ASM",clean((ROOT/"fm11/io/driver.asm").read_bytes()))
+    write_text(dest/"SYSINIT.ASM",clean((ROOT/"upstream/source/SYSINIT.ASM").read_bytes()))
+    # SYSIMES from the public 2.0 snapshot lacks the 2.11 message symbols.
+    messages=b"""SYSINITSEG SEGMENT PUBLIC 'SYSTEM_INIT'
+PUBLIC BADOPM,CRLFM,BADCOM,BADSIZ_PRE,BADSIZ_POST,BADLD_PRE,BADLD_POST,BADCOUNTRY,SYSSIZE
+BADOPM DB 13,10,'Unrecognized command in CONFIG.SYS'
+CRLFM DB 13,10,'$'
+BADCOM DB 'Command Interpreter',0
+BADSIZ_PRE DB 13,10,'Sector size too large in file $'
+BADSIZ_POST DB 13,10,'$'
+BADLD_PRE DB 13,10,'Bad or missing $'
+BADLD_POST DB 13,10,'$'
+BADCOUNTRY DB 13,10,'Invalid country code',13,10,'$'
+SYSSIZE LABEL BYTE
+SYSINITSEG ENDS
+END
+"""
+    write_text(dest/"SYSIMES.ASM",messages)
+    batch=["@echo off"]
+    for name in ("FM11IO","SYSINIT","SYSIMES"):
+        batch += [f"MASM {name}.ASM,{name}.OBJ,{name}.LST,NUL > {name}.LOG","if errorlevel 1 goto fail"]
+    batch += ["LINK FM11IO+SYSINIT+SYSIMES,IO.EXE,IO.MAP; > LINK.LOG",
+              "if errorlevel 1 goto fail","if not exist IO.EXE goto fail",
+              "echo OK>SUCCESS.TXT","goto done",":fail","echo FAIL>FAILED.TXT",":done","exit"]
+    write_text(dest/"BUILD.BAT",("\n".join(batch)+"\n").encode("ascii"))
+    cmd=[a.dosbox,"-c",f'mount c "{dest}"',"-c","c:","-c","BUILD.BAT","-c","exit"]
+    if not os.environ.get("DISPLAY"):
+        cmd=["xvfb-run","-a"]+cmd
+    subprocess.run(cmd,check=True,timeout=300,env=dict(os.environ,SDL_AUDIODRIVER="dummy"))
+    for f in sorted(dest.glob("*.LOG")):
+        print(f"--- {f.name} ---\n{f.read_bytes().decode('cp437',errors='replace')}")
+    if not (dest/"SUCCESS.TXT").exists():
+        raise SystemExit("IO.SYS build failed; see build/io/*.LOG")
+    img=relocate((dest/"IO.EXE").read_bytes(),0x0400)
+    if len(img)>0x1800:
+        raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
+    subprocess.run([a.nasm,"-f","bin",str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True)
+    hw=(dest/"hardware.bin").read_bytes()
+    if len(hw)>0x800:
+        raise SystemExit("Hardware transport exceeds reserved slot")
+    img.extend(bytes(0x1800-len(img)))
+    img.extend(hw)
+    img.extend(bytes(0x2000-len(img)))
+    (OUT/"IO.SYS").write_bytes(img)
+    print(f"{OUT/'IO.SYS'}: {len(img)} bytes")
+
+if __name__=="__main__":
+    main()

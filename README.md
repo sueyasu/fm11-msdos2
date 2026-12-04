@@ -4,7 +4,7 @@
 
 ## 現状
 
-Microsoft公式公開ソース（上流の全156ファイルとライセンス）を原本どおりに取り込み済みです。FM-11用のIPL、IO.SYS、ディスクイメージ、ビルド環境は未実装です。
+Microsoft公式公開ソース（上流の全156ファイルとライセンス）を原本どおりに取り込み済みです。Stage 1: FM-11用2D IPL・IO.SYS・FAT12イメージ生成を実装中です。起動動作は未確認です。
 
 ## 移植元
 
@@ -23,3 +23,10 @@ python3 tools/import_upstream.py --check
 ```
 
 既存ファイルが原本と異なる場合は上書きせずに停止します。改行やDOS EOF文字も原本のまま保持します。上流ソースは直接編集せず、ビルド時の修正を別管理します。
+
+## Stage 1: 2D起動イメージ
+
+Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
+
+`make boot-2d` (または `make`) で build/images/fm11_msdos2_2d.d88 と .raw を生成します。
+128 KiB以上のRAM、8088またはV20、2D drive 0を使用します。Stage 1は128 KiB固定、A:のみ、ポーリングコンソール、時計はソフトウェア保持、書き込み検証とメディア交換は未完成です。実機・エミュレータ起動確認前の開発版です。
