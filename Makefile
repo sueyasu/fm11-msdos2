@@ -30,6 +30,7 @@ test-build:
 	$(PYTHON) tests/test_floppy_pair_geometry.py
 	$(PYTHON) tests/test_disk_runs.py
 	$(PYTHON) tests/test_drive_mapping.py
+	$(PYTHON) tests/test_buffer_defaults.py
 	$(PYTHON) tests/test_link_map.py
 	$(PYTHON) tests/test_source_normalization.py
 prepare:

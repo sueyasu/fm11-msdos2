@@ -43,7 +43,7 @@ modify a run. Existing retry behavior is retained; no deferred writes.
 
 Acceptance: boot 2D/2HD/HDD, copy and compare files larger than 4 KiB and
 crossing sides, CHKDSK, SYS and FORMAT /S, both fast and timed modes.
-Guest build and execution pending.
+User confirmed file reads and writes with Stage 5-B.
 
 ## Fixed nine-unit assignment (before cache optimization)
 
@@ -59,4 +59,33 @@ transport rather than interpreting a new utility's target incorrectly.
 Rebuild and replace IO.SYS, SYS.COM and FORMAT.COM together.
 No dynamic renumbering or automatic mount detection. Test every drive,
 boot A/E/I, SYS and FORMAT /S on nonzero floppy drives, and absent media.
-Build and guest verification pending.
+User confirmed the fixed drive assignment and Stage 5-B file I/O.
+
+## Stage 5-C: native DOS sector buffer tuning
+
+The upstream SYSINIT default is two buffers. BUF.ASM already keys cached
+sectors by logical drive and sector, moves recently accessed buffers to
+the tail of the queue, writes dirty buffers before reuse, and supports
+flush and invalidation. DISK.ASM also coordinates buffered sectors with
+bulk transfers. A second cache in IO.SYS would have to coordinate all
+these paths, INT 25h/26h, FORMAT and media changes, and would consume
+additional RAM. Do not add it without measured evidence of need.
+
+HWINIT sets SYSINIT's exported BUFFERS byte after RAM detection and
+before CONFIG.SYS processing: 8 buffers below 256 KiB, 16 otherwise.
+CONFIG.SYS BUFFERS=1..99 overrides the default using the existing parser.
+The upstream source is unchanged. Each DOS buffer consists of 512 bytes
+plus 16 bytes of metadata; additional paragraph rounding may apply.
+Compared with two buffers, the nominal RAM cost is 3168 or 7392 bytes.
+No new cache, altered flush semantics or asynchronous write-back is
+introduced. Existing floppy media check reports unknown; this change
+is not a new media-change detector. Finish guest writes before swapping
+media; HDD changes require Reset. FORMAT continues to use DOS disk reset
+and direct I/O as before.
+
+Acceptance: compare CHKDSK total/free RAM at 128 and 256 KiB, verify
+CONFIG.SYS BUFFERS=2 and BUFFERS=16 override defaults after reboot, repeat
+COPY/DIR/CHKDSK and FORMAT /S on test media. Measure repeated directory
+and file operations in timed mode if desired; no speedup is guaranteed.
+Build and guest validation pending. No additional cache implementation
+is planned for Stage 5-C unless measurements justify it.
