@@ -89,3 +89,13 @@ COPY/DIR/CHKDSK and FORMAT /S on test media. Measure repeated directory
 and file operations in timed mode if desired; no speedup is guaranteed.
 Build and guest validation pending. No additional cache implementation
 is planned for Stage 5-C unless measurements justify it.
+
+### Standard external utilities
+
+Ship the pinned Microsoft MIT-licensed 2.x binaries EDLIN, DEBUG, MORE,
+FC, FIND, SORT and EXE2BIN unchanged in all generated images. Their
+version checks accept DOS 2.11. These binaries are not rebuilt from the
+possibly different source revisions in the upstream snapshot. Guest
+compatibility is pending; exclude DISKCOPY, RECOVER and PRINT until their
+geometry/interrupt/device assumptions are validated. Keep native SYS and
+FORMAT and the rebuilt CHKDSK. No changes to the system transfer contract.

@@ -66,3 +66,7 @@ A:～D: = 2D FDD 0～3、E:～H: = 2HD FDD 0～3、I: = M2233B。起動時の初
 ## Stage 5-C: DOSディスクバッファ
 
 DOS標準のセクタバッファを、128 KiB RAMでは8個、256 KiB以上では16個を初期値とするようにしました。起動ドライブの `CONFIG.SYS` に `BUFFERS=nn`（1～99）を記述すると変更できます。独自のトラックキャッシュや遅延書き込みは追加していません。キャッシュを保持するHDDの交換はエミュレータのResetで行い、FDDの交換前にはゲスト側の書き込みが完了していることを確認してください。
+
+## 標準外部コマンド
+
+通常の `make` で、Microsoft公式公開スナップショット（MIT）の EDLIN.COM、DEBUG.COM、MORE.COM、FC.EXE、FIND.EXE、SORT.EXE、EXE2BIN.EXE を原本のまま `build/system/` にコピーし、2D・2HD・HDDの全起動イメージのルートに収録します。`make utilities` はコピーのみ実行します。これらは公開資料の2.x用バイナリであり、2.11専用ビルドではありません。DOSバージョン判定が2.11を許容することを確認済みですが、FM-11上での実行確認は未実施です。CHKDSKは従来どおりソースからビルドし、SYS・FORMATはFM-11専用版を使用します。DISKCOPY・RECOVER・PRINTは媒体構成や割り込み、周辺機器との互換性を確認するまで収録しません。SYS/FORMAT /Sは従来どおり起動に必要な3ファイルのみ転送します。
