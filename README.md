@@ -33,11 +33,11 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 
 ## Stage 2: 2HD起動イメージ
 
-`make boot-2hd` で同じ build/images/ に fm11_msdos2_2hd.d88 と .raw を生成します。`make` は2D・2HD・HDDイメージを生成します。2HD FDD0を有効にしてD88をマウントしてください。FDD起動時はA:が起動媒体、B:がもう一方のFDD0、C:がHDDです。両イメージは同一のIO.SYSとDOS本体を使用します。詳細は [docs/stage2.md](docs/stage2.md) を参照してください。
+`make boot-2hd` で同じ build/images/ に fm11_msdos2_2hd.d88 と .raw を生成します。`make` は2D・2HD・HDDイメージを生成します。2HD FDD0を有効にしてD88をマウントしてください。ドライブ文字は固定です（A:～D:が2D、E:～H:が2HD、I:がHDD）。両イメージは同一のIO.SYSとDOS本体を使用します。詳細は [docs/stage2.md](docs/stage2.md) を参照してください。
 
 ## Stage 3: HDD起動とRAM自動認識
 
-`make boot-hdd` で `build/images/fm11_msdos2_hdd.img` を生成します。M2233B (315 cylinders, 4 heads, 32 sectors of 256 bytes) を選択し、HDD起動を有効にしてください。HDD起動時はA:がHDD、B:が2D FDD0、C:が2HD FDD0です。現時点で他のHDDモデルには対応しません。詳細は [docs/stage3.md](docs/stage3.md) を参照してください。
+`make boot-hdd` で `build/images/fm11_msdos2_hdd.img` を生成します。M2233B (315 cylinders, 4 heads, 32 sectors of 256 bytes) を選択し、HDD起動を有効にしてください。HDD起動時の初期カレントドライブはI:です。現時点で他のHDDモデルには対応しません。詳細は [docs/stage3.md](docs/stage3.md) を参照してください。
 
 ## CHKDSK
 
@@ -45,11 +45,11 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 
 ## Stage 4-A: SYS
 
-`make sys` で `build/system/SYS.COM` を生成し、通常の起動イメージにも収録します。現在のドライブを転送元として `SYS B:` または `SYS C:` を実行します。転送先は既存のFM-11 FAT12形式に限ります。詳細は [docs/stage4.md](docs/stage4.md) を参照してください。
+`make sys` で `build/system/SYS.COM` を生成し、通常の起動イメージにも収録します。現在のドライブを転送元として `SYS drive:`（A:～I:） を実行します。転送先は既存のFM-11 FAT12形式に限ります。詳細は [docs/stage4.md](docs/stage4.md) を参照してください。
 
 ## Stage 4-B: FORMAT
 
-`make format` で `build/system/FORMAT.COM` を生成します。`FORMAT B:` / `FORMAT C:` でデータ用に初期化し、`/S` を追加すると起動可能なシステムディスクを作成します。A:（起動ドライブ）と現在のドライブは保護します。2D/2HDは物理フォーマット、M2233Bは論理フォーマットです。対象の全ファイルが失われるため、テスト用の媒体を使用してください。
+`make format` で `build/system/FORMAT.COM` を生成します。`FORMAT drive:`（A:～I:） でデータ用に初期化し、`/S` を追加すると起動可能なシステムディスクを作成します。実際の起動ドライブと現在のドライブは保護します。2D/2HDは物理フォーマット、M2233Bは論理フォーマットです。対象の全ファイルが失われるため、テスト用の媒体を使用してください。
 
 ## Stage 5-A: FDD転送の高速化
 
@@ -58,3 +58,7 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 ## Stage 5-B: 連続セクタ転送
 
 DOSの複数セクタ要求を最大4 KiB単位でまとめ、FDDは面境界で分割し、M2233B HDDもMDCの連続DMA転送を使用します。IPLとFORMATの物理フォーマットは変更しません。
+
+## 固定ドライブ割り当て
+
+A:～D: = 2D FDD 0～3、E:～H: = 2HD FDD 0～3、I: = M2233B。起動時の初期カレントドライブはA:/E:/I:です。未マウントでもドライブ文字は変わりません。IO.SYS・SYS.COM・FORMAT.COMを同時に更新してください。

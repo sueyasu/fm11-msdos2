@@ -28,7 +28,7 @@ start:
     je .fmt_sig2
     jmp bad
 .fmt_sig2:
-    cmp word [es:2bh],3154h ; 'T1'
+    cmp word [es:2bh],3254h ; 'T2'
     je .fmt_sig_ok
     jmp bad
 .fmt_sig_ok:
@@ -42,7 +42,7 @@ start:
     lodsb
     and al,0dfh
     sub al,'A'
-    cmp al,2
+    cmp al,8
     jbe .letter
     jmp usage
 .letter:
@@ -73,7 +73,8 @@ start:
 .parsed:
 %ifdef FORMAT_BUILD
     ; Protect the boot drive, including when the current drive is elsewhere.
-    cmp byte [target],0
+    mov al,[target]
+    cmp al,[boot_media]
     jne .not_boot
     jmp usage
 .not_boot:
@@ -107,13 +108,15 @@ start:
     jnc .read_ok
     jmp bad
 .read_ok:
+    ; Geometry must agree with the fixed target unit, not just any BPB.
     mov si,ipl2d
-    call match
-    je .selected
+    cmp byte [target],4
+    jb .match_target
     mov si,ipl2hd
-    call match
-    je .selected
+    cmp byte [target],8
+    jb .match_target
     mov si,iplhdd
+.match_target:
     call match
     je .selected
     jmp bad
@@ -256,6 +259,7 @@ start:
 .physical:
     push ax
     push di
+    mov dl,[target]
     call 0580h:0024h
     pop di
     pop ax
@@ -417,7 +421,7 @@ error:
     int 21h
     mov ax,4c01h
     int 21h
-signature db 'FM11SYS1'
+signature db 'FM11SYS2'
 target db 0
 ipl dw 0
 length dw 0
@@ -432,7 +436,7 @@ limits dw 8192,20480,20480
 %ifdef FORMAT_BUILD
 %include 'fm11/utils/format.inc'
 %else
-help db 13,10,'Usage: SYS B: (source = current drive, target = another FM-11 volume)',13,10,24h
+help db 13,10,'Usage: SYS drive: (A: through I:, source = current drive)',13,10,24h
 confirm db 13,10,'Replace target system files and boot area (Y/N)? ',24h
 failed db 13,10,'System transfer failed. Target may be incomplete.',13,10,24h
 success db 13,10,'System transferred.',13,10,24h

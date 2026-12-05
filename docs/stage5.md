@@ -44,3 +44,19 @@ modify a run. Existing retry behavior is retained; no deferred writes.
 Acceptance: boot 2D/2HD/HDD, copy and compare files larger than 4 KiB and
 crossing sides, CHKDSK, SYS and FORMAT /S, both fast and timed modes.
 Guest build and execution pending.
+
+## Fixed nine-unit assignment (before cache optimization)
+
+A-D: 2D 0-3; E-H: 2HD 0-3; I: M2233B. SYSINIT's DEFAULT_DRIVE is
+one-based (1,5,9), so CONFIG.SYS and COMMAND.COM are resolved on the
+boot volume. IPLs remain unchanged and boot from physical drive 0.
+The block driver declares nine units, with fixed BPBs. The run entry
+DL is now the DOS unit; physical controller = unit / 4, drive = unit % 4.
+FDC track register is rewritten from eight independent position slots.
+SYS/FORMAT use the fixed unit; 2HD boot-side writes explicitly select
+the target physical drive. New SYS2/FMT2 signatures reject old resident
+transport rather than interpreting a new utility's target incorrectly.
+Rebuild and replace IO.SYS, SYS.COM and FORMAT.COM together.
+No dynamic renumbering or automatic mount detection. Test every drive,
+boot A/E/I, SYS and FORMAT /S on nonzero floppy drives, and absent media.
+Build and guest verification pending.

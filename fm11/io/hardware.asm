@@ -17,13 +17,12 @@ retf
 call near detect_ram
 retf
 ; OEM SYS extension: signature at 001Ch, entry at 0024h.
-db 'FM11SYS1'
+db 'FM11SYS2'
 call near boot_side_write
 retf
-; FORMAT extension: boot medium at 0028h, signature at 0029h,
-; WRITE TRACK entry at 002Dh. Existing SYS ABI remains unchanged.
+; Boot DOS unit (0,4,8) at 0028h; new fixed-unit FORMAT ABI.
 boot_media db 0
-db 'FMT1'
+db 'FMT2'
 call near format_track
 retf
 ; Stage 5-A: 512-byte floppy transfer, ABI entries 0031h/0035h.
@@ -31,16 +30,28 @@ call near floppy_read_pair
 retf
 call near floppy_write_pair
 retf
-; AX=even physical LBA, DL=medium, CX=logical sector count (1..8).
+; AX=even physical LBA, DL=DOS unit 0..8, CX=logical sector count (1..8).
 call near disk_read_run
 retf
 call near disk_write_run
 retf
 boot_side_write:
+    ; AX=128-byte IPL slice, DL=2HD DOS unit (4..7), ES:DI=buffer.
+    cmp dl,4
+    jb .invalid
+    cmp dl,7
+    ja .invalid
     push dx
+    mov dh,dl
+    and dh,3
     mov dl,3
-    call disk_write
+    mov byte [cs:mode],0x48
+    mov byte [cs:run_count],0
+    call disk_io
     pop dx
+    ret
+.invalid:
+    stc
     ret
 ; Disk: AX=256-byte sector index, DL=media (0=2D, 1=2HD, 2=HDD), ES:DI=buffer.
 ; 2HD index zero is C0/H1/S1; the FM boot side is not exposed to DOS.
@@ -48,11 +59,16 @@ boot_side_write:
 disk_read:
     mov byte [cs:mode],0x44
     mov byte [cs:run_count],0
-    jmp short disk_io
+    jmp near legacy_disk
 disk_write:
     mov byte [cs:mode],0x48
     mov byte [cs:run_count],0
-    jmp short disk_io
+legacy_disk:
+    push dx
+    xor dh,dh
+    call disk_io
+    pop dx
+    ret
 ; AX = first physical LBA (even), DL = 0/1, ES:DI = 512-byte buffer.
 ; Both native geometries have an even number of sectors per side.
 floppy_read_pair:
@@ -66,7 +82,7 @@ floppy_pair:
     test ax,1
     jnz .invalid
     mov byte [cs:run_count],1
-    jmp short disk_io
+    jmp near legacy_disk
 .invalid:
     stc
     ret
@@ -76,7 +92,7 @@ disk_read_run:
 disk_write_run:
     mov byte [cs:mode],0x48
 disk_run:
-    cmp dl,2
+    cmp dl,8
     ja .invalid
     test ax,1
     jnz .invalid
@@ -85,9 +101,20 @@ disk_run:
     cmp cx,8
     ja .invalid
     mov [cs:run_count],cl
-    jmp short disk_io
+    push dx
+    call decode_unit
+    call disk_io
+    pop dx
+    ret
 .invalid:
     stc
+    ret
+; DL=unit 0..8 -> DL=controller 0/1/2, DH=physical drive 0..3.
+decode_unit:
+    mov dh,dl
+    and dh,3
+    shr dl,1
+    shr dl,1
     ret
 disk_io:
     push ax
@@ -105,6 +132,7 @@ disk_io:
     mov [user_off],di
     mov [user_seg],es
     mov [media],dl
+    mov [drive],dh
     mov word [dma_count],0xff
     mov word [dma_address],0x2000
     mov byte [dma_bank],0
@@ -243,9 +271,7 @@ disk_io:
 .fdc:
     call transfer
     jnc .ok
-    xor bx,bx
-    mov bl,[media]
-    mov byte [pos+bx],0xff
+    call invalidate_position
 .retry_count:
     dec byte [attempts]
     jnz .retry
@@ -299,7 +325,7 @@ transfer_hdd:
 disk_lba dw 0
 hdd_ready db 0
 
-; AX=C/H (AL cylinder, AH head), DL=0/1, CX=stream bytes,
+; AX=C/H (AL cylinder, AH head), DL=DOS unit 0..7, CX=stream bytes,
 ; ES:DI=DMA-safe track buffer. Preserve caller registers on success.
 ; CF=1: AH=failure phase, AL=raw status (FDC or DMA).
 format_track:
@@ -315,9 +341,11 @@ format_track:
     push cs
     pop ds
     mov word [format_error],0100h
-    cmp dl,1
+    cmp dl,7
     ja .bad
+    call decode_unit
     mov [media],dl
+    mov [drive],dh
     mov [cyl],al
     mov [head],ah
     mov byte [sector],1
@@ -339,20 +367,16 @@ format_track:
     dec cx
     mov [dma_count],cx
     ; Force RESTORE at start of each new disk; subsequent seeks use cache.
-    xor bx,bx
-    mov bl,[media]
     cmp byte [cyl],0
     jne .transfer
     cmp byte [head],0
     jne .transfer
-    mov byte [pos+bx],0xff
+    call invalidate_position
 .transfer:
     call transfer
     ; Do not leave stale position on error (normal sector path shares cache).
     jnc .done
-    xor bx,bx
-    mov bl,[media]
-    mov byte [pos+bx],0xff
+    call invalidate_position
 .bad:
     stc
 .done:
@@ -370,7 +394,23 @@ format_track:
 .return:
     ret
 
+; The FDC track register is shared, but physical head positions are not.
+; BX = controller*4 + drive; only called for floppy media.
+position_index:
+    xor bx,bx
+    mov bl,[media]
+    shl bx,1
+    shl bx,1
+    add bl,[drive]
+    ret
+invalidate_position:
+    call position_index
+    mov byte [pos+bx],0xff
+    ret
+
 transfer:
+    call position_index
+    mov di,bx
     xor bx,bx
     mov bl,[media]
     mov si,bx
@@ -382,23 +422,23 @@ transfer:
     jz .select
     mov dx,0xfd35
 .select:
-    xor al,al
+    mov al,[drive]
     out dx,al
     sub dx,5
     mov byte [format_error+1],2
     call idle
     jnc $+5
     jmp near .fail
-    cmp byte [pos+si],0xff
+    cmp byte [pos+di],0xff
     jne .known
     mov byte [format_error+1],3
     mov al,0x0b
     call type1
     jnc $+5
     jmp near .fail
-    mov byte [pos+si],0
+    mov byte [pos+di],0
 .known:
-    mov al,[pos+si]
+    mov al,[pos+di]
     inc dx
     out dx,al
     dec dx
@@ -414,7 +454,7 @@ transfer:
     jnc $+5
     jmp near .fail
     mov al,[cyl]
-    mov [pos+si],al
+    mov [pos+di],al
 .positioned:
     mov bp,dx
     xor al,al
@@ -526,11 +566,14 @@ idle:
     mov cx,0xffff
 .poll:
     in al,dx
+    cmp al,0xff
+    je .absent
     test al,1
     jz .done
     loop .poll
     dec bx
     jnz .again
+.absent:
     stc
 .done:
     ret
@@ -542,7 +585,8 @@ fdc_command db 0
 run_count db 0
 mode db 0
 media db 0
-pos db 0xff,0xff
+drive db 0
+pos times 8 db 0xff
 cyl db 0
 head db 0
 sector db 0

@@ -17,10 +17,9 @@ the DOS logical address space. Do not copy a source IPL between different
 media. Embed or otherwise supply the target-specific IPL and validate
 its BPB. The 2HD physical boot side requires an explicit OEM operation.
 
-Drive numbers are boot-relative: 2D boot maps A/B/C to 2D/2HD/HDD,
-2HD boot maps to 2HD/2D/HDD, HDD boot maps to HDD/2D/2HD.
-Do not infer the physical device from the drive letter or FAT ID alone
-(both floppy formats use F9h).
+Drive numbers are now fixed: A-D = 2D drives 0-3, E-H = 2HD drives
+0-3, I = HDD. Both floppy formats use F9h. SYS validates the BPB
+against the fixed target geometry. See docs/stage5.md.
 
 ## Implementation order
 
@@ -40,21 +39,20 @@ Do not modify upstream originals. Build FM-11 utilities separately
 and include them in the generated images once implemented.
 
 Stage 4-A: native SYS.COM is built by make sys and included in all boot images.
-Run SYS B: (or C:) from the source drive. Only existing native FAT12
+Run SYS drive: (A: through I:) from the source drive. Only existing native FAT12
 volumes are supported; blank media must await FORMAT. Confirm Y to
 replace the target system files and boot area. Existing other files
 are retained. A failed transfer is not transactional; retry after
-correcting the error. The 2HD physical IPL uses the FM11SYS1 resident
+correcting the error. The 2HD physical IPL uses the FM11SYS2 resident
 hardware entry, so boot the updated IO.SYS before running SYS.
 Guest build and all six cross-media SYS transfers passed.
 
 ## Stage 4-B: FORMAT
 
 The six SYS cross-media transfer directions were confirmed in the emulator.
-`make format` builds FORMAT.COM; all boot images include it. `FORMAT B:` or
-`FORMAT C:` initializes a data volume; add `/S` to transfer the current
+`make format` builds FORMAT.COM; all boot images include it. `FORMAT drive:` (A: through I:) initializes a data volume; add `/S` to transfer the current
 root's IO.SYS, MSDOS.SYS and COMMAND.COM through the shared SYS code.
-The boot drive A: and current drive are protected, and an explicit Y
+The actual boot drive and current drive are protected, and an explicit Y
 confirmation is required. Use expendable mounted images.
 
 Floppies: WD179x WRITE TRACK with 40x2x16 or 77x2x26 geometry, E5 fill,

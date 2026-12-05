@@ -1,19 +1,11 @@
 ; Included by sys.asm with FORMAT_BUILD: share system-transfer implementation.
 ; Native geometry matches the embedded IPLs and IO.SYS BPBs.
 select_format_media:
-    xor bx,bx
-    mov bl,[boot_media]
-    cmp bl,2
-    jbe .known
-    jmp bad
-.known:
+    xor ax,ax
     mov al,[target]
-    add bl,bl
-    add bl,[boot_media]
-    add bl,al
-    mov al,[media_map+bx]
+    shr al,1
+    shr al,1
     mov [format_media],al
-    xor ah,ah
     mov bx,ax
     shl bx,1
     mov ax,[ipl_table+bx]
@@ -45,7 +37,7 @@ format_volume:
     call build_track
     mov al,[track_cyl]
     mov ah,[track_head]
-    mov dl,[format_media]
+    mov dl,[target]
     mov cx,[track_length]
     mov di,[track_ptr]
     call 0580h:002dh
@@ -123,6 +115,7 @@ format_volume:
     mov di,buffer
     xor ax,ax
 .boot_side:
+    mov dl,[target]
     call 0580h:0024h
     jnc .side_ok
     jmp bad
@@ -242,7 +235,6 @@ build_track:
     jbe .sector
     ret
 
-media_map db 0,1,2, 1,0,2, 2,0,1
 ipl_table dw ipl2d,ipl2hd,iplhdd
 boot_media db 0
 format_media db 0
@@ -256,7 +248,7 @@ track_length dw 0
 track_ptr dw 0
 sector_bytes dw 0
 metadata_end dw 0
-help db 13,10,'Usage: FORMAT B: [/S] or FORMAT C: [/S]',13,10
+help db 13,10,'Usage: FORMAT drive: [/S] (A: through I:)',13,10
      db 'Boot and current drives are protected.',13,10,'$'
 confirm db 13,10,'WARNING: ALL FILES on '
 target_letter db 'B'
