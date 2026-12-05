@@ -66,3 +66,12 @@ stub, including the separate 2HD boot side. `/S` installs the proper IPL
 last. DOS buffers are flushed and invalidated before and after formatting.
 Abort on detected I/O failure; no bad-cluster recovery, full surface
 verification, label option, or rollback yet. Build and guest testing pending.
+
+### WRITE TRACK failure diagnostics
+
+C/H, phase and status are hexadecimal. Phase 01 = invalid DMA buffer or
+media, 02 = initial idle wait, 03 = RESTORE, 04 = SEEK, 05 = WRITE TRACK
+poll timeout, 06 = FDC command error, 07 = DMA terminal count missing
+(status is the original 8237 status byte for phase 07). Other phases
+report the last FDC status (01 has no FDC status). Rebuild IO.SYS and
+FORMAT.COM together. No timeout extension or retry policy change.

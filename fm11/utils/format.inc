@@ -50,7 +50,7 @@ format_volume:
     mov di,[track_ptr]
     call 0580h:002dh
     jnc .track_ok
-    jmp bad
+    jmp track_failure
 .track_ok:
     inc byte [track_head]
     cmp byte [track_head],2
@@ -133,6 +133,50 @@ format_volume:
     jb .boot_side
 .flush:
     mov ah,0dh
+    int 21h
+    ret
+
+track_failure:
+    ; AX from resident FORMAT entry: AH=phase, AL=unmodified status.
+    mov [track_error],ax
+    mov dx,track_error_msg
+    mov ah,9
+    int 21h
+    mov al,[track_cyl]
+    call print_hex_byte
+    mov dl,'/'
+    mov ah,2
+    int 21h
+    mov al,[track_head]
+    call print_hex_byte
+    mov dx,phase_msg
+    mov ah,9
+    int 21h
+    mov al,[track_error+1]
+    call print_hex_byte
+    mov dx,status_msg
+    mov ah,9
+    int 21h
+    mov al,[track_error]
+    call print_hex_byte
+    jmp bad
+
+print_hex_byte:
+    push ax
+    mov cl,4
+    shr al,cl
+    call print_nibble
+    pop ax
+    and al,0fh
+print_nibble:
+    and al,0fh
+    add al,'0'
+    cmp al,'9'
+    jbe .digit
+    add al,7
+.digit:
+    mov dl,al
+    mov ah,2
     int 21h
     ret
 
@@ -220,3 +264,8 @@ target_letter db 'B'
 physical_msg db 13,10,'Physical floppy format...',13,10,'$'
 failed db 13,10,'Format failed. Target may be incomplete.',13,10,'$'
 success db 13,10,'Format complete.',13,10,'$'
+
+track_error dw 0
+track_error_msg db 13,10,'WRITE TRACK failed: C/H=',24h
+phase_msg db ' phase=',24h
+status_msg db ' status=',24h

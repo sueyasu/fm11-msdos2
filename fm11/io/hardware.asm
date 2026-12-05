@@ -204,7 +204,8 @@ disk_lba dw 0
 hdd_ready db 0
 
 ; AX=C/H (AL cylinder, AH head), DL=0/1, CX=stream bytes,
-; ES:DI=DMA-safe track buffer. Preserve caller registers, return CF.
+; ES:DI=DMA-safe track buffer. Preserve caller registers on success.
+; CF=1: AH=failure phase, AL=raw status (FDC or DMA).
 format_track:
     push ax
     push bx
@@ -217,6 +218,7 @@ format_track:
     push es
     push cs
     pop ds
+    mov word [format_error],0100h
     cmp dl,1
     ja .bad
     mov [media],dl
@@ -266,6 +268,9 @@ format_track:
     pop cx
     pop bx
     pop ax
+    jnc .return
+    mov ax,[cs:format_error]
+.return:
     ret
 
 transfer:
@@ -283,13 +288,17 @@ transfer:
     xor al,al
     out dx,al
     sub dx,5
+    mov byte [format_error+1],2
     call idle
-    jc .fail
+    jnc $+5
+    jmp near .fail
     cmp byte [pos+si],0xff
     jne .known
+    mov byte [format_error+1],3
     mov al,0x0b
     call type1
-    jc .fail
+    jnc $+5
+    jmp near .fail
     mov byte [pos+si],0
 .known:
     mov al,[pos+si]
@@ -302,9 +311,11 @@ transfer:
     mov al,[cyl]
     out dx,al
     sub dx,3
+    mov byte [format_error+1],4
     mov al,0x1b
     call type1
-    jc .fail
+    jnc $+5
+    jmp near .fail
     mov al,[cyl]
     mov [pos+si],al
 .positioned:
@@ -350,6 +361,7 @@ transfer:
     je .issue
     mov al,0xa0
 .issue:
+    mov byte [format_error+1],5
     out dx,al
     mov bx,8
 .poll_again:
@@ -357,27 +369,36 @@ transfer:
 .poll:
     in al,dx
     test al,0x10
-    jnz .abort
+    jnz .fdc_error
     test al,3
     jz .complete
     loop .poll
     dec bx
     jnz .poll_again
 .abort:
+    mov [format_error],al
     mov al,0xd0
     out dx,al
-    jmp short .fail
+    jmp short .failed_saved
+.fdc_error:
+    mov byte [format_error+1],6
+    jmp short .abort
 .complete:
+    mov byte [format_error+1],6
     or al,al
     jnz .fail
+    mov byte [format_error+1],7
     in al,0x18
+    mov [format_error],al
     mov cx,si
     shr al,cl
     test al,1
-    jz .fail
+    jz .failed_saved
     clc
     jmp short .mask
 .fail:
+    mov [format_error],al
+.failed_saved:
     stc
 .mask:
     pushf
@@ -412,6 +433,7 @@ idle:
     stc
 .done:
     ret
+format_error dw 0
 dma_count dw 0xff
 dma_address dw 0x2000
 dma_bank db 0
