@@ -54,3 +54,7 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 ## Stage 5-A: FDD転送の高速化
 
 2D/2HDの512バイト論理セクタを、2つの256バイト物理セクタのマルチセクタDMA転送に変更しました。HDD、IPL、2HD特殊ブート面、WRITE TRACKは従来の方式を維持します。詳細は [docs/stage5.md](docs/stage5.md) を参照してください。
+
+## Stage 5-B: 連続セクタ転送
+
+DOSの複数セクタ要求を最大4 KiB単位でまとめ、FDDは面境界で分割し、M2233B HDDもMDCの連続DMA転送を使用します。IPLとFORMATの物理フォーマットは変更しません。

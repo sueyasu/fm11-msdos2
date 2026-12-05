@@ -37,14 +37,29 @@ hdd_check_model:
     ret
 
 hdd_sector:
+%ifdef MDC_RUN
+    push dx
+    mov dx,0xff
+    call hdd_run
+    pop dx
+    ret
+; DX = DMA byte count minus one, bank 0, length up to 4096.
+hdd_run:
+%endif
     push ax
     push bx
     push cx
     push dx
     push si
     push di
+%ifdef MDC_RUN
+    push bp
+%endif
     mov si,ax
     mov di,cx
+%ifdef MDC_RUN
+    mov bp,dx
+%endif
     mov al,6
     out 0x1a,al
     xor al,al
@@ -53,10 +68,18 @@ hdd_sector:
     out 0x14,al
     mov al,ah
     out 0x14,al
+%ifdef MDC_RUN
+    mov ax,bp
+    out 0x15,al
+    mov al,ah
+    out 0x15,al
+    xor al,al
+%else
     mov al,0xff
     out 0x15,al
     xor al,al
     out 0x15,al
+%endif
     out 0x22,al
     mov ax,di
     out 0x1b,al
@@ -85,10 +108,19 @@ hdd_sector:
     out dx,al
     mov ax,si
     out dx,al
+%ifdef MDC_RUN
+    mov ax,bp
+    inc ax
+    xchg al,ah
+    out dx,al
+    mov al,ah
+    out dx,al
+%else
     mov al,1
     out dx,al
     xor al,al
     out dx,al
+%endif
     call hdd_wait
     jc .bad
     in al,0x18
@@ -103,6 +135,9 @@ hdd_sector:
     mov al,6
     out 0x1a,al
     popf
+%ifdef MDC_RUN
+    pop bp
+%endif
     pop di
     pop si
     pop dx

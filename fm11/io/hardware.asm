@@ -31,6 +31,11 @@ call near floppy_read_pair
 retf
 call near floppy_write_pair
 retf
+; AX=even physical LBA, DL=medium, CX=logical sector count (1..8).
+call near disk_read_run
+retf
+call near disk_write_run
+retf
 boot_side_write:
     push dx
     mov dl,3
@@ -42,11 +47,11 @@ boot_side_write:
 ; Local and serial: AL character, input returns CF=1 if no character.
 disk_read:
     mov byte [cs:mode],0x44
-    mov byte [cs:pair],0
+    mov byte [cs:run_count],0
     jmp short disk_io
 disk_write:
     mov byte [cs:mode],0x48
-    mov byte [cs:pair],0
+    mov byte [cs:run_count],0
     jmp short disk_io
 ; AX = first physical LBA (even), DL = 0/1, ES:DI = 512-byte buffer.
 ; Both native geometries have an even number of sectors per side.
@@ -60,7 +65,26 @@ floppy_pair:
     ja .invalid
     test ax,1
     jnz .invalid
-    mov byte [cs:pair],1
+    mov byte [cs:run_count],1
+    jmp short disk_io
+.invalid:
+    stc
+    ret
+disk_read_run:
+    mov byte [cs:mode],0x44
+    jmp short disk_run
+disk_write_run:
+    mov byte [cs:mode],0x48
+disk_run:
+    cmp dl,2
+    ja .invalid
+    test ax,1
+    jnz .invalid
+    cmp cx,1
+    jb .invalid
+    cmp cx,8
+    ja .invalid
+    mov [cs:run_count],cl
     jmp short disk_io
 .invalid:
     stc
@@ -85,9 +109,14 @@ disk_io:
     mov word [dma_address],0x2000
     mov byte [dma_bank],0
     mov byte [fdc_command],0
-    cmp byte [pair],0
+    cmp byte [run_count],0
     je .single
-    mov word [dma_count],0x1ff
+    xor ax,ax
+    mov ah,[run_count]
+    shl ax,1
+    dec ax
+    mov [dma_count],ax
+    mov ax,bx
 .single:
     cmp dl,3
     jne .normal
@@ -109,6 +138,18 @@ disk_io:
     jb .hdd_valid
     jmp .bad
 .hdd_valid:
+    xor cx,cx
+    mov cl,[run_count]
+    shl cx,1
+    or cx,cx
+    jnz .hdd_span
+    inc cx
+.hdd_span:
+    add cx,ax
+    cmp cx,40320
+    jbe .hdd_span_ok
+    jmp .bad
+.hdd_span_ok:
     mov [disk_lba],ax
     jmp .geometry
 .floppy:
@@ -129,7 +170,7 @@ disk_io:
     mov [head],dl
     shr ax,1
     mov [cyl],al
-    jmp short .geometry
+    jmp short .check_side
 .mini:
     cmp ax,1280
     jb .mini_valid
@@ -149,6 +190,25 @@ disk_io:
     mov cl,4
     shr al,cl
     mov [head],al
+.check_side:
+    ; Reject runs crossing a side, even if a caller bypasses the DOS driver.
+    xor ax,ax
+    mov al,[run_count]
+    shl ax,1
+    or ax,ax
+    jnz .span
+    inc ax
+.span:
+    add al,[sector]
+    dec al
+    mov cl,16
+    cmp byte [media],0
+    je .limit
+    mov cl,26
+.limit:
+    cmp al,cl
+    jbe .geometry
+    jmp .bad
 .geometry:
     ; Fixed DMA bounce at physical 02000h, below IO.SYS load address.
     cmp byte [mode],0x48
@@ -231,7 +291,8 @@ transfer_hdd:
     mov bx,0x2000
     mov cl,[mode]
     or cl,2
-    call hdd_sector
+    mov dx,[dma_count]
+    call hdd_run
 .done:
     ret
 
@@ -262,7 +323,7 @@ format_track:
     mov byte [sector],1
     mov byte [mode],0x48
     mov byte [fdc_command],0xf0
-    mov byte [pair],0
+    mov byte [run_count],0
     mov ax,es
     mov bx,16
     mul bx
@@ -397,7 +458,7 @@ transfer:
     je .pair_command
     mov al,0xa0
 .pair_command:
-    cmp byte [pair],0
+    cmp byte [run_count],0
     je .issue
     or al,0x10
 .issue:
@@ -478,7 +539,7 @@ dma_count dw 0xff
 dma_address dw 0x2000
 dma_bank db 0
 fdc_command db 0
-pair db 0
+run_count db 0
 mode db 0
 media db 0
 pos db 0xff,0xff
@@ -702,4 +763,5 @@ detect_ram:
     pop bx
     ret
 
+%define MDC_RUN 1
 %include "fm11/io/mdc.inc"

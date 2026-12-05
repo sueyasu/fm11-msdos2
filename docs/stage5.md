@@ -23,8 +23,24 @@ the IPL, 128-byte boot-side SYS writes and WRITE TRACK remain unchanged.
 Acceptance: build, boot all three media at 128 KiB, COPY files in
 all six cross-media directions, compare data (including files spanning
 multiple tracks), CHKDSK, SYS, FORMAT /S, and repeat with timed FDD.
-Check both 8088 and V20 where available. Guest execution is pending.
+Check both 8088 and V20 where available. User confirmed all Stage 5-A acceptance checks passed.
 
 Next: larger contiguous transfers/HDD and caching only where useful,
 then interrupt-driven console input. DOS buffering is already present;
 avoid incoherent duplicate caches and unsafe delayed metadata writes.
+
+## Stage 5-B: bounded contiguous DMA runs
+
+DOS block requests are split into at most eight logical sectors (4096 bytes)
+per DMA operation, clipped at each floppy side boundary (8 or 13 logical
+sectors per side). HDD binary LBA requests use MDC byte lengths up to 4096
+and 8237 channel 2. The fixed bounce buffer occupies physical 02000h..02FFFh,
+below the initial stack at 03F00h and IO.SYS at 04000h. No extra DOS RAM
+is reserved. Prior hardware entry offsets, boot IPLs and FORMAT remain
+unchanged. Resident code checks media, LBA alignment, run size and span.
+DOS counts only wholly successful runs; a failed write may partially
+modify a run. Existing retry behavior is retained; no deferred writes.
+
+Acceptance: boot 2D/2HD/HDD, copy and compare files larger than 4 KiB and
+crossing sides, CHKDSK, SYS and FORMAT /S, both fast and timed modes.
+Guest build and execution pending.

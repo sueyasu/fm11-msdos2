@@ -52,8 +52,8 @@ ACTMEDIA DB 0
 ACTTOTAL DW 640
 HWREAD DD 05800000H
 HWWRITE DD 05800004H
-HWREADPAIR DD 05800031H
-HWWRITEPAIR DD 05800035H
+HWREADRUN DD 05800039H
+HWWRITERUN DD 0580003DH
 HWOUT DD 05800008H
 HWIN DD 0580000CH
 SOUT DD 05800010H
@@ -358,38 +358,58 @@ JLOCAL31:
         ADD AX,DX
         MOV ES,AX
         MOV CX,BP
-        JCXZ BDONE
+        OR CX,CX
+        JNZ BLOOP
+        JMP BDONE
 BLOOP:
+        ; CX = remaining DOS sectors, SI = current logical LBA.
+        ; Clip to 4 KiB bounce capacity and the current floppy side.
+        MOV BX,CX
+        CMP BX,8
+        JBE BRLIMIT
+        MOV BX,8
+BRLIMIT:
+        CMP BYTE PTR [ACTMEDIA],2
+        JE BRREADY
+        MOV AX,SI
+        XOR DX,DX
+        PUSH CX
+        MOV CX,8
+        CMP BYTE PTR [ACTMEDIA],0
+        JE BRDIV
+        MOV CX,13
+BRDIV:  DIV CX
+        SUB CX,DX
+        CMP BX,CX
+        JBE BRCLIPPED
+        MOV BX,CX
+BRCLIPPED:
+        POP CX
+BRREADY:
+        PUSH CX
+        MOV CX,BX
         MOV AX,SI
         SHL AX,1
-        CMP BYTE PTR [ACTMEDIA],2
-        JE BSINGLE
-        CALL BLOCKPAIR
-        JNC BPAIRDONE
+        CALL BLOCKRUN
+        POP CX
+        JNC BRDONE
         JMP BFAIL
-BPAIRDONE:
-        ADD DI,512
-        JMP SHORT BADVANCE
-BSINGLE:
-        CALL BLOCKHALF
-        JNC JLOCAL32
-        JMP BFAIL
-JLOCAL32:
-        INC AX
-        ADD DI,256
-        CALL BLOCKHALF
-        JNC JLOCAL33
-        JMP BFAIL
-JLOCAL33:
-        ADD DI,256
-BADVANCE:
-        ; normalize every sector to avoid 64KiB offset wrap.
+BRDONE:
+        ADD SI,BX
+        SUB CX,BX
+        ; Normalize caller pointer: 512 bytes = 32 paragraphs.
+        MOV AX,BX
+        MOV DL,5
+        PUSH CX
+        MOV CL,DL
+        SHL AX,CL
+        POP CX
         MOV DX,ES
-        ADD DX,32
+        ADD DX,AX
         MOV ES,DX
-        SUB DI,512
-        INC SI
-        LOOP BLOOP
+        OR CX,CX
+        JZ BDONE
+        JMP BLOOP
 BDONE:  JMP FINISH
 BFAIL:  LES BX,[REQPTR]
         SUB BP,CX
@@ -417,8 +437,8 @@ ENDIF
         POPF
         RET
 DISPATCH ENDP
-; Save command separately: AX is the LBA during transfers.
-BLOCKHALF PROC NEAR
+ ; AX=physical LBA, CX=logical run length, ES:DI=normalized buffer.
+BLOCKRUN PROC NEAR
         PUSH DX
         XOR DX,DX
         MOV DL,[ACTMEDIA]
@@ -428,37 +448,15 @@ BLOCKHALF PROC NEAR
         CMP BYTE PTR ES:[BX+2],4
         POP ES
         POP BX
-        JE JLOCAL34
-        JMP BWRITE
-JLOCAL34:
-        CALL DWORD PTR CS:[HWREAD]
+        JNE BRWRITE
+        CALL DWORD PTR CS:[HWREADRUN]
         POP DX
         RET
-BWRITE: CALL DWORD PTR CS:[HWWRITE]
+BRWRITE:
+        CALL DWORD PTR CS:[HWWRITERUN]
         POP DX
         RET
-BLOCKHALF ENDP
-; One 512-byte DOS sector = two adjacent 256-byte physical sectors.
-; The resident entry rejects odd LBAs and non-floppy media.
-BLOCKPAIR PROC NEAR
-        PUSH DX
-        XOR DX,DX
-        MOV DL,[ACTMEDIA]
-        PUSH BX
-        PUSH ES
-        LES BX,[REQPTR]
-        CMP BYTE PTR ES:[BX+2],4
-        POP ES
-        POP BX
-        JNE BPWRITE
-        CALL DWORD PTR CS:[HWREADPAIR]
-        POP DX
-        RET
-BPWRITE:
-        CALL DWORD PTR CS:[HWWRITEPAIR]
-        POP DX
-        RET
-BLOCKPAIR ENDP
+BLOCKRUN ENDP
 PEEKKEY PROC NEAR
         PUSH SI
         XOR SI,SI
