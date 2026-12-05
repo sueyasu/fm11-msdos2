@@ -70,3 +70,7 @@ DOS標準のセクタバッファを、128 KiB RAMでは8個、256 KiB以上で�
 ## 標準外部コマンド
 
 通常の `make` で、Microsoft公式公開スナップショット（MIT）の EDLIN.COM、DEBUG.COM、MORE.COM、FC.EXE、FIND.EXE、SORT.EXE、EXE2BIN.EXE を原本のまま `build/system/` にコピーし、2D・2HD・HDDの全起動イメージのルートに収録します。`make utilities` はコピーのみ実行します。これらは公開資料の2.x用バイナリであり、2.11専用ビルドではありません。DOSバージョン判定が2.11を許容することを確認済みですが、FM-11上での実行確認は未実施です。CHKDSKは従来どおりソースからビルドし、SYS・FORMATはFM-11専用版を使用します。DISKCOPY・RECOVER・PRINTは媒体構成や割り込み、周辺機器との互換性を確認するまで収録しません。SYS/FORMAT /Sは従来どおり起動に必要な3ファイルのみ転送します。
+
+## Stage 5-D: 割り込み駆動の入力
+
+CONはSUB EVENT（IRQ3）、AUXは8251A受信（IRQ4）で入力をバッファリングし、ブロッキング入力の待機時はSTI/HLTを使用します。非ブロッキング入力・リダイレクト・出力処理は従来の意味を維持します。CON通知設定失敗時はポーリングにフォールバックします。入力FIFOは各63バイトです。

@@ -9,7 +9,9 @@ HWSEG EQU 0580H
 BIOSSEG EQU 0400H
 CODE SEGMENT PARA PUBLIC 'BIOS'
 ASSUME CS:CODE,DS:CODE
-        JMP HWINIT
+        JMP NEAR PTR HWINIT
+        ; Fixed far-call gateway at 0400:0003 for DOS blocking input loops.
+        JMP NEAR PTR WAITDEVICE
 CONDEV  DW AUXDEV,BIOSSEG,8003H,STRATEGY,CONINT
         DB 'CON     '
 AUXDEV  DW PRNDEV,BIOSSEG,8000H,STRATEGY,AUXINT
@@ -24,6 +26,11 @@ REQPTR DD 0
 KIND DB 0
 KEYVALID DB 0,0
 KEYBYTE DB 0,0
+; One producer (ISR) and one consumer (DOS), 63 usable bytes each.
+IRQEN DB 0,0
+IRQHEAD DB 0,0
+IRQTAIL DB 0,0
+IRQFIFO DB 128 DUP(0)
 CLOCKDATA DB 0,0,0,0,0,0
 BPB DW 512
     DB 1
@@ -61,6 +68,7 @@ HWIN DD 0580000CH
 SOUT DD 05800010H
 SIN DD 05800014H
 RAMDETECT DD 05800018H
+SUBCALL DD 05800041H
 IF DIAGNOSTICS
 OLD21 DD 0
 ENDIF
@@ -173,6 +181,7 @@ CRSTART:
         JCXZ CRDONE
 CRLOOP: CALL PEEKKEY
         JNC JLOCAL13
+        CALL WAITKIND
         JMP CRLOOP
 JLOCAL13:
         CALL TAKEKEY
@@ -475,6 +484,11 @@ JLOCAL35:
         JE JLOCAL36
         JMP PKREADY
 JLOCAL36:
+        CMP BYTE PTR [IRQEN+SI],0
+        JE PKPOLL
+        CALL FIFOGET
+        JMP SHORT PKGOT
+PKPOLL:
         OR SI,SI
         JZ JLOCAL37
         JMP PKSER
@@ -505,6 +519,236 @@ TKLOCAL: MOV BYTE PTR [KEYVALID+SI],0
         POP SI
         RET
 TAKEKEY ENDP
+
+; DS=driver segment, SI=0 (CON) or 1 (AUX).
+; Consumer publishes tail after reading. IRQ cannot overwrite occupied slot.
+FIFOGET PROC NEAR
+        PUSH BX
+        XOR BX,BX
+        MOV BL,[IRQTAIL+SI]
+        CMP BL,[IRQHEAD+SI]
+        JE FGETEMPTY
+        PUSH BX
+        OR SI,SI
+        JZ FGETLOCAL
+        ADD BX,64
+FGETLOCAL:
+        MOV AL,[IRQFIFO+BX]
+        POP BX
+        INC BL
+        AND BL,63
+        MOV [IRQTAIL+SI],BL
+        POP BX
+        CLC
+        RET
+FGETEMPTY:
+        POP BX
+        STC
+        RET
+FIFOGET ENDP
+
+; AL=received byte, SI=source. ISR only; drop newest on overflow.
+FIFOPUT PROC NEAR
+        XOR BX,BX
+        MOV BL,[IRQHEAD+SI]
+        MOV AH,BL
+        INC AH
+        AND AH,63
+        CMP AH,[IRQTAIL+SI]
+        JE FPUTDONE
+        OR SI,SI
+        JZ FPUTLOCAL
+        ADD BX,64
+FPUTLOCAL:
+        MOV [IRQFIFO+BX],AL
+        MOV [IRQHEAD+SI],AH
+FPUTDONE:
+        RET
+FIFOPUT ENDP
+
+; Only blocking reads call these routines. Status/peek never halts.
+WAITKIND PROC NEAR
+        PUSH SI
+        XOR SI,SI
+        CMP BYTE PTR [KIND],0
+        JE WKGO
+        INC SI
+WKGO:   CALL WAITFIFO
+        POP SI
+        RET
+WAITKIND ENDP
+
+; Far kernel entry receives DS:SI = actual device header, not a handle.
+; No sleep for redirected files, third-party devices or polling fallback.
+WAITDEVICE PROC FAR
+        PUSHF
+        PUSH AX
+        PUSH SI
+        PUSH DS
+        MOV AX,DS
+        CMP AX,CS:[BIOSSEG_VALUE]
+        JNE WDRETURN
+        CMP SI,OFFSET CONDEV
+        JE WDLOCAL
+        CMP SI,OFFSET AUXDEV
+        JNE WDRETURN
+        MOV SI,1
+        JMP SHORT WDGO
+WDLOCAL:
+        XOR SI,SI
+WDGO:
+        PUSH CS
+        POP DS
+        CALL WAITFIFO
+WDRETURN:
+        POP DS
+        POP SI
+        POP AX
+        POPF
+        RET
+WAITDEVICE ENDP
+BIOSSEG_VALUE DW BIOSSEG
+
+WAITFIFO PROC NEAR
+        PUSHF
+        PUSH AX
+        CLI
+        CMP BYTE PTR [IRQEN+SI],0
+        JE WFRETURN
+        CMP BYTE PTR [KEYVALID+SI],0
+        JNE WFRETURN
+        MOV AL,[IRQHEAD+SI]
+        CMP AL,[IRQTAIL+SI]
+        JNE WFRETURN
+        ; STI/HLT is atomic with respect to maskable interrupt delivery.
+        STI
+        HLT
+WFRETURN:
+        POP AX
+        POPF
+        RET
+WAITFIFO ENDP
+
+; PIC base 08h; IRQ3 SUB EVENT, IRQ4 USART receive only.
+; Call with interrupts disabled during cold boot. Keep other PIC mask bits.
+IRQINIT PROC NEAR
+        PUSH ES
+        XOR AX,AX
+        MOV ES,AX
+        MOV WORD PTR ES:[0BH*4],OFFSET LOCALISR
+        MOV WORD PTR ES:[0BH*4+2],CS
+        MOV WORD PTR ES:[0CH*4],OFFSET SERIALISR
+        MOV WORD PTR ES:[0CH*4+2],CS
+        POP ES
+        MOV DX,0FD04H
+        IN AL,DX
+        TEST AL,1
+        JZ IQFLAGS
+        OUT DX,AL
+IQFLAGS:
+        ; Select cooked keyboard mapping and asynchronous notifications.
+        MOV AX,080EH
+        CALL DWORD PTR CS:[SUBCALL]
+        JC IQSERIAL
+        MOV DX,0FC80H
+        IN AL,DX
+        OR AL,AL
+        JNZ IQSERIAL
+        MOV AX,0C0FH
+        CALL DWORD PTR CS:[SUBCALL]
+        JC IQSERIAL
+        MOV DX,0FC80H
+        IN AL,DX
+        OR AL,AL
+        JNZ IQSERIAL
+        MOV BYTE PTR [IRQEN],1
+        IN AL,1
+        AND AL,0F7H
+        OUT 1,AL
+IQSERIAL:
+        ; FD02 is write-only. DOS owns the mask; enable RxRDY, not TxRDY.
+        MOV DX,0FD02H
+        MOV AL,4
+        OUT DX,AL
+        MOV BYTE PTR [IRQEN+1],1
+        IN AL,1
+        AND AL,0EFH
+        OUT 1,AL
+        RET
+IRQINIT ENDP
+
+LOCALISR PROC FAR
+        PUSH AX
+        PUSH BX
+        PUSH DX
+        PUSH SI
+        PUSH DS
+        PUSH CS
+        POP DS
+        MOV DX,0FD04H
+        IN AL,DX
+        TEST AL,1
+        JZ LIEOI
+        MOV DX,0FD20H
+        IN AL,DX
+        MOV AH,AL
+        ADD DX,2
+        IN AL,DX
+        MOV BL,AL
+        DEC DX
+        IN AL,DX
+        TEST AH,8
+        JZ LIACK
+        TEST AL,1
+        JNZ LIACK
+        MOV AL,BL
+        XOR SI,SI
+        CALL FIFOPUT
+LIACK:
+        MOV DX,0FD04H
+        XOR AL,AL
+        OUT DX,AL
+LIEOI:
+        MOV AL,63H
+        OUT 0,AL
+        POP DS
+        POP SI
+        POP DX
+        POP BX
+        POP AX
+        IRET
+LOCALISR ENDP
+
+SERIALISR PROC FAR
+        PUSH AX
+        PUSH BX
+        PUSH DX
+        PUSH SI
+        PUSH DS
+        PUSH CS
+        POP DS
+        MOV SI,1
+SIRX:
+        MOV DX,0FD07H
+        IN AL,DX
+        TEST AL,2
+        JZ SIEOI
+        DEC DX
+        IN AL,DX
+        CALL FIFOPUT
+        ; Unclocked USART may hold several bytes under one IRQ edge.
+        JMP SHORT SIRX
+SIEOI:
+        MOV AL,64H
+        OUT 0,AL
+        POP DS
+        POP SI
+        POP DX
+        POP BX
+        POP AX
+        IRET
+SERIALISR ENDP
+
 RE_INIT PROC FAR
 IF DIAGNOSTICS
         PUSHF
@@ -756,6 +1000,7 @@ HWINIT:
         CALL DWORD PTR CS:[HWOUT]
         MOV AL,0BH
         CALL DWORD PTR CS:[HWOUT]
+        CALL IRQINIT
         CALL DWORD PTR CS:[RAMDETECT]
         MOV BX,AX
         MOV AX,SEG SYSINIT

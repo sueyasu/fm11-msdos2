@@ -87,7 +87,8 @@ Acceptance: compare CHKDSK total/free RAM at 128 and 256 KiB, verify
 CONFIG.SYS BUFFERS=2 and BUFFERS=16 override defaults after reboot, repeat
 COPY/DIR/CHKDSK and FORMAT /S on test media. Measure repeated directory
 and file operations in timed mode if desired; no speedup is guaranteed.
-Build and guest validation pending. No additional cache implementation
+User confirmed EDLIN-created CONFIG.SYS, boot and RAM configurations.
+Stage 5-C accepted. No additional cache implementation
 is planned for Stage 5-C unless measurements justify it.
 
 ### Standard external utilities
@@ -99,3 +100,32 @@ possibly different source revisions in the upstream snapshot. Guest
 compatibility is pending; exclude DISKCOPY, RECOVER and PRINT until their
 geometry/interrupt/device assumptions are validated. Keep native SYS and
 FORMAT and the rebuilt CHKDSK. No changes to the system transfer contract.
+
+## Stage 5-D: interrupt-driven CON/AUX
+
+Cold boot installs PIC IRQ3/INT 0Bh SUB EVENT and IRQ4/INT 0Ch USART
+receive handlers; FD02 enables RxRDY only. Local notification uses
+subcommands 0Eh/0Fh (clear flag 8, set flag 12). If notification setup
+fails, retain local INKEY2 polling. Acknowledge SUB EVENT via FD04 before
+specific EOI; serial drains RxRDY before EOI. Separate 64-byte rings
+(63 usable), drop newest on overflow; existing peek byte remains valid
+until consumed. No DOS calls from ISR. Output paths remain unchanged.
+
+DOS blocking input is not simply device command 4: the kernel polls
+input status in CON/AUX/raw/pause loops. Build-time patches to IO.ASM,
+MISC.ASM, CTRLC.ASM and STDIO.ASM add a far wait gateway at 0400:0003.
+Only the actual native CON/AUX device headers are accepted, not redirected
+files or other devices. Status calls, including INT 21h AH=06h nonblocking,
+AH=0Bh and Ctrl-C checks, never sleep. Recheck cached byte and FIFO with
+CLI, then STI/HLT, restore original FLAGS. Existing spooler calls remain;
+without periodic interrupts TSRs that require continuous idle callbacks
+may not run while halted. No PRINT support is claimed. Upstream originals
+are untouched. Native cooked ordinary characters only; extended PF events
+are ignored as in the CP/M-86 interrupt path. Real hardware unverified.
+
+Acceptance: boot all media, type at prompts, EDLIN and Ctrl-C/Ctrl-S,
+redirected input and nonblocking console reads, AUX receive via serial,
+burst input, reset, compare idle CPU load. Build and guest validation pending.
+
+The build also expands the three DOS working stacks from 160 to 256
+bytes to allow hardware interrupt frames on top of existing call chains.

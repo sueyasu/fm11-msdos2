@@ -35,6 +35,9 @@ call near disk_read_run
 retf
 call near disk_write_run
 retf
+; 0041h: display mailbox command for IRQ initialization.
+call near local_subcall
+retf
 boot_side_write:
     ; AX=128-byte IPL slice, DL=2HD DOS unit (4..7), ES:DI=buffer.
     cmp dl,4

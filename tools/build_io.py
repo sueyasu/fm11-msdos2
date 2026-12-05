@@ -82,6 +82,9 @@ END
         raise SystemExit(f"IO.SYS build failed; see {dest}/*.LOG")
     validate_link_map(dest/"IO.MAP")
     img=relocate((dest/"IO.EXE").read_bytes(),0x0400)
+    # Fixed driver entry 0400:0003 must be a near JMP, not an accidental short jump.
+    if len(img) < 6 or img[0] != 0xe9 or img[3] != 0xe9:
+        raise SystemExit('Invalid FM-11 driver wait gateway layout')
     if len(img)>0x1800:
         raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
     subprocess.run([a.nasm,"-f","bin",str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True,cwd=ROOT)
