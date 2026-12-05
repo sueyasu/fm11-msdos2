@@ -50,3 +50,7 @@ Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
 ## Stage 4-B: FORMAT
 
 `make format` で `build/system/FORMAT.COM` を生成します。`FORMAT B:` / `FORMAT C:` でデータ用に初期化し、`/S` を追加すると起動可能なシステムディスクを作成します。A:（起動ドライブ）と現在のドライブは保護します。2D/2HDは物理フォーマット、M2233Bは論理フォーマットです。対象の全ファイルが失われるため、テスト用の媒体を使用してください。
+
+## Stage 5-A: FDD転送の高速化
+
+2D/2HDの512バイト論理セクタを、2つの256バイト物理セクタのマルチセクタDMA転送に変更しました。HDD、IPL、2HD特殊ブート面、WRITE TRACKは従来の方式を維持します。詳細は [docs/stage5.md](docs/stage5.md) を参照してください。

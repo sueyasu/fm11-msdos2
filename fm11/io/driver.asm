@@ -52,6 +52,8 @@ ACTMEDIA DB 0
 ACTTOTAL DW 640
 HWREAD DD 05800000H
 HWWRITE DD 05800004H
+HWREADPAIR DD 05800031H
+HWWRITEPAIR DD 05800035H
 HWOUT DD 05800008H
 HWIN DD 0580000CH
 SOUT DD 05800010H
@@ -360,6 +362,15 @@ JLOCAL31:
 BLOOP:
         MOV AX,SI
         SHL AX,1
+        CMP BYTE PTR [ACTMEDIA],2
+        JE BSINGLE
+        CALL BLOCKPAIR
+        JNC BPAIRDONE
+        JMP BFAIL
+BPAIRDONE:
+        ADD DI,512
+        JMP SHORT BADVANCE
+BSINGLE:
         CALL BLOCKHALF
         JNC JLOCAL32
         JMP BFAIL
@@ -371,6 +382,7 @@ JLOCAL32:
         JMP BFAIL
 JLOCAL33:
         ADD DI,256
+BADVANCE:
         ; normalize every sector to avoid 64KiB offset wrap.
         MOV DX,ES
         ADD DX,32
@@ -426,6 +438,27 @@ BWRITE: CALL DWORD PTR CS:[HWWRITE]
         POP DX
         RET
 BLOCKHALF ENDP
+; One 512-byte DOS sector = two adjacent 256-byte physical sectors.
+; The resident entry rejects odd LBAs and non-floppy media.
+BLOCKPAIR PROC NEAR
+        PUSH DX
+        XOR DX,DX
+        MOV DL,[ACTMEDIA]
+        PUSH BX
+        PUSH ES
+        LES BX,[REQPTR]
+        CMP BYTE PTR ES:[BX+2],4
+        POP ES
+        POP BX
+        JNE BPWRITE
+        CALL DWORD PTR CS:[HWREADPAIR]
+        POP DX
+        RET
+BPWRITE:
+        CALL DWORD PTR CS:[HWWRITEPAIR]
+        POP DX
+        RET
+BLOCKPAIR ENDP
 PEEKKEY PROC NEAR
         PUSH SI
         XOR SI,SI

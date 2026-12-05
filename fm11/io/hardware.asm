@@ -26,6 +26,11 @@ boot_media db 0
 db 'FMT1'
 call near format_track
 retf
+; Stage 5-A: 512-byte floppy transfer, ABI entries 0031h/0035h.
+call near floppy_read_pair
+retf
+call near floppy_write_pair
+retf
 boot_side_write:
     push dx
     mov dl,3
@@ -37,9 +42,29 @@ boot_side_write:
 ; Local and serial: AL character, input returns CF=1 if no character.
 disk_read:
     mov byte [cs:mode],0x44
+    mov byte [cs:pair],0
     jmp short disk_io
 disk_write:
     mov byte [cs:mode],0x48
+    mov byte [cs:pair],0
+    jmp short disk_io
+; AX = first physical LBA (even), DL = 0/1, ES:DI = 512-byte buffer.
+; Both native geometries have an even number of sectors per side.
+floppy_read_pair:
+    mov byte [cs:mode],0x44
+    jmp short floppy_pair
+floppy_write_pair:
+    mov byte [cs:mode],0x48
+floppy_pair:
+    cmp dl,1
+    ja .invalid
+    test ax,1
+    jnz .invalid
+    mov byte [cs:pair],1
+    jmp short disk_io
+.invalid:
+    stc
+    ret
 disk_io:
     push ax
     push bx
@@ -60,6 +85,10 @@ disk_io:
     mov word [dma_address],0x2000
     mov byte [dma_bank],0
     mov byte [fdc_command],0
+    cmp byte [pair],0
+    je .single
+    mov word [dma_count],0x1ff
+.single:
     cmp dl,3
     jne .normal
     cmp ax,4
@@ -86,7 +115,9 @@ disk_io:
     cmp dl,0
     je .mini
     cmp ax,3978
-    jae .bad
+    jb .hd_valid
+    jmp .bad
+.hd_valid:
     xor dx,dx
     mov cx,26
     div cx
@@ -101,7 +132,9 @@ disk_io:
     jmp short .geometry
 .mini:
     cmp ax,1280
-    jae .bad
+    jb .mini_valid
+    jmp .bad
+.mini_valid:
     mov cl,5
     shr ax,cl
     mov [cyl],al
@@ -167,7 +200,9 @@ disk_io:
     mov si,0x2000
     mov es,[cs:user_seg]
     mov di,[cs:user_off]
-    mov cx,128
+    mov cx,[cs:dma_count]
+    inc cx
+    shr cx,1
     cld
     rep movsw
 .good:
@@ -227,6 +262,7 @@ format_track:
     mov byte [sector],1
     mov byte [mode],0x48
     mov byte [fdc_command],0xf0
+    mov byte [pair],0
     mov ax,es
     mov bx,16
     mul bx
@@ -358,8 +394,12 @@ transfer:
     jnz .issue
     mov al,0x80
     cmp byte [mode],0x44
-    je .issue
+    je .pair_command
     mov al,0xa0
+.pair_command:
+    cmp byte [pair],0
+    je .issue
+    or al,0x10
 .issue:
     mov byte [format_error+1],5
     out dx,al
@@ -438,6 +478,7 @@ dma_count dw 0xff
 dma_address dw 0x2000
 dma_bank db 0
 fdc_command db 0
+pair db 0
 mode db 0
 media db 0
 pos db 0xff,0xff

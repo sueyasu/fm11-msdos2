@@ -46,7 +46,7 @@ replace the target system files and boot area. Existing other files
 are retained. A failed transfer is not transactional; retry after
 correcting the error. The 2HD physical IPL uses the FM11SYS1 resident
 hardware entry, so boot the updated IO.SYS before running SYS.
-Guest execution and build validation remain pending.
+Guest build and all six cross-media SYS transfers passed.
 
 ## Stage 4-B: FORMAT
 
@@ -65,7 +65,9 @@ are cleared. Non-system format installs a BPB with a nonbootable halt
 stub, including the separate 2HD boot side. `/S` installs the proper IPL
 last. DOS buffers are flushed and invalidated before and after formatting.
 Abort on detected I/O failure; no bad-cluster recovery, full surface
-verification, label option, or rollback yet. Build and guest testing pending.
+verification, label option, or rollback yet. FORMAT and FORMAT /S passed
+in fast and timed modes after mounting the target image. Stage 4 accepted.
+An initial timed failure (phase 02, FFh) was due to an unmounted target.
 
 ### WRITE TRACK failure diagnostics
 
