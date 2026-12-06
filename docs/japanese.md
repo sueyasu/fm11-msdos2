@@ -331,3 +331,19 @@ On floppy, each candidate navigation reopens the dictionary and compares
 its stored header identity to the original. On HDD, this is required after
 a boot-volume DOS write invalidates the cache. The header comparison is
 not a runtime cryptographic verification of all dictionary data.
+
+## JP-5C-2 single-kanji comparison
+
+JP-5C-1 accepted: 300 test candidates displayed, real SKK2 works.
+Run make compare-kanji to generate MOZC.DIC, SKKS.DIC, SKKL.DIC,
+KANJIDIC.DIC and comparison.json under build/kanji. The common FM11SKK2
+encoder and existing reading/character constraints are used. Report
+actual binary bytes, reading count, reading-candidate pairs, maximum
+candidate count, unique coverage of JIS level 1/2 and sample ordering.
+Coverage denominators distinguish the full standard from the current
+JP_OUT row <= 0x73 restriction. Mozc and SKK preserve source order;
+KANJIDIC2 uses frequency/grade/codepoint ordering, not IME rankings.
+KANJIDIC2 is a changing upstream snapshot: date and SHA256 identify
+it; pass --kanjidic for an existing snapshot, --skip-kanjidic to omit.
+No change to guest, cache size or image layout. Select FD dictionary
+only after comparing measured outputs and available disk space.

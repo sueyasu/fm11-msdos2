@@ -47,6 +47,7 @@ test-build:
 	$(PYTHON) tests/test_fep.py
 	$(PYTHON) tests/test_boot_layout.py
 	$(PYTHON) tests/test_skk_dictionary.py
+	$(PYTHON) tests/test_kanji_dictionary.py
 
 # Read-only verification; never regenerate a mounted or modified image.
 verify-images:
@@ -160,3 +161,7 @@ japanese-skk: skk-dictionaries $(JP_COMMON) build/ipl_2d.bin build/ipl_2hd.bin b
 .PHONY: verify-japanese-skk
 verify-japanese-skk:
 	$(PYTHON) tools/verify_images.py --japanese --skk
+
+.PHONY: compare-kanji
+compare-kanji:
+	$(PYTHON) tools/compare_kanji.py --download

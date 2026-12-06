@@ -67,3 +67,20 @@ with the exact original dictionaries, their notices, GPL v2 text and
 conversion source (or otherwise meet the GPL source requirements).
 No SKK data is included in the repository. The default small test
 fixture is independently authored; make japanese-skk is opt-in.
+
+## JP-5C-2 single-kanji dictionary candidates
+
+Mozc single_kanji.tsv is pinned at google/mozc commit
+26a0f5ee9fafebf8524598194390d5510a51000c (blob
+8b7ade983504022f457c3fe326e582b3ad50cda0). The repository LICENSE
+(BSD-3-Clause, Copyright 2010-2018 Google Inc.) is downloaded and
+verified alongside the source. Additional LICENSE terms scoped to
+src/data/dictionary* do not name src/data/single_kanji/. Retain the
+original notices and LICENSE.mozc with derived data distribution.
+SKK-derived single-kanji data retain GPL-2.0-or-later. KANJIDIC2 is
+CC BY-SA 4.0 (https://www.edrdg.org/edrdg/licence.html); preserve
+attribution, license and modification notice if distributed. No
+KANJIDIC2 non-reading metadata is incorporated in binary output except
+that frequency/grade influence candidate order. Record snapshot date
+and SHA256, retain the exact original source. These are comparison
+outputs only, not yet part of boot images or release bundles.
