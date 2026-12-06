@@ -55,6 +55,8 @@ def main():
         dictionary=encode(entries)
     (system/(("SKK-real-" if a.skk else "SKK-")+a.media+".DIC")).write_bytes(dictionary)
     opts["utilities"].append(("SKK.DIC",dictionary))
+    if a.skk and a.media == "hdd":
+        opts["utilities"].append(("KANJI.DIC", (ROOT/"build/skk/KANJI.DIC").read_bytes()))
     raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
     a.output.mkdir(parents=True, exist_ok=True)
     stem = a.output/("fm11_msdos2_"+a.media)

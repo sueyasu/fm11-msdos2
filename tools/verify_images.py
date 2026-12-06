@@ -129,6 +129,8 @@ def main():
             volume_files=dict(files)
             if args.japanese:
                 volume_files["SKK.DIC"]=(system/(("SKK-real-" if args.skk else "SKK-")+media+".DIC")).read_bytes()
+                if args.skk and media == "hdd":
+                    volume_files["KANJI.DIC"]=(build/"skk/KANJI.DIC").read_bytes()
             used, total = verify_volume(raw, media, (build/iplname).read_bytes(), volume_files)
             if media != "hdd":
                 d88path = stem.with_suffix(".d88")

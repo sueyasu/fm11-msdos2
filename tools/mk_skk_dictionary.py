@@ -70,6 +70,26 @@ def parse(source):
                 values.append(c)
     return {k:v for k,v in entries.items() if v}
 
+def jis_levels():
+    # Exact assigned kanji in JIS X 0208; exclude unassigned cells.
+    # FM-11 JP_OUT currently accepts rows <= 0x73, so level 2 has
+    # both a full-standard denominator and a driver-compatible denominator.
+    result = {}
+    for row in range(0x30,0x75):
+        for cell in range(0x21,0x7f):
+            try:
+                char = (b"\x1b$B"+bytes((row,cell))+b"\x1b(B").decode("iso2022_jp")
+            except UnicodeError:
+                continue
+            result[char.encode("shift_jis")] = (1 if row<0x50 else 2,row)
+    return result
+
+LEVELS = jis_levels()
+
+def skk_single(raw):
+    return {k:single for k,values in parse(raw).items()
+            if (single:=[v for v in values if v in LEVELS])}
+
 def encode(entries):
     # Leaf record: key length, count:u16, start/end page+offset, key.
     # Candidate records: length, SJIS bytes, length (reverse traversal).
@@ -209,6 +229,14 @@ def main():
             raise ValueError("dictionary round trip failed")
         (args.output/("SKK"+size+".DIC")).write_bytes(data)
         print(f"SKK {size}: {len(entries)} readings, {len(data)} bytes, {struct.unpack_from('<H',data,8)[0]} leaves")
+
+        if size == "L":
+            single = skk_single(raw)
+            single_data = encode(single)
+            if decode_entries(single_data) != single:
+                raise ValueError("single-kanji dictionary round trip failed")
+            (args.output/"KANJI.DIC").write_bytes(single_data)
+            print(f"SKK single kanji: {len(single)} readings, {len(single_data)} bytes")
 
 if __name__=="__main__":
     main()

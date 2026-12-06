@@ -8,7 +8,8 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 from urllib.request import urlopen
 from mk_skk_dictionary import (
-    REVISION, BLOBS, git_blob, reading, candidate, parse, encode, decode_entries,
+    REVISION, BLOBS, git_blob, reading, candidate, encode, decode_entries,
+    LEVELS, skk_single,
 )
 
 MOZC_REV = "26a0f5ee9fafebf8524598194390d5510a51000c"
@@ -16,22 +17,6 @@ MOZC_FILE = "src/data/single_kanji/single_kanji.tsv"
 MOZC_BLOB = "8b7ade983504022f457c3fe326e582b3ad50cda0"
 MOZC_LICENSE = "15ef0f074d90c3856c3202a9ab1a8a349ae57570"
 KANJIDIC_URL = "https://www.edrdg.org/pub/Nihongo/kanjidic2.xml.gz"
-
-def jis_levels():
-    # Exact assigned kanji in JIS X 0208; exclude unassigned cells.
-    # FM-11 JP_OUT currently accepts rows <= 0x73, so level 2 has
-    # both a full-standard denominator and a driver-compatible denominator.
-    result = {}
-    for row in range(0x30,0x75):
-        for cell in range(0x21,0x7f):
-            try:
-                char = (b"\x1b$B"+bytes((row,cell))+b"\x1b(B").decode("iso2022_jp")
-            except UnicodeError:
-                continue
-            result[char.encode("shift_jis")] = (1 if row<0x50 else 2,row)
-    return result
-
-LEVELS = jis_levels()
 
 def add(entries, key, value):
     k=reading(key)
@@ -50,10 +35,6 @@ def mozc_entries(raw):
         for value in values:
             add(entries,key,value)
     return entries
-
-def skk_single(raw):
-    return {k:single for k,values in parse(raw).items()
-            if (single:=[v for v in values if v in LEVELS])}
 
 def hiragana(text):
     return "".join(chr(ord(c)-0x60) if "\u30a1"<=c<="\u30f3" else c for c in text)

@@ -3,8 +3,8 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from compare_kanji import mozc_entries, skk_single, kanjidic_entries, LEVELS, statistics
-from mk_skk_dictionary import reading, encode, decode_entries
+from compare_kanji import mozc_entries, kanjidic_entries, statistics
+from mk_skk_dictionary import reading, encode, decode_entries, skk_single, LEVELS
 
 class Kanji(unittest.TestCase):
     def test_levels(self):
@@ -18,6 +18,7 @@ class Kanji(unittest.TestCase):
     def test_skk(self):
         entries=skk_single(";; okuri-nasi entries.\nかん /漢/漢字/感/\n".encode("euc_jp"))
         self.assertEqual([v.decode("shift_jis") for v in entries[reading("かん")]],["漢","感"])
+        self.assertEqual(decode_entries(encode(entries)),entries)
     def test_kanjidic(self):
         raw="""<kanjidic2><header><date_of_creation>2026-01-01</date_of_creation></header>
         <character><literal>校</literal><misc><freq>2</freq></misc>

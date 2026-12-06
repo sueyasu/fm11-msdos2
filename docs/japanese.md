@@ -347,3 +347,14 @@ KANJIDIC2 is a changing upstream snapshot: date and SHA256 identify
 it; pass --kanjidic for an existing snapshot, --skip-kanjidic to omit.
 No change to guest, cache size or image layout. Select FD dictionary
 only after comparing measured outputs and available disk space.
+
+## JP-5C-3 dictionary preparation
+
+The selected single-kanji dictionary is derived from the same pinned
+SKK-JISYO.L source (GPL-2.0-or-later), using the JP-5C-2 selection.
+make skk-dictionaries also generates build/skk/KANJI.DIC, with a full
+FM11SKK2 round-trip check. The ja-skk HDD image contains KANJI.DIC;
+verify-japanese-skk checks its exact bytes. Floppy images are unchanged
+pending capacity checks. The guest still opens SKK.DIC only; FEPDICT,
+multiple-dictionary navigation and cross-drive cache handling remain
+unimplemented. No guest acceptance yet.
