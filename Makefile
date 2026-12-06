@@ -16,7 +16,7 @@ CORE_INPUTS := tools/build_core.py tools/patch_japanese.py fm11/io/jpedit.inc to
 	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
 	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE \
 	$(wildcard third_party/elliott-msdos211/*)
-IO_INPUTS := tools/build_io.py tools/boot_layout.py tools/patch_japanese.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc fm11/io/jpcon.inc fm11/io/fep.inc fm11/io/fepscr.inc tools/gen_romaji.py fm11/io/clock.inc \
+IO_INPUTS := tools/build_io.py tools/boot_layout.py tools/patch_japanese.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc fm11/io/jpcon.inc fm11/io/fep.inc fm11/io/skk.inc fm11/io/fepscr.inc tools/gen_romaji.py fm11/io/clock.inc \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
@@ -46,6 +46,7 @@ test-build:
 	$(PYTHON) tests/test_clock.py
 	$(PYTHON) tests/test_fep.py
 	$(PYTHON) tests/test_boot_layout.py
+	$(PYTHON) tests/test_skk_dictionary.py
 
 # Read-only verification; never regenerate a mounted or modified image.
 verify-images:
@@ -132,7 +133,7 @@ japanese: $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw $(JP_I
 $(JP_SYSTEM)/JPAPI.COM: fm11/utils/jptest.asm
 	mkdir -p $(JP_SYSTEM)
 	$(NASM) -f bin $< -o $@
-JP_COMMON := $(JP_SYSTEM)/IO.SYS $(JP_FILES) $(JP_SYSTEM)/JPAPI.COM tools/mk_boot_floppy.py tools/boot_layout.py tools/mk_jp_fixture.py
+JP_COMMON := tools/mk_skk_dictionary.py $(JP_SYSTEM)/IO.SYS $(JP_FILES) $(JP_SYSTEM)/JPAPI.COM tools/mk_boot_floppy.py tools/boot_layout.py tools/mk_jp_fixture.py
 $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw &: build/ipl_2d.bin $(JP_COMMON)
 	$(PYTHON) tools/mk_jp_fixture.py --media 2d --output $(JP_IMAGES)
 $(JP_IMAGES)/fm11_msdos2_2hd.d88 $(JP_IMAGES)/fm11_msdos2_2hd.raw &: build/ipl_2hd.bin $(JP_COMMON)
@@ -147,3 +148,15 @@ rebuild-core:
 
 clean:
 	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag build/chkdsk build/io-ja build/system-ja build/core-ja
+
+# Explicit network acquisition of pinned, separately licensed dictionary data.
+.PHONY: skk-dictionaries japanese-skk
+skk-dictionaries:
+	$(PYTHON) tools/mk_skk_dictionary.py --download
+japanese-skk: skk-dictionaries $(JP_COMMON) build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin
+	$(PYTHON) tools/mk_jp_fixture.py --skk --media 2d --output build/images/ja-skk
+	$(PYTHON) tools/mk_jp_fixture.py --skk --media 2hd --output build/images/ja-skk
+	$(PYTHON) tools/mk_jp_fixture.py --skk --media hdd --output build/images/ja-skk
+.PHONY: verify-japanese-skk
+verify-japanese-skk:
+	$(PYTHON) tools/verify_images.py --japanese --skk

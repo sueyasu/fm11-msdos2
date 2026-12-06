@@ -29,6 +29,7 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--media", choices=("2d","2hd","hdd"), required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument("--skk",action="store_true",help="Use converted pinned SKK dictionary")
     a = p.parse_args()
     system = ROOT/"build/system-ja"
     (system/"JPTEST.TXT").write_bytes(fixture())
@@ -40,6 +41,18 @@ def main():
                 formatcom=(system/"FORMAT.COM").read_bytes(),
                 utilities=standard_commands(system)+[("JPTEST.TXT",fixture()),
                     ("JPTEST.BAT",batch_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
+    if a.skk:
+        size={"2d":"S","2hd":"M","hdd":"L"}[a.media]
+        dictionary=(ROOT/"build/skk"/("SKK"+size+".DIC")).read_bytes()
+    else:
+        from mk_skk_dictionary import encode, reading, candidate
+        # Original small fixture, no copied SKK data.
+        dictionary=encode({reading(k):[candidate(v) for v in values] for k,values in
+                           {"にほんご":["日本語"],"かんじ":["漢字","感じ","幹事"],
+                            "へんかん":["変換"],"じしょ":["辞書"],
+                            "きょう":["今日","京"],"がっこう":["学校"]}.items()})
+    (system/(("SKK-real-" if a.skk else "SKK-")+a.media+".DIC")).write_bytes(dictionary)
+    opts["utilities"].append(("SKK.DIC",dictionary))
     raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
     a.output.mkdir(parents=True, exist_ok=True)
     stem = a.output/("fm11_msdos2_"+a.media)

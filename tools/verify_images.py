@@ -110,13 +110,14 @@ def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--build", type=Path, default=ROOT/"build")
     p.add_argument("--japanese", action="store_true")
+    p.add_argument("--skk", action="store_true", help="Verify full SKK Japanese images")
     args = p.parse_args()
     build = args.build
     system = build/("system-ja" if args.japanese else "system")
     images = build/"images"
     names = FILES
     if args.japanese:
-        images = images/"ja"
+        images = images/("ja-skk" if args.skk else "ja")
         names = FILES+("JPTEST.TXT","JPTEST.BAT","JPAPI.COM")
     files = {name: (system/name).read_bytes() for name in names}
     try:
@@ -125,13 +126,16 @@ def main():
             rawpath = stem.with_suffix(".img" if media=="hdd" else ".raw")
             raw = rawpath.read_bytes()
             iplname = "ipl_"+media+".bin"
-            used, total = verify_volume(raw, media, (build/iplname).read_bytes(), files)
+            volume_files=dict(files)
+            if args.japanese:
+                volume_files["SKK.DIC"]=(system/(("SKK-real-" if args.skk else "SKK-")+media+".DIC")).read_bytes()
+            used, total = verify_volume(raw, media, (build/iplname).read_bytes(), volume_files)
             if media != "hdd":
                 d88path = stem.with_suffix(".d88")
                 image = d88path.read_bytes()
                 require(decode_d88(image, media=="2hd")==raw, "D88/raw mismatch")
                 print(f"PASS {d88path.name} SHA256 {hashlib.sha256(image).hexdigest()}")
-            print(f"PASS {rawpath.name}: {len(files)} files, {used}/{total} clusters, SHA256 {hashlib.sha256(raw).hexdigest()}")
+            print(f"PASS {rawpath.name}: {len(volume_files)} files, {used}/{total} clusters, SHA256 {hashlib.sha256(raw).hexdigest()}")
     except (ValueError, OSError, struct.error) as exc:
         p.exit(1, f"Image verification failed: {exc}\n")
 

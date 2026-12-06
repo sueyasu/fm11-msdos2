@@ -53,3 +53,17 @@ images (e.g. in the same release ZIP). Do not ship proprietary FM-11
 ROMs or unrelated historical binaries. Do not claim hardware
 validation or a separate express license from Elliott that has not
 been obtained.
+
+## Optional SKK dictionary data
+
+SKK-JISYO.S/M/L from https://github.com/skk-dev/dict, pinned at
+0a164e6b990c5eb5b59eb7d8789f08865dc2f644, are GPL-2.0-or-later per
+committers.md and their original headers. The conversion tool verifies
+Git blob hashes and preserves original files under build/skk/source.
+Converted SKK.DIC is GPL-2.0-or-later dictionary data, not covered by
+LICENSE.FM11. The independent converter and FEP code remain under the
+project license. When distributing SKK-enabled images, accompany them
+with the exact original dictionaries, their notices, GPL v2 text and
+conversion source (or otherwise meet the GPL source requirements).
+No SKK data is included in the repository. The default small test
+fixture is independently authored; make japanese-skk is opt-in.

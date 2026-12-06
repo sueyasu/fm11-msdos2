@@ -291,3 +291,28 @@ FAT traversal, media validation and error handling. Cache is reserved
 but not used yet. System layout v3 uses 73 reserved sectors, 16 KiB
 uncompressed IO.SYS and hardware segment 0700h. All builds share it;
 old disks must not be mounted on the new driver with fixed BPBs.
+
+## JP-5B dictionary format
+
+Pinned SKK S/M/L sources (GPL-2.0-or-later) can be downloaded and converted
+with make skk-dictionaries; make japanese-skk builds the S/M/L versions
+for 2D/2HD/HDD. Default make japanese uses a tiny original test fixture
+in SKK.DIC. The binary file has a 512-byte header with magic FM11SKK1,
+leaf count and SHA256 of leaf bytes. Sorted 512-byte leaves contain
+bounded variable-length records: reading length, candidate count, kana
+indices, then length-prefixed SJIS candidates. No record crosses a page.
+Initial conversion accepts only okuri-nasi hiragana readings of up to
+12 kana and up to eight fullwidth JIS candidates of 24 bytes each.
+Unsupported SKK expressions, annotations, okuri and non-JIS glyphs
+are omitted. Source dictionary ordering of candidates is retained.
+
+JP-5B: search the boot-volume FAT12 root for SKK.DIC, validate BPB
+and header, map pages through the FAT chain, binary-search leaf first keys
+and scan selected records. Direct-mapped sector cache uses 2/16/32/64
+slots in the reserved RAM; invalidate all tags on DOS writes to the boot
+unit and before each floppy conversion (media may have changed).
+Space cycles up to eight candidates, Enter commits, Esc returns to reading,
+Backspace in candidate mode also returns to reading. No match retains
+reading. No DOS API calls from CON. FEPSTATUS=OFF retains immediate kana.
+The normal build uses an original tiny fixture, full SKK images use
+build/images/ja-skk and verify-japanese-skk. No guest acceptance yet.

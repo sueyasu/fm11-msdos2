@@ -21,7 +21,9 @@ FEP_LABEL2 DB 0,24,9,24,7,20
            DB 7,'[',47H,25H,7,2BH,47H,25H,7,3FH
            DB 47H,25H,7,2BH,47H,25H,7,4AH,7,']'
 FEP_HELP DB 52,24,64,24,7,13,'Ctrl+\ : mode'
-FEP_EDIT_HELP DB 52,24,73,24,7,22,'Enter/Space:OK Esc:Del'
+FEP_EDIT_HELP DB 43,24,69,24,7,27,'Space:Conv Enter:OK Esc:Del'
+FEP_CAND_HELP DB 43,24,74,24,7,32,'1/1 Space:Next Enter:OK Esc:Back'
+FEP_MISS_HELP DB 43,24,67,24,7,25,'No match Enter:OK Esc:Del'
 FEP_EDIT_RECT DB 12,24,12,24,7,0
 FEP_EDIT_DATA DB 56 DUP(0)
 FEP_LABELS DW OFFSET FEP_LABEL0,OFFSET FEP_LABEL1,OFFSET FEP_LABEL2
@@ -165,6 +167,20 @@ FEP_DRAW_OK3:
         JE FEP_DRAW_HELP
         CALL FEP_EDIT_DRAW
         MOV SI,OFFSET FEP_EDIT_HELP
+        CMP BYTE PTR [SKK_COUNT],0
+        JE FEP_DRAW_MISS
+        MOV AL,[SKK_INDEX]
+        ADD AL,'1'
+        MOV [FEP_CAND_HELP+6],AL
+        MOV AL,[SKK_COUNT]
+        ADD AL,'0'
+        MOV [FEP_CAND_HELP+8],AL
+        MOV SI,OFFSET FEP_CAND_HELP
+        JMP SHORT FEP_DRAW_HELP
+FEP_DRAW_MISS:
+        CMP BYTE PTR [SKK_MISS],0
+        JE FEP_DRAW_HELP
+        MOV SI,OFFSET FEP_MISS_HELP
 FEP_DRAW_HELP:
         XOR CX,CX
         MOV CL,[SI+5]
@@ -209,26 +225,42 @@ FEP_STATUS_DRAW ENDP
 
 
 ; Display composition and incomplete roman prefix as 09h records.
-; Only 81h/82h/83h SJIS pairs and ASCII are produced by FEP_FEED.
+; Candidate bytes are validated by SKK_VALUES; ordinary reading is kana/ASCII.
 ; Each byte consumes one text cell. No normal CON output or cursor move.
 FEP_EDIT_DRAW PROC NEAR
         PUSH DI
-        XOR SI,SI
-        XOR DI,DI
+        MOV SI,OFFSET FEP_COMP
         XOR CX,CX
         MOV CL,[FEP_COMP_LEN]
-        JCXZ FEP_EDIT_ROM
+        CMP BYTE PTR [SKK_COUNT],0
+        JE FEP_EDIT_SOURCE
+        CALL SKK_SELECTED
+FEP_EDIT_SOURCE:
+        MOV BX,SI
+        XOR SI,SI
+        XOR DI,DI
+        OR CX,CX
+        JNZ FEP_EDIT_SCAN
+        JMP NEAR PTR FEP_EDIT_ROM
 FEP_EDIT_SCAN:
-        MOV AL,[FEP_COMP+SI]
+        MOV AL,[BX+SI]
         INC SI
         CMP AL,81H
-        JB FEP_EDIT_ASCII
+        JAE FEP_EDIT_DBCS
+        JMP NEAR PTR FEP_EDIT_ASCII
+FEP_EDIT_DBCS:
         ; Convert lead and trail to JIS row/cell.
         MOV AH,AL
+        CMP AH,0E0H
+        JB FEP_EDIT_LEAD_LOW
+        SUB AH,0C1H
+        JMP SHORT FEP_EDIT_ROW
+FEP_EDIT_LEAD_LOW:
         SUB AH,81H
+FEP_EDIT_ROW:
         SHL AH,1
         ADD AH,21H
-        MOV AL,[FEP_COMP+SI]
+        MOV AL,[BX+SI]
         INC SI
         CMP AL,9FH
         JB FEP_EDIT_ODD
@@ -250,7 +282,9 @@ FEP_EDIT_ASCII:
         MOV BYTE PTR [FEP_EDIT_DATA+DI],7
         MOV [FEP_EDIT_DATA+DI+1],AL
         ADD DI,2
-        LOOP FEP_EDIT_SCAN
+        DEC CX
+        JZ FEP_EDIT_ROM
+        JMP NEAR PTR FEP_EDIT_SCAN
 FEP_EDIT_ROM:
         XOR SI,SI
         XOR CX,CX
