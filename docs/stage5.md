@@ -143,3 +143,16 @@ WAITFIFO. The kernel wait gateway remains present but unused. DOS status
 polling loops are temporarily unchanged; idle CPU load reduction is not
 yet accepted. Rebuild all images and verify startup before restoring
 kernel wait optimization independently.
+
+### Confirmed BPB relocation failure
+
+User supplied IO.MAP, FM11IO.LST and IO.SYS from 7267673. LINK reports
+"Fixup offset exceeds field width in FM11IO.OBJ(A) near 012D". The
+listing places BPB/BPBHD/BPBHDD at 00F5/0102/010F. Actual BPBTAB
+at 011C has four 00F5, four 0002, and one 010F words. Expected four
+0102 entries were truncated. Replace DUP(OFFSET ...) with individual
+word fixups and move the FIFO behind the BPB table. Reject fixup errors
+in build map validation. Kernel wait changes remain deferred until
+boot and IRQ input are verified. The earlier failure is consistent with
+this bug, but its binary was not independently checked for the same
+corruption. Build and runtime verification pending.

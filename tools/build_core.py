@@ -116,13 +116,16 @@ def prepare():
     write_text(WORK / "BUILD.BAT", ("\n".join(commands) + "\n").encode("ascii"))
 
 def validate_link_map(path):
-    """Reject unresolved externals even if the legacy LINK writes an EXE."""
+    """Reject unresolved externals and invalid fixups even if LINK writes an EXE."""
     if not path.is_file():
         raise RuntimeError(f"Missing linker map: {path}")
     report = path.read_bytes().decode("cp437", errors="replace").replace("\x1a", "")
     match = re.search(r"(?im)^\s*Unresolved Externals\s*:", report)
     if match:
         raise RuntimeError(f"Unresolved externals in {path}:\n{report[match.start():].strip()}")
+    match = re.search(r"(?im)^.*(?:Fixup offset exceeds field width|Fixup overflow|Invalid fixup|Fixup error).*$", report)
+    if match:
+        raise RuntimeError(f"Invalid linker fixup in {path}: {match.group(0).strip()}")
     if not re.search(r"(?im)^\s*Start\s+Stop\s+Length\s+Name\s+Class\b", report):
         raise RuntimeError(f"Missing segment table in linker map: {path}")
 

@@ -25,6 +25,13 @@ class LinkMapTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "(?s)Unresolved externals.*COPIED_PRE"):
                 validate_link_map(path)
 
+    def test_fixup_overflow(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "IO.MAP"
+            path.write_bytes(VALID + b"\r\nFixup offset exceeds field width in FM11IO.OBJ(A) near 012D\r\n")
+            with self.assertRaisesRegex(RuntimeError, "Invalid linker fixup.*012D"):
+                validate_link_map(path)
+
     def test_missing_map(self):
         with tempfile.TemporaryDirectory() as directory:
             with self.assertRaisesRegex(RuntimeError, "Missing linker map"):
