@@ -109,6 +109,9 @@ def prepare_reconstructed_io(work):
     check_elliott()
     for name in ("IO.ASM", "IO2.ASM"):
         write_text(work / name, clean((ELLIOTT / name).read_bytes()))
+    # MASM 1.25 cannot expand explicitly short jumps. These two
+    # reconstructed IO paths cross conditional code in the generic build.
+    edit(work / "IO.ASM", rb"(\bjmp[ \t]+)short([ \t]+out_(?:rawout2|finish)\b)", rb"\1near ptr\2", count=2)
     # Elliott's IO.ASM owns the CODE segment and includes STRIN/IO2.
     # The FM-11 wait gateway lives in the generated STDIO wrapper;
     # make IO.ASM a fragment without changing its actual instructions.

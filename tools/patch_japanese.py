@@ -44,7 +44,7 @@ def patch_sysinit(work, edit):
     # its own discarded copy of a driver variable.
     edit(work/"SYSINIT.ASM", rb"^([ \t]*EXTRN[ \t]+RE_INIT:FAR[^\n]*\n)", rb"\1        EXTRN FEP_SET_STATUS:FAR,FEP_BOOT_STATUS:FAR\n")
     edit(work/"SYSINIT.ASM", rb"^([ \t]*CALL[ \t]+DOCONF[^\n]*\n)", rb"\1        CALL FEP_BOOT_STATUS\n")
-    edit(work/"SYSINIT.ASM", rb"^([ \t]*DB[ \t]+7,\"COUNTRY\",'Q'[^\n]*\n)", rb"\1        DB 9,\"FEPSTATUS\",'J'\n")
+    edit(work/"SYSINIT.ASM", rb"^([ \t]*DB[ \t]+7,\"COUNTRY\",'Q'[^\n]*\n)", b"\\1        DB 9,\"FEPSTATUS\",'J'\n")
     # Hook the unknown-command branch, avoiding changes to existing short
     # branch distances. GETCHR consumes normalized values and delimiters.
     edit(work/"SYSINIT.ASM", rb"^TRYX:\n[ \t]*JMP[ \t]+BADOP[^\n]*\n", b"""TRYX:
@@ -112,3 +112,8 @@ JP_CFG_BAD_EOF:
         CALL PRINT
         JMP ENDFILE
 """)
+
+    # The inserted command handler increases both forward and backward
+    # branch distances across TRYX; 8086 has only short Jcc.
+    edit(work/"SYSINIT.ASM", rb"^[ \t]*JZ[ \t]+GETSHPARMS[^\n]*$", b"        JNZ JP_SHELL_MORE\n        JMP NEAR PTR GETSHPARMS\nJP_SHELL_MORE:")
+    edit(work/"SYSINIT.ASM", rb"^[ \t]*JB[ \t]+ENDSH[^\n]*$", b"        JAE JP_SHELL_PARAM_MORE\n        JMP NEAR PTR ENDSH\nJP_SHELL_PARAM_MORE:")

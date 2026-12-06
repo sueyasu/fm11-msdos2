@@ -25,6 +25,12 @@ class JapaneseCore(unittest.TestCase):
             self.assertIn(b"0EFH",(work/"FCB.ASM").read_bytes())
             self.assertIn(b"0EFH",(work/"TCODE2.ASM").read_bytes())
             self.assertIn(b"0EFH",(work/"SYSINIT.ASM").read_bytes())
+            sysinit=(work/"SYSINIT.ASM").read_bytes()
+            self.assertIn(b'DB 9,"FEPSTATUS",\'J\'',sysinit)
+            self.assertNotIn(b'\\"FEPSTATUS\\"',sysinit)
+            self.assertIn(b"JMP NEAR PTR GETSHPARMS",sysinit)
+            self.assertIn(b"JMP NEAR PTR ENDSH",sysinit)
+
             self.assertIn(b"IBMJAPAN        EQU     FALSE",(work/"COMSW.ASM").read_bytes())
     def test_batch(self):
         data=batch_fixture()
