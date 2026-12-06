@@ -206,10 +206,14 @@ def main():
     p.add_argument("--output",type=Path,default=Path("build/skk"))
     p.add_argument("--source-dir",type=Path,default=Path("build/skk/source"))
     p.add_argument("--download",action="store_true")
+    p.add_argument("--all-sizes",action="store_true",
+                   help="Also generate S/M word dictionaries for manual use")
     args=p.parse_args()
     args.output.mkdir(parents=True,exist_ok=True)
     args.source_dir.mkdir(parents=True,exist_ok=True)
     for size,blob in BLOBS.items():
+        if size != "L" and not args.all_sizes:
+            continue
         source=args.source_dir/("SKK-JISYO."+size)
         if not source.exists() and args.download:
             with urlopen("https://raw.githubusercontent.com/skk-dev/dict/"+REVISION+"/"+source.name,timeout=60) as response:

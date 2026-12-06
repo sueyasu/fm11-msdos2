@@ -128,15 +128,26 @@ def main():
             iplname = "ipl_"+media+".bin"
             volume_files=dict(files)
             if args.japanese:
-                volume_files["SKK.DIC"]=(system/(("SKK-real-" if args.skk else "SKK-")+media+".DIC")).read_bytes()
+                from mk_jp_fixture import dictionary_config, packaged_word_dictionary
+                word = packaged_word_dictionary(media, args.skk)
+                if word:
+                    volume_files["SKK.DIC"]=(system/(("SKK-real-" if args.skk else "SKK-")+media+".DIC")).read_bytes()
+                    if args.skk:
+                        require(volume_files["SKK.DIC"] == (build/"skk/SKKL.DIC").read_bytes(),
+                                "HDD must contain the complete SKK-L dictionary")
                 extra=system/(("KANJI-real-" if args.skk else "KANJI-")+media+".DIC")
                 if extra.exists():
                     volume_files["KANJI.DIC"]=extra.read_bytes()
-                elif media=="hdd":
-                    raise ValueError("HDD single-kanji dictionary missing")
-                from mk_jp_fixture import dictionary_config
-                volume_files["CONFIG.SYS"]=dictionary_config(media, extra.exists())
+                    if args.skk:
+                        require(volume_files["KANJI.DIC"] == (build/"skk/KANJI.DIC").read_bytes(),
+                                "single-kanji dictionary must not be reduced")
+                elif args.skk or media=="hdd":
+                    raise ValueError("Required single-kanji dictionary missing")
+                volume_files["CONFIG.SYS"]=dictionary_config(media, extra.exists(), word=word)
             used, total = verify_volume(raw, media, (build/iplname).read_bytes(), volume_files)
+            if args.skk and media != "hdd":
+                require((total-used)*GEOMETRY[media][3]*512 >= 16384,
+                        "FD free-space floor")
             if media != "hdd":
                 d88path = stem.with_suffix(".d88")
                 image = d88path.read_bytes()

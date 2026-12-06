@@ -405,3 +405,16 @@ CONFIG.SYS cluster before testing the 16 KiB floppy free-space floor;
 verification checks the actual config contents. Missing FEPDICT still
 uses boot-volume SKK.DIC. No changes to guest assembly or cache logic
 in this final packaging step. Fresh image boot acceptance remains.
+
+### JP-5C-3 final real-dictionary packaging policy
+
+The maintainer selected single-kanji coverage over partial word dictionaries
+on floppy media. Real 2D and 2HD images contain the complete SKK-L-derived
+KANJI.DIC only; the HDD contains the complete SKK-L-derived SKK.DIC followed
+by KANJI.DIC in FEPDICT. No S/M word dictionaries are packaged. Standard
+skk-dictionaries generates L and KANJI only; --all-sizes is optional for
+manual use. If the full single-kanji dictionary cannot fit with the 16 KiB
+FD free-space floor, image generation fails rather than silently reducing
+coverage. The independently authored ja fixtures retain both dictionaries
+for regression testing. Verification checks exact generated dictionary bytes,
+CONFIG.SYS, FAT layout and the free-space floor. No guest code changes.

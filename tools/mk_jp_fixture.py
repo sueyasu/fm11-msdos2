@@ -25,12 +25,20 @@ def batch_fixture():
             f"DEL {target}\r\n"
             "JPAPI\r\n").encode("shift_jis")
 
-def dictionary_config(media, include):
+def dictionary_config(media, include, *, word=True):
     drive = {"2d":"A","2hd":"E","hdd":"I"}[media]
-    names = [drive + ":SKK.DIC"]
+    names = ([drive + ":SKK.DIC"] if word else [])
     if include:
         names.append(drive + ":KANJI.DIC")
+    if not names:
+        raise ValueError("No dictionary selected")
     return ("FEPDICT=" + ",".join(names) + "\r\n").encode("ascii")
+
+
+def packaged_word_dictionary(media, real):
+    # Test images retain both independent fixtures. Real FD images
+    # prioritize the complete single-kanji dictionary over partial word data.
+    return not real or media == "hdd"
 
 
 def main():
@@ -49,9 +57,9 @@ def main():
                 formatcom=(system/"FORMAT.COM").read_bytes(),
                 utilities=standard_commands(system)+[("JPTEST.TXT",fixture()),
                     ("JPTEST.BAT",batch_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
+    word = packaged_word_dictionary(a.media, a.skk)
     if a.skk:
-        size={"2d":"S","2hd":"M","hdd":"L"}[a.media]
-        dictionary=(ROOT/"build/skk"/("SKK"+size+".DIC")).read_bytes()
+        dictionary = (ROOT/"build/skk/SKKL.DIC").read_bytes() if word else None
     else:
         from mk_skk_dictionary import encode, reading, candidate, diagnostic_candidates
         # Original small fixture, no copied SKK data.
@@ -61,8 +69,12 @@ def main():
                             "きょう":["今日","京"],"がっこう":["学校"]}.items()}
         entries[reading("てすと")]=diagnostic_candidates()
         dictionary=encode(entries)
-    (system/(("SKK-real-" if a.skk else "SKK-")+a.media+".DIC")).write_bytes(dictionary)
-    opts["utilities"].append(("SKK.DIC",dictionary))
+    word_path = system/(("SKK-real-" if a.skk else "SKK-")+a.media+".DIC")
+    if word:
+        word_path.write_bytes(dictionary)
+        opts["utilities"].append(("SKK.DIC",dictionary))
+    else:
+        word_path.unlink(missing_ok=True)
     if a.skk:
         extra = (ROOT/"build/skk/KANJI.DIC").read_bytes()
     else:
@@ -77,16 +89,21 @@ def main():
                [opts[k] for k in ("chkdsk","syscom","formatcom")]+
                [z for _,z in opts["utilities"]])
     # CONFIG.SYS occupies one cluster for either dictionary list.
-    used += (len(dictionary_config(a.media, True))+block-1)//block
+    used += (len(dictionary_config(a.media, True, word=word))+block-1)//block
     available = (total-RESERVED-2*fats-roots//16)//spc-used
-    include = a.media=="hdd" or available*block >= len(extra)+16384
+    required = (len(extra)+block-1)//block
+    include = a.media=="hdd" or (available-required)*block >= 16384
+    if a.skk and not include:
+        raise ValueError(f"{a.media}: full KANJI.DIC needs {required*block} bytes "
+                         f"plus 16 KiB free; available {available*block} bytes. "
+                         "Do not silently truncate or omit the single-kanji dictionary.")
     extra_path = system/(("KANJI-real-" if a.skk else "KANJI-")+a.media+".DIC")
     if include:
         opts["utilities"].append(("KANJI.DIC",extra))
         extra_path.write_bytes(extra)
     else:
         extra_path.unlink(missing_ok=True)
-    config = dictionary_config(a.media, include)
+    config = dictionary_config(a.media, include, word=word)
     opts["utilities"].append(("CONFIG.SYS", config))
     (system/(("CONFIG-real-" if a.skk else "CONFIG-")+a.media+".SYS")).write_bytes(config)
     print(f"{a.media}: KANJI.DIC {'included' if include else 'omitted (capacity)'}")

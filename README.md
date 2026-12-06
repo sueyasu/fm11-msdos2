@@ -99,19 +99,19 @@ Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレ
 IO.SYSは16 KiB（非圧縮）、予約領域は73論理セクタです。英語版・日本語版共通です。旧57セクタ形式のイメージは新しいDOSでは使用しないでください。旧版でファイルを退避し、新規イメージに復元してください。SYS/FORMATも同じ版を使用してください。日本語版はSKK辞書キャッシュ用にRAM末尾から1/8/16/32 KiB（128/256/512/1024 KiB設定時）を確保します。CHKDSKの認識RAM量はこの確保分を除いた値になります。辞書検索にはこの領域を使用します。
 
 ### SKK辞書によるかな漢字変換（JP-5B）
-通常の make japanese は独自の小規模テスト辞書を収録します。実際のSKK辞書を使う場合は make japanese-skk を実行してください。固定リビジョンの辞書を取得し、2DにはS、2HDにはM、HDDにはLを変換して収録します。生成先は build/images/ja-skk/、検証は make verify-japanese-skk です。辞書は CONFIG.SYS の FEPDICT に従って検索します。SYS/FORMAT /Sでは辞書は転送しないので、必要に応じてCOPYしてください。送り仮名なしの単語変換を対象とし、連文節変換は未実装です。SKK辞書のライセンスはGPL-2.0-or-laterです（docs/licenses.md）。
+通常の make japanese は独自の小規模テスト辞書を収録します。実際のSKK辞書を使う場合は make japanese-skk を実行してください。固定リビジョンのSKK-Lを取得し、2D・2HDには単漢字辞書 KANJI.DIC、HDDには通常辞書 SKK.DIC（L）と単漢字辞書 KANJI.DIC を収録します。生成先は build/images/ja-skk/、検証は make verify-japanese-skk です。辞書は CONFIG.SYS の FEPDICT に従って検索します。SYS/FORMAT /Sでは辞書は転送しないので、必要に応じてCOPYしてください。送り仮名なしの単語変換を対象とし、連文節変換は未実装です。SKK辞書のライセンスはGPL-2.0-or-laterです（docs/licenses.md）。
 
 ### 多候補変換（JP-5C-1）
 候補数と番号は16ビット化しました。Spaceで次候補、変換候補表示中のCtrl+Pで前候補、Enterで確定、Escで読みへ戻ります。辞書形式はFM11SKK2に変更したので旧SKK.DICは再生成が必要です。通常の試験辞書に「てすと」（300候補、変換能力ではなく動作確認用）を収録します。
 
 ### 複数辞書の利用（JP-5C-3）
 
-SKK-Lから抽出した単漢字辞書 KANJI.DIC をHDDと、収録後16KiB以上の空き容量が残るFDDに収録します。生成した日本語イメージの CONFIG.SYS には、収録された辞書を通常辞書、単漢字辞書の順に指定します。起動ドライブは2DがA:、2HDがE:、HDDがI:です。
+実用版（make japanese-skk）のFDにはSKK-Lから抽出した単漢字辞書 KANJI.DIC を全件収録します。FDでは単漢字の収録範囲を優先し、S/M通常辞書は収録しません。HDDではSKK-Lの通常辞書を先に、単漢字辞書を次に指定します。FDに16KiBの空き容量を残せない場合は、辞書を縮小せずイメージ生成をエラーにします。起動ドライブは2DがA:、2HDがE:、HDDがI:です。試験版（make japanese）の独自テスト辞書は従来どおり両方を収録します。
 
-FDDからHDD上の単漢字辞書を利用する例（2Dから起動）：
+FDDからHDD上の通常辞書とFD上の単漢字辞書を利用する例（2Dから起動）：
 
 ```ini
-FEPDICT=A:\SKK.DIC,I:\KANJI.DIC
+FEPDICT=I:\SKK.DIC,A:\KANJI.DIC
 ```
 
 最大4辞書をカンマまたはセミコロンで区切ります（空白なし）。A:～I:のルートにある8.3形式のファイルを指定します。指定を省略すると起動ドライブの SKK.DIC のみを使用します。存在しない辞書や読みが一致しない辞書はスキップします。同一辞書内では候補を逐次読み出し、末尾／先頭で別の辞書に移ります。辞書間の重複は排除しません。ステータス行の右端に現在の辞書名、中央付近に辞書内の候補番号／総数を表示します。

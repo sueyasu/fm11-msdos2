@@ -87,3 +87,9 @@ single-kanji derivative KANJI.DIC is now included in SKK-enabled images
 where capacity permits and is GPL-2.0-or-later. The same source and
 conversion requirements as SKK.DIC apply. The original test fixture
 KANJI.DIC is independently authored.
+
+The standard real dictionary build now acquires SKK-JISYO.L only; S/M
+are optional manual or comparison inputs, not packaged word dictionaries.
+Both real FD images contain the full L-derived KANJI.DIC, and the HDD
+also contains the L-derived SKK.DIC. Preserve the pinned L source and
+license notices for both derivatives.
