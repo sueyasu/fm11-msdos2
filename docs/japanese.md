@@ -245,3 +245,19 @@ ROM notes, not tested here. Remaining: guest verification on both ROMs,
 including row-boundary backspace (no claim of complete editing across
 wrapped lines), preview restoration, modes and punctuation. Fixed IO.SYS
 size constraints still enforced; no local assembly or guest run.
+
+## JP-4 fixed status line
+
+Japanese build defaults to FEPSTATUS=ON in CONFIG.SYS; OFF retains
+80x25 and kana input, without mode indication. SYSINIT parses the
+normalized ON/OFF value and calls a resident far entry after DOCONF.
+01h reserves physical row 24 (zero-based); 0Ah verifies region height.
+No runtime geometry changes. Replace cursor shape indication with
+white JIS mode label and ASCII help on a blue graphics background.
+0Dh clears below console region, 09h writes label, 07h writes help,
+21h selects blue plane and 15h fills pixels (0,384)..(639,399).
+Restore graphics selection and console attribute. Repaint after native
+clear and mode change; ordinary regional scroll leaves row 24 intact.
+Direct subsystem manipulation is not supported. ANSI future work must
+respect configured region. No local MASM/link/guest testing; especially
+verify ROM color, reserved-row semantics and IO.SYS size.

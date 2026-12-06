@@ -710,6 +710,14 @@ local_subcall:
     out dx,al
     inc dx
 %ifdef JAPANESE
+    cmp bl,0x01
+    je .jp_block
+    cmp bl,0x07
+    je .jp_block
+    cmp bl,0x0d
+    je .jp_block
+    cmp bl,0x15
+    je .jp_block
     cmp bl,0x08
     je .jp_block
     cmp bl,0x09

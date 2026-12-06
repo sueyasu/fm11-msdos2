@@ -39,3 +39,76 @@ def patch_japanese(work, edit):
 def patch_sysinit(work, edit):
     edit(work/"SYSINIT.ASM", rb"^(KANJI[ \t]+EQU[ \t]+)FALSE\b", rb"\1TRUE")
     edit(work/"SYSINIT.ASM", rb"^([ \t]*CMP[ \t]+AL,)0FCH\b", rb"\g<1>0EFH")
+
+    # SYSINIT is relocated; call a resident far entry rather than addressing
+    # its own discarded copy of a driver variable.
+    edit(work/"SYSINIT.ASM", rb"^([ \t]*EXTRN[ \t]+RE_INIT:FAR[^\n]*\n)", rb"\1        EXTRN FEP_SET_STATUS:FAR,FEP_BOOT_STATUS:FAR\n")
+    edit(work/"SYSINIT.ASM", rb"^([ \t]*CALL[ \t]+DOCONF[^\n]*\n)", rb"\1        CALL FEP_BOOT_STATUS\n")
+    edit(work/"SYSINIT.ASM", rb"^([ \t]*DB[ \t]+7,\"COUNTRY\",'Q'[^\n]*\n)", rb"\1        DB 9,\"FEPSTATUS\",'J'\n")
+    # Hook the unknown-command branch, avoiding changes to existing short
+    # branch distances. GETCHR consumes normalized values and delimiters.
+    edit(work/"SYSINIT.ASM", rb"^TRYX:\n[ \t]*JMP[ \t]+BADOP[^\n]*\n", b"""TRYX:
+        CMP AH,'J'
+        JE JP_CFG
+        JMP BADOP
+JP_CFG:
+        CMP AL,'O'
+        JNE JP_CFG_BAD
+        CALL GETCHR
+        JC JP_CFG_BAD_EOF
+        CMP AL,'N'
+        JE JP_CFG_ON
+        CMP AL,'F'
+        JNE JP_CFG_BAD
+        CALL GETCHR
+        JC JP_CFG_BAD_EOF
+        CMP AL,'F'
+        JNE JP_CFG_BAD
+        XOR DL,DL
+        JMP SHORT JP_CFG_END
+JP_CFG_ON:
+        MOV DL,1
+JP_CFG_END:
+        CALL GETCHR
+        JC JP_CFG_APPLY_EOF
+        CMP AL,10
+        JE JP_CFG_APPLY_LF
+        CMP AL,0
+        JNE JP_CFG_BAD
+        ; ORGANIZE emits NUL for the first trailing space/CR.
+        ; Accept only additional whitespace through the line end.
+JP_CFG_TAIL:
+        CALL GETCHR
+        JC JP_CFG_APPLY_EOF
+        CMP AL,10
+        JE JP_CFG_APPLY_LF
+        CMP AL,13
+        JE JP_CFG_TAIL
+        CMP AL,9
+        JE JP_CFG_TAIL
+        CMP AL,' '
+        JE JP_CFG_TAIL
+        JMP SHORT JP_CFG_BAD
+JP_CFG_APPLY_LF:
+        MOV AL,DL
+        CALL FEP_SET_STATUS
+        CALL GETCHR
+        JMP CONFLP
+JP_CFG_APPLY_EOF:
+        MOV AL,DL
+        CALL FEP_SET_STATUS
+        JMP ENDFILE
+JP_CFG_BAD:
+        CMP AL,10
+        JNE JP_CFG_BAD_LINE
+        MOV DX,OFFSET BADOPM
+        CALL PRINT
+        CALL GETCHR
+        JMP CONFLP
+JP_CFG_BAD_LINE:
+        JMP BADOP
+JP_CFG_BAD_EOF:
+        MOV DX,OFFSET BADOPM
+        CALL PRINT
+        JMP ENDFILE
+""")
