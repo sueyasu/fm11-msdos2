@@ -163,3 +163,11 @@ User confirmed boot and keyboard input after BPB fix 4739b43. Restore
 blocking wait patches and 256-byte DOS working stacks. Keep RE_INIT
 IRQ setup and explicit BPB word fixups unchanged. Link map validation
 continues to reject invalid fixups. Runtime and idle-load acceptance pending.
+
+### Acceptance
+
+User accepted Stage 5-D on 2026-12-06. Prompt idle load measured 8.59%
+after kernel HLT and 2.00% after emulator PTM optimization (2ab08ba).
+Intermittent emulator reset black screen could not be reproduced again;
+collect regs before reset if it recurs. Remaining final acceptance
+coverage is tracked in validation.md rather than claiming every test passed.

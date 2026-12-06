@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Read-only release checks of freshly built FM-11 boot images."""
+import argparse
+import hashlib
+from pathlib import Path
+import struct
+
+ROOT = Path(__file__).resolve().parents[1]
+GEOMETRY = {
+    "2d": (640, 2, 64, 1, 0xf9, 0),
+    "2hd": (1989, 6, 64, 1, 0xf9, 3328),
+    "hdd": (20160, 8, 128, 8, 0xf8, 0),
+}
+FILES = ("IO.SYS", "MSDOS.SYS", "COMMAND.COM", "CHKDSK.COM",
+         "SYS.COM", "FORMAT.COM", "EDLIN.COM", "DEBUG.COM",
+         "MORE.COM", "FC.EXE", "FIND.EXE", "SORT.EXE", "EXE2BIN.EXE")
+
+
+def require(condition, reason):
+    if not condition:
+        raise ValueError(reason)
+
+
+def decode_d88(image, hd):
+    tracks, sectors = (154, 26) if hd else (80, 16)
+    require(len(image) >= 0x2b0, "short D88 header")
+    require(image[0x1b] == (0x20 if hd else 0), "D88 density")
+    require(struct.unpack_from("<I", image, 0x1c)[0] == len(image), "D88 length")
+    raw = bytearray()
+    pos = 0x2b0
+    for track in range(tracks):
+        require(struct.unpack_from("<I", image, 0x20+4*track)[0] == pos,
+                f"D88 track {track} offset")
+        size = 128 if hd and track == 0 else 256
+        for sector in range(1, sectors+1):
+            require(pos+16+size <= len(image), "truncated D88 sector")
+            header = struct.unpack_from("<BBBBHBBB5sH", image, pos)
+            require(header == (track//2, track%2, sector, int(size==256),
+                               sectors, 0x40 if size==128 else 0, 0, 0,
+                               bytes(5), size), f"D88 CHRN/header {track}/{sector}")
+            raw.extend(image[pos+16:pos+16+size])
+            pos += 16+size
+    require(pos == len(image), "unexpected D88 trailing bytes")
+    require(not any(image[0x20+4*tracks:0x2b0]), "unexpected extra D88 track")
+    return bytes(raw)
+
+
+def verify_volume(raw, media, ipl, files):
+    total, fs, roots, spc, marker, prefix = GEOMETRY[media]
+    require(len(raw) == prefix+total*512, "raw image length")
+    require(len(ipl) == 512 and ipl[510:] == bytes((0x55, 0xaa)), "IPL signature")
+    if prefix:
+        require(raw[:prefix] == ipl+bytes(prefix-512), "2HD boot side")
+    disk = raw[prefix:]
+    require(disk[:512] == ipl, "logical IPL mismatch")
+    require(struct.unpack_from("<HBHBHHBH", disk, 11) ==
+            (512, spc, 57, 2, roots, total, marker, fs), "BPB mismatch")
+    io, dos = files["IO.SYS"], files["MSDOS.SYS"]
+    require(len(io)==8192 and 0<len(dos)<=20480, "system binary size")
+    require(disk[512:57*512] == io+dos+bytes(20480-len(dos)),
+            "reserved system payload mismatch")
+    fat = disk[57*512:(57+fs)*512]
+    require(fat[:3] == bytes((marker, 255, 255)), "FAT reserved entries")
+    root = (57+2*fs)*512
+    require(fat == disk[(57+fs)*512:root], "FAT copies differ")
+    data = root+roots*32
+    clusters = (len(disk)-data)//(spc*512)
+
+    def next_cluster(n):
+        k = n+n//2
+        value = int.from_bytes(fat[k:k+2], "little")
+        return value>>4 if n&1 else value&0xfff
+
+    entries = {}
+    used = set()
+    for i in range(root, data, 32):
+        entry = disk[i:i+32]
+        if not entry[0]:
+            require(not any(disk[i:data]), "nonempty tail of fresh root")
+            break
+        name = (entry[:8].decode("ascii").rstrip()+"."+
+                entry[8:11].decode("ascii").rstrip())
+        require(name in files and name not in entries, "unexpected/duplicate file: "+name)
+        entries[name] = entry
+        expected = files[name]
+        require(entry[11] == (7 if name in ("IO.SYS","MSDOS.SYS") else 0x20),
+                "file attributes: "+name)
+        cluster, size = struct.unpack_from("<HI", entry, 26)
+        require(size == len(expected) and size > 0, "file size: "+name)
+        recovered = bytearray()
+        block = spc*512
+        for _ in range((size+block-1)//block):
+            require(2 <= cluster < clusters+2 and cluster not in used,
+                    "invalid/shared FAT chain: "+name)
+            used.add(cluster)
+            offset = data+(cluster-2)*block
+            recovered.extend(disk[offset:offset+block])
+            cluster = next_cluster(cluster)
+        require(0xff8 <= cluster <= 0xfff, "missing FAT end: "+name)
+        require(recovered[:size] == expected, "file payload: "+name)
+    require(tuple(entries)[:3] == FILES[:3], "system root entry order")
+    require(set(entries) == set(files), "missing root files")
+    for n in range(2, clusters+2):
+        require((next_cluster(n)!=0) == (n in used), f"orphan cluster {n}")
+    return len(used), clusters
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--build", type=Path, default=ROOT/"build")
+    args = p.parse_args()
+    build = args.build
+    files = {name: (build/"system"/name).read_bytes() for name in FILES}
+    try:
+        for media in GEOMETRY:
+            stem = build/"images"/("fm11_msdos2_"+media)
+            rawpath = stem.with_suffix(".img" if media=="hdd" else ".raw")
+            raw = rawpath.read_bytes()
+            iplname = "ipl_"+media+".bin"
+            used, total = verify_volume(raw, media, (build/iplname).read_bytes(), files)
+            if media != "hdd":
+                d88path = stem.with_suffix(".d88")
+                image = d88path.read_bytes()
+                require(decode_d88(image, media=="2hd")==raw, "D88/raw mismatch")
+                print(f"PASS {d88path.name} SHA256 {hashlib.sha256(image).hexdigest()}")
+            print(f"PASS {rawpath.name}: {len(files)} files, {used}/{total} clusters, SHA256 {hashlib.sha256(raw).hexdigest()}")
+    except (ValueError, OSError, struct.error) as exc:
+        p.exit(1, f"Image verification failed: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

@@ -20,7 +20,7 @@ IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/m
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
 
-.PHONY: all core prepare check clean boot-2d boot-2hd boot-hdd boot-2d-diag io chkdsk sys format rebuild-core test-build utilities
+.PHONY: all core prepare check clean boot-2d boot-2hd boot-hdd boot-2d-diag io chkdsk sys format rebuild-core test-build utilities verify-images
 .DELETE_ON_ERROR:
 all: boot-2d boot-2hd boot-hdd
 check:
@@ -37,6 +37,11 @@ test-build:
 	$(PYTHON) tests/test_irq_input.py
 	$(PYTHON) tests/test_link_map.py
 	$(PYTHON) tests/test_source_normalization.py
+	$(PYTHON) tests/test_verify_images.py
+
+# Read-only verification; never regenerate a mounted or modified image.
+verify-images:
+	$(PYTHON) tools/verify_images.py
 prepare:
 	$(PYTHON) tools/build_core.py --prepare-only
 

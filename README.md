@@ -1,80 +1,75 @@
 # MS-DOS 2.11 for FM-11
 
-富士通 FM-11（8088 / NEC V20）への MS-DOS 2.11 移植プロジェクトです。
+富士通 FM-11（8088 / NEC V20）への MS-DOS 2.11 移植です。2D・2HD・M2233B HDDからの起動に対応します。
 
-## 現状
+## 対応機能
 
-Microsoft公式公開ソース（上流の全156ファイルとライセンス）を原本どおりに取り込み済みです。Stage 1の2D起動とCOPYをエミュレータで確認済みです。Stage 2の2HD起動・異媒体間読み書きも確認済みです。Stage 3でM2233B HDD起動とRAM自動認識を実装しました。HDD起動・異媒体間コピー・CHKDSKによるRAM自動認識をエミュレータで確認済み。
+- RAM 128 KiB以上の自動認識（エミュレータの最大設定は1 MiB）。
+- 2D/2HD FDD各4台、M2233B HDD 1台、固定ドライブ文字。
+- CON/AUX入出力、割り込み駆動入力とブロッキング入力時のHLT待機。
+- 512バイト論理セクタ、最大4 KiBの連続DMA転送、DOS標準セクタバッファ。
+- SYS、FORMAT、CHKDSK、COMMAND.COM、EDLIN、DEBUG、MORE、FC、FIND、SORT、EXE2BIN。
 
-## 移植元
+主な動作確認は [fm11-emulator](https://github.com/sueyasu/fm11-emulator) 上で実施しています。実機での検証は未実施です。
 
-Microsoft の公式公開リポジトリ [microsoft/MS-DOS](https://github.com/microsoft/MS-DOS) の `v2.0` ディレクトリ（コミット `2d04cacc5322951f187bb17e017c12920ac8ebe2`）を基準とします。この公開資料には2.0と2.11のファイルが混在しています。移植対象は2.11系のソースです。
+## ビルド
 
-上流のライセンスは MIT です（[原文](https://github.com/microsoft/MS-DOS/blob/2d04cacc5322951f187bb17e017c12920ac8ebe2/LICENSE)）。
-
-## 上流スナップショット
-
-`upstream-manifest.json` は公式の `v2.0` 以下の156ファイルとライセンスのGit blob SHA・サイズを固定しています。
-原本の取り込みと検証には次のコマンドを使用できます。
+Ubuntu 24.04、GNU make 4.3以上を使用します。
 
 ```sh
-python3 tools/import_upstream.py
-python3 tools/import_upstream.py --check
+sudo apt install python3 make dosbox xvfb xauth nasm
+make check
+make test-build
+make
+make verify-images
 ```
 
-既存ファイルが原本と異なる場合は上書きせずに停止します。改行やDOS EOF文字も原本のまま保持します。上流ソースは直接編集せず、ビルド時の修正を別管理します。
+初回は固定リビジョンのビルド依存物を取得します。詳しくは [ビルド手順](docs/build.md) を参照してください。再ビルドで生成イメージが上書きされることがあります。使用中のディスクは別の場所にコピーしてください。
 
-## Stage 1: 2D起動イメージ
+| ターゲット | build/images/ に生成されるファイル |
+|---|---|
+| make boot-2d | fm11_msdos2_2d.d88 / .raw |
+| make boot-2hd | fm11_msdos2_2hd.d88 / .raw |
+| make boot-hdd | fm11_msdos2_hdd.img |
+| make | 上記すべて |
 
-Ubuntu 24.04: `sudo apt install python3 make dosbox xvfb xauth nasm`
+`make verify-images` は新規生成イメージを読み取り専用で検証します。ゲストで変更したディスクを検査するものではありません。
 
-`make boot-2d` で build/images/fm11_msdos2_2d.d88 と .raw を生成します。
-128 KiB以上のRAM、8088またはV20、2D drive 0を使用します。RAMは128 KiB以上を自動認識し、ポーリングコンソール、時計はソフトウェア保持、書き込み検証とメディア交換は未完成です。
+## 起動と利用
 
-## Stage 2: 2HD起動イメージ
+メインCPUに8088またはV20を選び、128 KiB以上のRAMを設定します。FDDからの起動にはD88を推奨します。2HDのRAWは先頭面の物理セクタ長が128バイトの特殊形式です。HDDはM2233B（315シリンダ、4ヘッド、32セクタ、256バイト/セクタ）を選択します。起動対象の物理ドライブ0にイメージをマウントし、対応する起動DIPを設定してリセットしてください。
 
-`make boot-2hd` で同じ build/images/ に fm11_msdos2_2hd.d88 と .raw を生成します。`make` は2D・2HD・HDDイメージを生成します。2HD FDD0を有効にしてD88をマウントしてください。ドライブ文字は固定です（A:～D:が2D、E:～H:が2HD、I:がHDD）。両イメージは同一のIO.SYSとDOS本体を使用します。詳細は [docs/stage2.md](docs/stage2.md) を参照してください。
+| DOSドライブ | 物理ドライブ |
+|---|---|
+| A:～D: | 2D FDD 0～3 |
+| E:～H: | 2HD FDD 0～3 |
+| I: | M2233B HDD |
 
-## Stage 3: HDD起動とRAM自動認識
+起動時のカレントドライブはA:、E:、I:のいずれかです。未マウントのドライブも文字を保持します。HDDの交換はリセットを伴います。FDD交換前にはゲスト側の書き込みを完了させてください。
 
-`make boot-hdd` で `build/images/fm11_msdos2_hdd.img` を生成します。M2233B (315 cylinders, 4 heads, 32 sectors of 256 bytes) を選択し、HDD起動を有効にしてください。HDD起動時の初期カレントドライブはI:です。現時点で他のHDDモデルには対応しません。詳細は [docs/stage3.md](docs/stage3.md) を参照してください。
+### コマンド
 
-## CHKDSK
+- `CHKDSK`：ディスク使用状況と認識RAM量（bytes total memory）、空きRAM（bytes free）。通常の確認では /F を付けないでください。
+- `SYS B:`：現在のドライブを転送元とし、既存のFM-11 FAT12媒体にシステム3ファイルを転送します。
+- `FORMAT B:`：対象を初期化します。`FORMAT B: /S` は起動可能なディスクを作成します。全データが失われるので、対象を確認してください。起動ドライブとカレントドライブは保護します。FDDは物理フォーマット、HDDは論理フォーマットです。
 
-`make chkdsk` は Microsoft 公式ソースの CHKDSK 2.30（DOS 2.11対応）から `build/system/CHKDSK.COM` を生成します。通常の `make` および各 boot ターゲットで全媒体のルートディレクトリに自動収録されます。起動後 `CHKDSK` を実行すると、ディスク使用量に続いて `bytes total memory` と `bytes free` が表示されます。検証時には修復オプション `/F` を付けないでください。
+SYS/FORMAT /S は標準外部コマンドを転送しません。必要に応じてCOPYしてください。IO.SYS、SYS.COM、FORMAT.COMは同じビルドのものを使用してください。
 
-## Stage 4-A: SYS
+### CONFIG.SYS
 
-`make sys` で `build/system/SYS.COM` を生成し、通常の起動イメージにも収録します。現在のドライブを転送元として `SYS drive:`（A:～I:） を実行します。転送先は既存のFM-11 FAT12形式に限ります。詳細は [docs/stage4.md](docs/stage4.md) を参照してください。
+DOS標準のディスクバッファは128 KiBで8個、256 KiB以上で16個が初期値です。起動ドライブのCONFIG.SYSに `BUFFERS=nn`（1～99）を記述して変更できます。独自の遅延書き込みキャッシュは追加していません。
 
-## Stage 4-B: FORMAT
+## 制限事項
 
-`make format` で `build/system/FORMAT.COM` を生成します。`FORMAT drive:`（A:～I:） でデータ用に初期化し、`/S` を追加すると起動可能なシステムディスクを作成します。実際の起動ドライブと現在のドライブは保護します。2D/2HDは物理フォーマット、M2233Bは論理フォーマットです。対象の全ファイルが失われるため、テスト用の媒体を使用してください。
+- HDDはM2233Bのみ。DISKCOPY、RECOVER、PRINTは未収録。
+- 標準外部コマンドの一部はMicrosoft公開の2.xバイナリをそのまま収録しています。2.11専用ビルドではありません。
+- CONの通知設定に失敗した場合はポーリングにフォールバックします。AUX、リダイレクト、実機等の検証範囲は [総合検証](docs/validation.md) を参照してください。
+- 時計はソフトウェア保持です。
 
-## Stage 5-A: FDD転送の高速化
+## ソースとライセンス
 
-2D/2HDの512バイト論理セクタを、2つの256バイト物理セクタのマルチセクタDMA転送に変更しました。HDD、IPL、2HD特殊ブート面、WRITE TRACKは従来の方式を維持します。詳細は [docs/stage5.md](docs/stage5.md) を参照してください。
+Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレクトリ（コミット 2d04cacc5322951f187bb17e017c12920ac8ebe2）の2.11系ソースを基準とし、上流156ファイルとライセンスを原本のまま保持しています。上流はMIT、FM-11独自コードは LICENSE.FM11 を参照してください。
 
-## Stage 5-B: 連続セクタ転送
+`upstream-manifest.json` で上流ファイルのSHAとサイズを固定しています。ビルド時の修正は生成作業ディレクトリのみで行います。PCjsから取得するIO.ASM/IO2.ASM再構成ソースとMASMの再配布条件は未確認です。生成バイナリの配布前に確認が必要です。
 
-DOSの複数セクタ要求を最大4 KiB単位でまとめ、FDDは面境界で分割し、M2233B HDDもMDCの連続DMA転送を使用します。IPLとFORMATの物理フォーマットは変更しません。
-
-## 固定ドライブ割り当て
-
-A:～D: = 2D FDD 0～3、E:～H: = 2HD FDD 0～3、I: = M2233B。起動時の初期カレントドライブはA:/E:/I:です。未マウントでもドライブ文字は変わりません。IO.SYS・SYS.COM・FORMAT.COMを同時に更新してください。
-
-## Stage 5-C: DOSディスクバッファ
-
-DOS標準のセクタバッファを、128 KiB RAMでは8個、256 KiB以上では16個を初期値とするようにしました。起動ドライブの `CONFIG.SYS` に `BUFFERS=nn`（1～99）を記述すると変更できます。独自のトラックキャッシュや遅延書き込みは追加していません。キャッシュを保持するHDDの交換はエミュレータのResetで行い、FDDの交換前にはゲスト側の書き込みが完了していることを確認してください。
-
-## 標準外部コマンド
-
-通常の `make` で、Microsoft公式公開スナップショット（MIT）の EDLIN.COM、DEBUG.COM、MORE.COM、FC.EXE、FIND.EXE、SORT.EXE、EXE2BIN.EXE を原本のまま `build/system/` にコピーし、2D・2HD・HDDの全起動イメージのルートに収録します。`make utilities` はコピーのみ実行します。これらは公開資料の2.x用バイナリであり、2.11専用ビルドではありません。DOSバージョン判定が2.11を許容することを確認済みですが、FM-11上での実行確認は未実施です。CHKDSKは従来どおりソースからビルドし、SYS・FORMATはFM-11専用版を使用します。DISKCOPY・RECOVER・PRINTは媒体構成や割り込み、周辺機器との互換性を確認するまで収録しません。SYS/FORMAT /Sは従来どおり起動に必要な3ファイルのみ転送します。
-
-## Stage 5-D: 割り込み駆動の入力
-
-CONはSUB EVENT（IRQ3）、AUXは8251A受信（IRQ4）で入力をバッファリングし、ブロッキング入力の待機時はSTI/HLTを使用します。非ブロッキング入力・リダイレクト・出力処理は従来の意味を維持します。CON通知設定失敗時はポーリングにフォールバックします。入力FIFOは各63バイトです。
-
-Stage 5-Dの起動障害切り分け中は、IRQ初期化をRE_INITに移し、DOSカーネルの待機処理・スタック拡張を保留しています。IRQ FIFOは維持しますが、コマンド待ち受け時のCPU負荷低減は未完了です。
-
-BPB修正後の正常起動確認を受け、DOSカーネルのブロッキング入力待機と作業用スタック拡張を復活しました。IRQ初期化はRE_INITのままです。
+開発経緯は [docs/](docs/) に保存しています。

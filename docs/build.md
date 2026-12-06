@@ -77,3 +77,12 @@ FAT12 root file, not in the reserved boot payload. Existing image files
 are regenerated when the utility changes; preserve any modified disks
 before running make. The image generator's --chkdsk option is optional
 for direct invocations.
+
+## Final image verification
+
+After make, run make verify-images on freshly generated, unmodified images.
+This read-only check compares all three boot volumes against the actual
+build/system binaries and IPLs, checks FAT chains and D88/raw equality,
+and prints SHA256 for all five image files. It does not rebuild images
+or substitute for guest execution. A modified guest disk is not expected
+to pass this fresh-image check.
