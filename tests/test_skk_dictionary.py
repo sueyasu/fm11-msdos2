@@ -98,6 +98,14 @@ class SKK(unittest.TestCase):
                                  ("I:KANJI.DIC",2,2,"監事")])
         self.assertEqual(list(reversed(values))[0],("I:KANJI.DIC",2,2,"監事"))
 
+    def test_image_dictionary_config(self):
+        from mk_jp_fixture import dictionary_config
+        for media,drive in (("2d","A"),("2hd","E"),("hdd","I")):
+            self.assertEqual(dictionary_config(media, False),
+                             f"FEPDICT={drive}:SKK.DIC\r\n".encode("ascii"))
+            self.assertEqual(dictionary_config(media, True),
+                             f"FEPDICT={drive}:SKK.DIC,{drive}:KANJI.DIC\r\n".encode("ascii"))
+
     def test_guest_contract(self):
         s=(ROOT/"fm11/io/skk.inc").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()

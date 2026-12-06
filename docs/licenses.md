@@ -82,5 +82,8 @@ CC BY-SA 4.0 (https://www.edrdg.org/edrdg/licence.html); preserve
 attribution, license and modification notice if distributed. No
 KANJIDIC2 non-reading metadata is incorporated in binary output except
 that frequency/grade influence candidate order. Record snapshot date
-and SHA256, retain the exact original source. These are comparison
-outputs only, not yet part of boot images or release bundles.
+and SHA256, retain the exact original source. Mozc and KANJIDIC2 remain comparison outputs only. The selected SKK-L
+single-kanji derivative KANJI.DIC is now included in SKK-enabled images
+where capacity permits and is GPL-2.0-or-later. The same source and
+conversion requirements as SKK.DIC apply. The original test fixture
+KANJI.DIC is independently authored.

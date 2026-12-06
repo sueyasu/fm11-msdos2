@@ -134,6 +134,8 @@ def main():
                     volume_files["KANJI.DIC"]=extra.read_bytes()
                 elif media=="hdd":
                     raise ValueError("HDD single-kanji dictionary missing")
+                from mk_jp_fixture import dictionary_config
+                volume_files["CONFIG.SYS"]=dictionary_config(media, extra.exists())
             used, total = verify_volume(raw, media, (build/iplname).read_bytes(), volume_files)
             if media != "hdd":
                 d88path = stem.with_suffix(".d88")

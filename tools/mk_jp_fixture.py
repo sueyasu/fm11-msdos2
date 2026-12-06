@@ -25,6 +25,14 @@ def batch_fixture():
             f"DEL {target}\r\n"
             "JPAPI\r\n").encode("shift_jis")
 
+def dictionary_config(media, include):
+    drive = {"2d":"A","2hd":"E","hdd":"I"}[media]
+    names = [drive + ":SKK.DIC"]
+    if include:
+        names.append(drive + ":KANJI.DIC")
+    return ("FEPDICT=" + ",".join(names) + "\r\n").encode("ascii")
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--media", choices=("2d","2hd","hdd"), required=True)
@@ -68,6 +76,8 @@ def main():
     used = sum((len(z)+block-1)//block for z in args[1:]+
                [opts[k] for k in ("chkdsk","syscom","formatcom")]+
                [z for _,z in opts["utilities"]])
+    # CONFIG.SYS occupies one cluster for either dictionary list.
+    used += (len(dictionary_config(a.media, True))+block-1)//block
     available = (total-RESERVED-2*fats-roots//16)//spc-used
     include = a.media=="hdd" or available*block >= len(extra)+16384
     extra_path = system/(("KANJI-real-" if a.skk else "KANJI-")+a.media+".DIC")
@@ -76,6 +86,9 @@ def main():
         extra_path.write_bytes(extra)
     else:
         extra_path.unlink(missing_ok=True)
+    config = dictionary_config(a.media, include)
+    opts["utilities"].append(("CONFIG.SYS", config))
+    (system/(("CONFIG-real-" if a.skk else "CONFIG-")+a.media+".SYS")).write_bytes(config)
     print(f"{a.media}: KANJI.DIC {'included' if include else 'omitted (capacity)'}")
     raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
     a.output.mkdir(parents=True, exist_ok=True)

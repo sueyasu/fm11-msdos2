@@ -394,3 +394,14 @@ candidate selection show dictionary-local index/count at columns 43-53
 and the right-aligned drive and 8.3 name at columns 66-79 (zero-based).
 Otherwise leave these fields blank, except No match when appropriate.
 The mode label, composition and keyboard behavior remain unchanged.
+
+### JP-5C-3 image defaults and acceptance
+
+The maintainer confirmed single-file drive selection, multi-dictionary
+navigation and the one-row status display. Generated Japanese boot
+images now contain CONFIG.SYS selecting their packaged dictionaries
+in order, using A:/E:/I: for 2D/2HD/HDD. The image builder reserves the
+CONFIG.SYS cluster before testing the 16 KiB floppy free-space floor;
+verification checks the actual config contents. Missing FEPDICT still
+uses boot-volume SKK.DIC. No changes to guest assembly or cache logic
+in this final packaging step. Fresh image boot acceptance remains.
