@@ -87,3 +87,20 @@ build/system binaries and IPLs, checks FAT chains and D88/raw equality,
 and prints SHA256 for all five image files. It does not rebuild images
 or substitute for guest execution. A modified guest disk is not expected
 to pass this fresh-image check.
+
+## Japanese IO.SYS packing
+
+The on-disk IO.SYS remains 8192 bytes: a 6144-byte driver slot and a
+2048-byte hardware slot. The Japanese build packs the linked CODE and
+SYSINITSEG with an 8088 LZSS boot wrapper. The linker map determines
+the paragraph boundary; segment fixups to CODE still resolve to 0400h,
+while SYSINITSEG resolves into temporary RAM above the loaded system.
+The wrapper executes at 0E00:0000, expands at 0B00:0000, and copies
+resident CODE back to 0400:0000 before entering HWINIT. SYSINIT remains
+in scratch and performs its existing top-of-memory relocation. The
+scratch and wrapper are reclaimable after initialization. Hardware
+stays at 0580h, DOS at 0600h, and the IPL, reserved sectors, SYS and
+FORMAT layouts are unchanged. English/diagnostic IO.SYS are not packed.
+The build checks the map, segment fixups, resident size, scratch size,
+packed slot size and the host decompression round trip. The resident
+limit remains 6144 bytes; packing does not increase resident capacity.
