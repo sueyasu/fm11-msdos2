@@ -7,6 +7,10 @@ Do not implement undocumented Fujitsu DOS extensions, PC-98/IBM BIOS,
 DOS/V-specific interfaces, direct foreign VRAM access or DOS 3+ APIs
 merely to run an application. Keep the existing English build working.
 Use Shift-JIS compatible with available FM-11 JIS fonts, not full CP932.
+The early stock FM-11 subsystem ROM is the minimum compatibility target.
+Use the same DOS console implementation on early/late stock and compatible
+ROMs; do not require 37h or emulator-private interfaces. Japanese input
+must be guest-native: no host IME integration.
 
 ## JP-1 source review
 
@@ -40,7 +44,9 @@ One-byte writes already work with persistent ROM stream state.
 SUBCALL 0580:0041 accepts AL=command, AH=parameter; existing helper
 has command-specific payloads, so do not assume arbitrary mailbox
 arguments or return fields are accessible through that ABI.
-Check CF and mailbox status (FC80) for 37h, not CF alone.
+For the early-ROM path, extend the transport for verified multi-byte
+mailbox parameters and results (including 34h JIS output and 0Ah query).
+Check both transport CF and mailbox status (FC80). Do not enable 37h.
 Existing RE_INIT IRQ setup is independent; initialize output before
 DOS banner if feasible, otherwise document which output precedes it.
 Do not change fixed hardware entry offsets or 8192-byte IO.SYS layout.
@@ -77,30 +83,62 @@ SGR/erase/mode operations rather than claim full ANSI.SYS compatibility.
 Preserve CR/LF/BS/TAB and Ctrl-C/Ctrl-S behavior. Native ESC G used for
 boot attributes must not conflict with ANSI state.
 
-SDL_TEXTINPUT currently filters to ASCII 20..7E. DOS IRQ3 receives
-normal events from FD20/22/21 and enqueues one byte; polling fallback
-uses INKEY2. Host IME needs opt-in guest delivery, strict Unicode to
-supported Shift-JIS conversion, complete-character queue admission,
-backpressure and suppression of IME-consumed keys. Do not send
-arbitrary Shift-JIS bytes through cooked keyboard mapping without
-checking preservation. AUX remains transparent bytes, useful for tests.
-Stock Japanese input extensions not fully verified; no dependence on
-undocumented conversion API. Native FEP is a later optional project.
+## Revised native Japanese input design
 
-## Next stages
+No host IME integration or SDL UTF-8 injection. Preserve ordinary FM-11
+keyboard input and IRQ FIFO, including polling fallback. A guest-native
+optional resident FEP converts roman letters to kana and subsequently
+kana to kanji using a documented, license-reviewed dictionary. Prefer
+a compact indexed on-disk dictionary and bounded cache for 128 KiB.
+Start with romaji/kana and explicit conversion mode, then single-word
+conversion and candidate selection. SKK-style interaction is a candidate,
+not a commitment to a particular dictionary or external API.
+Use a separate committed-byte FIFO with atomic two-byte admission;
+do not expose uncommitted composition as ordinary input. No disk I/O
+or DOS calls in hardware ISR, CON driver request, or reentrant DOS
+input path. Dictionary I/O needs a safe execution context: investigate
+pre-opened/raw dedicated dictionary storage, bounded preloading, or
+a separately scheduled safe DOS context before selecting architecture.
+Do not recursively call INT 21h from a CON request. FEP must be optional;
+unloaded/disabled behavior must preserve existing CON/AUX and HLT waits.
+Determine feasible DOS 2.11 load/unload and hook mechanism before
+committing to a DEVICE= driver or TSR ABI. No undocumented Fujitsu FEP API.
+AUX and redirected file input remain transparent.
 
-JP-2: Japanese console output, 80x25/400-line, enable 37h and coupled
-scroll using verified native interface; stock and compatible ROM tests.
-Build a small TYPE fixture and COM test for split writes, mixed ASCII,
-kana, JIS glyphs, wrap, overwrite, clear and scroll. Keep English
-behavior. Unsupported 37h must fail visibly or fall back explicitly.
+## Revised Japanese output design
+
+Use common early-model operations: DOS CON recognizes complete Shift-JIS
+pairs, converts to JIS and invokes 34h (mailbox +3/+4 JIS word).
+Use 12h for ANK and native controls, and verified native cursor/query
+and erase operations. Do not rely on late-model 37h. 34h is stationary
+in compatible ROM and has direct-output ownership semantics; verify
+early stock cursor advancement, attribute/placeholder handling and
+erase/scroll behavior before choosing the precise sequence. In 80-column
+mode fullwidth occupies two columns; wrap before drawing at column 79
+(zero-based). Handle last row, CR/LF, backspace, overwrite of either
+half, invalid/dangling lead and missing glyph. Use coupled text/graphics
+scroll where supported, otherwise implement a verified common fallback.
+Verify early stock ROM first and compare late stock and compatible
+ROMs. No claim of real hardware testing or full glyph repertoire:
+available JIS ROM banks determine coverage. If a stock operation
+differs, document the difference and implement a common safe sequence
+rather than introducing an emulator-specific shortcut.
+
+## Revised next stages
+
+JP-2: implement common early-ROM Japanese console output and mailbox
+transport, 80x25/400-line where supported, explicit JIS conversion
+and cursor/scroll/erase handling. Test split writes, mixed ASCII/kana/
+JIS, wrap, overwrite, clear, scroll and English regression. No 37h.
 JP-3: separate Japanese build outputs, DBCS kernel and COMMAND,
 country/filename/editing tests. Ensure fixed IPL and resident size bounds.
-JP-4: host IME input and byte-preserving FIFO tests.
-JP-5: ANSI subset and Japanese-aware external utilities; standard DOS
-API applications only. Test ANSI sequences split across writes and
-interleaved with SJIS; preserve redirection. 
-JP-6: optional native kana/kanji FEP, no proprietary API emulation.
-JP-7: validate portable applications, not foreign machine APIs.
+JP-4: guest-native optional FEP foundation, romaji-to-kana conversion,
+mode switching, committed byte FIFO, safe input and echo integration.
+JP-5: native FEP kana-kanji conversion, dictionary indexing/caching,
+candidate selection, memory budget and license review. No host IME.
+JP-6: ANSI console subset and Japanese-aware external utilities;
+test sequences split across writes and interleaved with Shift-JIS.
+JP-7: validate portable applications and all three ROM configurations,
+not foreign machine APIs.
 
 JP-1 is a source investigation, not implementation or guest acceptance.
