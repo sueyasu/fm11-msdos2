@@ -156,3 +156,10 @@ in build map validation. Kernel wait changes remain deferred until
 boot and IRQ input are verified. The earlier failure is consistent with
 this bug, but its binary was not independently checked for the same
 corruption. Build and runtime verification pending.
+
+### Restore kernel blocking waits
+
+User confirmed boot and keyboard input after BPB fix 4739b43. Restore
+blocking wait patches and 256-byte DOS working stacks. Keep RE_INIT
+IRQ setup and explicit BPB word fixups unchanged. Link map validation
+continues to reject invalid fixups. Runtime and idle-load acceptance pending.

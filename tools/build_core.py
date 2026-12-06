@@ -60,6 +60,37 @@ def modules(name):
     data = clean((UP / "source" / name).read_bytes()).decode("ascii")
     return re.findall(r"[A-Za-z0-9]+", data.split(";")[0].upper())
 
+def patch_blocking_input(work):
+    """Keep status calls nonblocking; sleep only at DOS blocking wait sites."""
+    # DS:SI is the FCB returned by GET_IO_FCB / STATCHK. Only character
+    # devices have a device header pointer in fcb_FIRCLUS. The OEM gateway
+    # checks its exact header identity (CON/AUX) and rechecks the FIFO.
+    wrapper = b"""
+        PUBLIC FM11_WAIT_INPUT
+FM11_WAIT_INPUT PROC NEAR
+        PUSHF
+        TEST BYTE PTR [SI.fcb_DEVID],80H
+        JZ FM11_WAIT_DONE
+        PUSH DS
+        PUSH SI
+        LDS SI,DWORD PTR [SI.fcb_FIRCLUS]
+        DB 9AH
+        DW 0003H,0400H
+        POP SI
+        POP DS
+FM11_WAIT_DONE:
+        POPF
+        RET
+FM11_WAIT_INPUT ENDP
+"""
+    edit(work / "IO.ASM", rb"(?m)^conin1:[ \t]*call[ \t]+STATCHK[^\n]*\n[ \t]*jz[ \t]+conin1[^\n]*", b"conin1: call STATCHK\n        jnz FM11_CON_READY\n        call FM11_WAIT_INPUT\n        jmp conin1\nFM11_CON_READY:")
+    edit(work / "IO.ASM", rb"^auxin1:[ \t]*call[ \t]+SPOOLINT[^\n]*", b"auxin1: call SPOOLINT\n        call FM11_WAIT_INPUT")
+    # Append inside STDIO's CODE segment, after all original procedures.
+    edit(work / "STDIO.ASM", rb"^INCLUDE IO2\.ASM$", b"INCLUDE IO2.ASM\n"+wrapper)
+    edit(work / "MISC.ASM", rb"^RILP:[ \t]*\n[ \t]*invoke[ \t]+SPOOLINT[^\n]*", b"RILP:\n        invoke SPOOLINT\n        invoke FM11_WAIT_INPUT")
+    edit(work / "CTRLC.ASM", rb"^PAUSOLP:[ \t]*\n[ \t]*CALL[ \t]+SPOOLINT[^\n]*", b"PAUSOLP:\n        CALL SPOOLINT\n        invoke FM11_WAIT_INPUT")
+
+
 def prepare():
     subprocess.run([sys.executable, str(ROOT / "tools/import_upstream.py"), "--check"], check=True)
     if WORK.exists():
@@ -91,6 +122,11 @@ def prepare():
                       ("IO2.ASM", "f104db8cf87bc1f101aa48522efcd3381543d78d")):
         write_text(WORK / name, clean(dependency(name, base + name, sha).read_bytes()))
     edit(WORK / "STDIO.ASM", rb"^INCLUDE IO\.ASM$", b"CODE SEGMENT BYTE PUBLIC 'CODE'\nINCLUDE IO.ASM\nINCLUDE STRIN.ASM\nINCLUDE IO2.ASM\nCODE ENDS\nEND")
+    patch_blocking_input(WORK)
+    # Hardware IRQs can interrupt any DOS stack, including deep disk calls.
+    edit(WORK / "MSDATA.ASM", rb"^([ \t]*DB[ \t]+)0A0H([ \t]+DUP[^\n]*)$", rb"\g<1>100H\2")
+    edit(WORK / "MSDATA.ASM", rb"^([ \t]*I_am[ \t]+AuxStack,)0A0h\b", rb"\g<1>100h")
+    edit(WORK / "MSDATA.ASM", rb"^([ \t]*I_AM[ \t]+DSKSTACK,)0A0h\b", rb"\g<1>100h")
     masm = dependency("MASM125.EXE", "https://raw.githubusercontent.com/neozeed/dos211/" + DOS211_PIN + "/tools/masm.exe", "71e2ee88e414e15770797e76c67d1c56592a9134")
     shutil.copyfile(masm, WORK / "MASM.EXE")
     for name in ("LINK.EXE", "EXE2BIN.EXE"):
