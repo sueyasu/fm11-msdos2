@@ -55,8 +55,28 @@ def main():
         dictionary=encode(entries)
     (system/(("SKK-real-" if a.skk else "SKK-")+a.media+".DIC")).write_bytes(dictionary)
     opts["utilities"].append(("SKK.DIC",dictionary))
-    if a.skk and a.media == "hdd":
-        opts["utilities"].append(("KANJI.DIC", (ROOT/"build/skk/KANJI.DIC").read_bytes()))
+    if a.skk:
+        extra = (ROOT/"build/skk/KANJI.DIC").read_bytes()
+    else:
+        extra = encode({reading("かんじ"): [candidate("漢字"), candidate("監事")],
+                        reading("こう"): [candidate("工"), candidate("校")]})
+    from boot_layout import RESERVED
+    total, fats, roots, spc = {"2d": (640,2,64,1),
+                              "2hd": (1989,6,64,1),
+                              "hdd": (20160,8,128,8)}[a.media]
+    block = spc*512
+    used = sum((len(z)+block-1)//block for z in args[1:]+
+               [opts[k] for k in ("chkdsk","syscom","formatcom")]+
+               [z for _,z in opts["utilities"]])
+    available = (total-RESERVED-2*fats-roots//16)//spc-used
+    include = a.media=="hdd" or available*block >= len(extra)+16384
+    extra_path = system/(("KANJI-real-" if a.skk else "KANJI-")+a.media+".DIC")
+    if include:
+        opts["utilities"].append(("KANJI.DIC",extra))
+        extra_path.write_bytes(extra)
+    else:
+        extra_path.unlink(missing_ok=True)
+    print(f"{a.media}: KANJI.DIC {'included' if include else 'omitted (capacity)'}")
     raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
     a.output.mkdir(parents=True, exist_ok=True)
     stem = a.output/("fm11_msdos2_"+a.media)

@@ -368,3 +368,17 @@ uses the selected unit for native BPB validation, FAT and data reads.
 The same cache is invalidated on unit change and writes to that unit;
 floppy reopen checks remain. This is a single selectable dictionary
 prerequisite, not yet an ordered multi-dictionary list. No guest test.
+
+### JP-5C-3 ordered dictionary list
+
+FEPDICT accepts one to four explicit root files separated by commas or
+semicolons without spaces, e.g. FEPDICT=A:\\SKK.DIC,I:\\KANJI.DIC.
+Invalid lists leave the previous configuration intact. No FEPDICT still
+means boot-volume SKK.DIC. Single-file navigation retains its fast path.
+Multi-file navigation rescans candidates with fixed-size scratch buffers;
+first occurrence wins, Space and Ctrl-P wrap over the unique list.
+Missing dictionaries are skipped. This implementation prioritizes bounded
+RAM over speed; timed floppy performance is unverified. Test fixture
+KANJI.DIC overlaps かんじ (漢字, 監事) and adds こう (工, 校).
+Real and fixture images include KANJI.DIC on HDD and on floppies when
+at least 16 KiB of data area remains. Guest and MASM checks pending.
