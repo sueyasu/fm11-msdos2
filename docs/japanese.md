@@ -196,3 +196,26 @@ User confirmed build/tests, Japanese banner, JPAPI, JPTEST.BAT COPY/TYPE,
 REN/DIR/DEL and normal functions. JP-3 accepted. Japanese template replay
 remains limited as documented; FEP and ANSI remain future work.
 CLOCK-1 is a shared English/Japanese prerequisite before JP-4.
+
+## JP-4 initial implementation
+
+Japanese IO.SYS contains a resident input filter, disabled at boot.
+Ctrl-backslash (1Ch) cycles ASCII -> hiragana -> katakana -> ASCII,
+when the JP-2 display is active. No host IME or new ROM commands.
+The foreground PEEKKEY path consumes raw IRQ FIFO or polled input,
+converts roman syllables, and publishes committed SJIS bytes via a
+12-byte staging FIFO; KEYVALID preserves peek semantics. WAITFIFO
+checks staged bytes before HLT. CON flush clears staged and pending
+input without conversion; AUX and IRQ handlers are unchanged.
+The generated table supports common romaji, contracted sounds,
+double consonants and n before consonant, nn, n' and nonletter.
+Unrecognized prefixes pass through as ASCII. Pending roman letters
+are not echoed; kana is immediately committed and echoed by the DOS
+application, not the driver. Backspace cancels a pending letter or
+passes through to the application's editor. Mode change flushes
+pending text; Ctrl-C/Ctrl-X discard it. No composition display,
+dictionary, candidate UI, or unloadable FEP yet. The integrated
+filter is runtime-disableable but its code remains resident.
+Test COPY CON / ECHO filename input, mode cycling, pending backspace,
+two-byte deletion, IRQ/HLT idle, AUX and JPAPI/JPTEST regression.
+No local MASM/DOSBox or guest execution; IO.SYS size limits unchanged.

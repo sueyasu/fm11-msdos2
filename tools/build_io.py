@@ -9,6 +9,7 @@ import subprocess
 import sys
 from build_core import ROOT, WORK, OUT, clean, write_text, validate_link_map, edit
 from patch_japanese import patch_sysinit
+from gen_romaji import generate
 
 def relocate(raw, segment):
     if len(raw)<28 or raw[:2]!=b"MZ":
@@ -55,6 +56,8 @@ def main():
     write_text(dest/"CLOCK.INC",clean((ROOT/"fm11/io/clock.inc").read_bytes()))
     if a.japanese:
         write_text(dest/"JPCON.INC",clean((ROOT/"fm11/io/jpcon.inc").read_bytes()))
+        write_text(dest/"FEP.INC",clean((ROOT/"fm11/io/fep.inc").read_bytes()))
+        write_text(dest/"ROMAJI.INC",generate())
     write_text(dest/"SYSINIT.ASM",clean((ROOT/"upstream/source/SYSINIT.ASM").read_bytes()))
     if a.japanese:
         patch_sysinit(dest, edit)

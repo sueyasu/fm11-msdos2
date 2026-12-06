@@ -33,3 +33,9 @@ rollovers, file creation timestamps (DIR), long floppy/HDD COPY,
 keyboard and AUX, CPU load while waiting. Use expendable images.
 Host unit tests cover a reference rollover model and source contracts,
 not actual assembled ISR execution. No local assembler or guest run.
+
+## Acceptance
+
+Maintainer confirmed TIME advances, ECHO redirection produces current FAT
+file timestamp, and midnight advances DATE. COPY of an existing file
+preserves source timestamp by design (COPYPROC.ASM). CLOCK-1 accepted.
