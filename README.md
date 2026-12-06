@@ -73,3 +73,12 @@ Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレ
 `upstream-manifest.json` で上流ファイルのSHAとサイズを固定しています。ビルド時の修正は生成作業ディレクトリのみで行います。欠落していたIO.ASM/IO2.ASMはJohn Elliott氏の [msdos211.zip](https://www.seasip.info/DOS/msdos211.zip) から取得した原本を同梱しています。付属のMITライセンスと著作者のREADMEを保持しています。詳細は [第三者ソースの出典とライセンス](docs/licenses.md) を参照してください。MASMはビルド時のみ取得し、リリースには含めません。
 
 開発経緯は [docs/](docs/) に保存しています。
+
+## 日本語表示の試験ビルド（JP-2）
+
+`make japanese` は日本語表示用IO.SYSを使用したイメージを
+`build/images/ja/` に生成します。通常の英語版とは別です。
+`make verify-japanese` で生成直後のイメージを検証できます。
+漢字ROM・80桁25行・400ラインの設定で起動し、`TYPE JPTEST.TXT`
+を実行してください。現段階は表示のみで、日本語ファイル名・入力・ANSIは未対応です。
+前期型標準ROMを対象としていますが、実際の動作は検証待ちです。

@@ -108,12 +108,19 @@ def verify_volume(raw, media, ipl, files):
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--build", type=Path, default=ROOT/"build")
+    p.add_argument("--japanese", action="store_true")
     args = p.parse_args()
     build = args.build
-    files = {name: (build/"system"/name).read_bytes() for name in FILES}
+    system = build/("system-ja" if args.japanese else "system")
+    images = build/"images"
+    names = FILES
+    if args.japanese:
+        images = images/"ja"
+        names = FILES+("JPTEST.TXT",)
+    files = {name: (system/name).read_bytes() for name in names}
     try:
         for media in GEOMETRY:
-            stem = build/"images"/("fm11_msdos2_"+media)
+            stem = images/("fm11_msdos2_"+media)
             rawpath = stem.with_suffix(".img" if media=="hdd" else ".raw")
             raw = rawpath.read_bytes()
             iplname = "ipl_"+media+".bin"

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Build JP-2 display-only images with a Shift-JIS test file."""
+import argparse
+from pathlib import Path
+from mk_boot_floppy import make, make_hdd, d88, standard_commands
+
+ROOT = Path(__file__).resolve().parents[1]
+
+def fixture():
+    lines = ["ASCII / ｶﾀｶﾅ / 日本語 / 表 / 漢字",
+             "1234567890"*7+"123456789"+"日本語",
+             "1234567890"*7+"12345678"+"日本語"]
+    lines += [f"{i:02d}: 日本語表示テスト ABC ｶﾅ" for i in range(1, 32)]
+    return ("\r\n".join(lines)+"\r\n").encode("shift_jis")
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--media", choices=("2d","2hd","hdd"), required=True)
+    p.add_argument("--output", type=Path, required=True)
+    a = p.parse_args()
+    system = ROOT/"build/system-ja"
+    (system/"JPTEST.TXT").write_bytes(fixture())
+    args = [(ROOT/"build"/("ipl_"+a.media+".bin")).read_bytes()]
+    args += [(system/n).read_bytes() for n in ("IO.SYS","MSDOS.SYS","COMMAND.COM")]
+    opts = dict(chkdsk=(system/"CHKDSK.COM").read_bytes(),
+                syscom=(system/"SYS.COM").read_bytes(),
+                formatcom=(system/"FORMAT.COM").read_bytes(),
+                utilities=standard_commands(system)+[("JPTEST.TXT",fixture())])
+    raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
+    a.output.mkdir(parents=True, exist_ok=True)
+    stem = a.output/("fm11_msdos2_"+a.media)
+    stem.with_suffix(".img" if a.media=="hdd" else ".raw").write_bytes(raw)
+    if a.media!="hdd":
+        stem.with_suffix(".d88").write_bytes(d88(raw,a.media=="2hd"))
+
+if __name__ == "__main__":
+    main()

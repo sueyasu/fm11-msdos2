@@ -16,7 +16,7 @@ CORE_INPUTS := tools/build_core.py tools/import_upstream.py upstream-manifest.js
 	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
 	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE \
 	$(wildcard third_party/elliott-msdos211/*)
-IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc \
+IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc fm11/io/jpcon.inc \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
@@ -41,6 +41,7 @@ test-build:
 	$(PYTHON) tests/test_link_map.py
 	$(PYTHON) tests/test_source_normalization.py
 	$(PYTHON) tests/test_verify_images.py
+	$(PYTHON) tests/test_japanese_console.py
 
 # Read-only verification; never regenerate a mounted or modified image.
 verify-images:
@@ -109,8 +110,29 @@ boot-2d-diag: $(DIAG_IMAGES)
 $(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py
 	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --utilities-dir $(SYSTEM) --output build/images/diag
 
+# JP-2 display-only images, separate from the normal English build.
+.PHONY: japanese verify-japanese
+JP_SYSTEM := build/system-ja
+JP_IMAGES := build/images/ja
+JP_FILES := $(addprefix $(JP_SYSTEM)/,MSDOS.SYS COMMAND.COM CHKDSK.COM SYS.COM FORMAT.COM $(STANDARD_NAMES))
+$(JP_SYSTEM)/%: $(SYSTEM)/%
+	mkdir -p $(JP_SYSTEM)
+	cp $< $@
+$(JP_SYSTEM)/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
+	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --japanese
+japanese: $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw $(JP_IMAGES)/fm11_msdos2_2hd.d88 $(JP_IMAGES)/fm11_msdos2_2hd.raw $(JP_IMAGES)/fm11_msdos2_hdd.img
+JP_COMMON := $(JP_SYSTEM)/IO.SYS $(JP_FILES) tools/mk_boot_floppy.py tools/mk_jp_fixture.py
+$(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw &: build/ipl_2d.bin $(JP_COMMON)
+	$(PYTHON) tools/mk_jp_fixture.py --media 2d --output $(JP_IMAGES)
+$(JP_IMAGES)/fm11_msdos2_2hd.d88 $(JP_IMAGES)/fm11_msdos2_2hd.raw &: build/ipl_2hd.bin $(JP_COMMON)
+	$(PYTHON) tools/mk_jp_fixture.py --media 2hd --output $(JP_IMAGES)
+$(JP_IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(JP_COMMON)
+	$(PYTHON) tools/mk_jp_fixture.py --media hdd --output $(JP_IMAGES)
+verify-japanese:
+	$(PYTHON) tools/verify_images.py --japanese
+
 rebuild-core:
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
 
 clean:
-	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag build/chkdsk
+	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag build/chkdsk build/io-ja build/system-ja

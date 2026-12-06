@@ -31,20 +31,26 @@ def main():
     p.add_argument("--nasm",default="nasm")
     p.add_argument("--dosbox",default="dosbox")
     p.add_argument("--diagnostics", action="store_true")
+    p.add_argument("--japanese", action="store_true")
     a=p.parse_args()
     if not (WORK/"MASM.EXE").exists() or not (OUT/"MSDOS.SYS").exists():
         raise SystemExit("Run make core first")
-    output = ROOT/"build"/"system-diag" if a.diagnostics else OUT
+    if a.diagnostics and a.japanese:
+        p.error("diagnostics and Japanese builds are separate")
+    output = ROOT/"build"/("system-ja" if a.japanese else "system-diag") if (a.japanese or a.diagnostics) else OUT
     (output/"IO.SYS").unlink(missing_ok=True)
     # Build in a separate directory: STDIO uses IO.ASM in core.
-    dest=ROOT/"build"/("io-diag" if a.diagnostics else "io")
+    dest=ROOT/"build"/("io-ja" if a.japanese else "io-diag" if a.diagnostics else "io")
     if dest.exists():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
     for name in ("MASM.EXE","LINK.EXE","DOSSYM.ASM","DOSMAC.ASM","DEVSYM.ASM"):
         shutil.copyfile(WORK/name,dest/name)
     driver = (b"DIAGNOSTICS EQU 1\n" if a.diagnostics else b"DIAGNOSTICS EQU 0\n")
+    driver += b"JAPANESE EQU 1\n" if a.japanese else b"JAPANESE EQU 0\n"
     write_text(dest/"FM11IO.ASM",driver+clean((ROOT/"fm11/io/driver.asm").read_bytes()))
+    if a.japanese:
+        write_text(dest/"JPCON.INC",clean((ROOT/"fm11/io/jpcon.inc").read_bytes()))
     write_text(dest/"SYSINIT.ASM",clean((ROOT/"upstream/source/SYSINIT.ASM").read_bytes()))
     # SYSIMES from the public 2.0 snapshot lacks the 2.11 message symbols.
     messages=b"""SYSINITSEG SEGMENT PUBLIC 'SYSTEM_INIT'
@@ -87,7 +93,8 @@ END
         raise SystemExit('Invalid FM-11 driver wait gateway layout')
     if len(img)>0x1800:
         raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
-    subprocess.run([a.nasm,"-f","bin",str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True,cwd=ROOT)
+    nasm_flags = ["-D", "JAPANESE=1"] if a.japanese else []
+    subprocess.run([a.nasm,"-f","bin",*nasm_flags,str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True,cwd=ROOT)
     hw=(dest/"hardware.bin").read_bytes()
     if len(hw)>0x800:
         raise SystemExit("Hardware transport exceeds reserved slot")

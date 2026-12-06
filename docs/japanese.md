@@ -142,3 +142,25 @@ JP-7: validate portable applications and all three ROM configurations,
 not foreign machine APIs.
 
 JP-1 is a source investigation, not implementation or guest acceptance.
+
+## JP-2 initial display-only build
+
+make japanese builds all three media under build/images/ja, leaving the
+normal English images and core untouched. make verify-japanese checks
+these fresh images including JPTEST.TXT. No 37h or host IME is used.
+The 34h path uses the two transparent space placeholders documented in
+the compatible ROM's Japanese CP/M-86 compatibility implementation.
+0Ah supplies column/row; at column 79 send CR/LF before drawing.
+Flag 14 couples graphics scrolling; 24h checks Kanji/400-line status.
+The boot ROM must establish 80x25/400 geometry. If status/setup fails,
+retain byte output (no Japanese display claim); no automatic mode switch.
+The JP mailbox wrapper adds entry 0045h only to the Japanese hardware
+build and checks FC80 status. Existing entries and fixed IO.SYS bounds
+remain. AUX/PRN and redirected files are unchanged. Malformed lead/trail
+pairs produce '?' and reprocess the second byte. JIS rows above 73h
+produce '?'; missing-font/other unsupported glyph behavior is ROM-dependent.
+Full DBCS editing and file names remain JP-3, native FEP later.
+TYPE JPTEST.TXT exercises mixed ASCII/kana/kanji, columns 79/80 and
+scroll. Test early stock, late stock and compatible ROMs with first-level
+Kanji ROM and 80-column/400-line mode; compare clear/overwrite/scroll.
+Early stock behavior and build/guest tests are not yet verified.
