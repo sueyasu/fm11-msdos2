@@ -189,3 +189,10 @@ COMMAND COPY/TYPE/REN/DIR/DEL without requiring Japanese keyboard input.
 Use expendable disk copies; the tests create and delete named files.
 External utilities are not rebuilt yet; avoid CHKDSK /F on Japanese names.
 No independent assembly/link/guest test in development environment.
+
+## JP-3 acceptance
+
+User confirmed build/tests, Japanese banner, JPAPI, JPTEST.BAT COPY/TYPE,
+REN/DIR/DEL and normal functions. JP-3 accepted. Japanese template replay
+remains limited as documented; FEP and ANSI remain future work.
+CLOCK-1 is a shared English/Japanese prerequisite before JP-4.

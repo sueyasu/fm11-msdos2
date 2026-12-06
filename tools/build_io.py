@@ -52,6 +52,7 @@ def main():
     driver = (b"DIAGNOSTICS EQU 1\n" if a.diagnostics else b"DIAGNOSTICS EQU 0\n")
     driver += b"JAPANESE EQU 1\n" if a.japanese else b"JAPANESE EQU 0\n"
     write_text(dest/"FM11IO.ASM",driver+clean((ROOT/"fm11/io/driver.asm").read_bytes()))
+    write_text(dest/"CLOCK.INC",clean((ROOT/"fm11/io/clock.inc").read_bytes()))
     if a.japanese:
         write_text(dest/"JPCON.INC",clean((ROOT/"fm11/io/jpcon.inc").read_bytes()))
     write_text(dest/"SYSINIT.ASM",clean((ROOT/"upstream/source/SYSINIT.ASM").read_bytes()))

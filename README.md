@@ -82,3 +82,7 @@ Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレ
 漢字ROM・80桁25行・400ラインの設定で起動し、`TYPE JPTEST.TXT`
 を実行してください。JP-3ではDOSカーネルとCOMMAND.COMも日本語対応版を生成します。JPTEST.BATとJPAPI.COMで日本語ファイル名を試験できます。日本語入力FEP・ANSI・外部コマンドのDBCS対応は未完成です。
 後期型標準ROMと互換ROMでJP-2の表示・スクロールを確認済みです。前期型標準ROMは共通コマンドを使用しますが実動作未確認です。
+
+## 時刻の自動更新
+
+英語版・日本語版ともPTMの50 Hz割り込みでDOS時刻を更新します。起動時のDATE/TIME設定は従来通り必要です。RTCとの同期は行いません。詳細は [CLOCK-1](docs/clock.md) を参照してください。

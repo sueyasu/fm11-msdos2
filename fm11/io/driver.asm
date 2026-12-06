@@ -30,6 +30,7 @@ KEYBYTE DB 0,0
 IRQEN DB 0,0
 IRQHEAD DB 0,0
 IRQTAIL DB 0,0
+; DOS CLOCK record: days since 1980, minute, hour, hundredth, second.
 CLOCKDATA DB 0,0,0,0,0,0
 BPB DW 512
     DB 1
@@ -264,7 +265,10 @@ JLOCAL21:
         LES DI,ES:[BX+14]
         MOV SI,OFFSET CLOCKDATA
         MOV CX,6
+        PUSHF
+        CLI
         REP MOVSB
+        POPF
         JMP FINISH
 CLKWRITE:
         CMP WORD PTR ES:[BX+18],6
@@ -275,11 +279,14 @@ JLOCAL22:
         LES DI,ES:[BX+14]
         MOV SI,OFFSET CLOCKDATA
         MOV CX,6
+        PUSHF
+        CLI
 CLKCOPY: MOV AL,ES:[DI]
         MOV [SI],AL
         INC DI
         INC SI
         LOOP CLKCOPY
+        POPF
         JMP FINISH
 INITDEV:
         MOV WORD PTR ES:[BX+14],0
@@ -637,7 +644,7 @@ WFRETURN:
         RET
 WAITFIFO ENDP
 
-; PIC base 08h; IRQ3 SUB EVENT, IRQ4 USART receive only.
+; PIC base 08h; IRQ0 PTM, IRQ3 SUB EVENT, IRQ4 USART receive.
 ; Call with interrupts disabled during cold boot. Keep other PIC mask bits.
 IRQINIT PROC NEAR
         PUSH ES
@@ -676,14 +683,17 @@ IQFLAGS:
 IQSERIAL:
         ; FD02 is write-only. DOS owns the mask; enable RxRDY, not TxRDY.
         MOV DX,0FD02H
-        MOV AL,4
+        MOV AL,14H              ; PTM + USART RxRDY; FD02 is write-only
         OUT DX,AL
         MOV BYTE PTR [IRQEN+1],1
         IN AL,1
         AND AL,0EFH
         OUT 1,AL
+        CALL CLOCKINIT
         RET
 IRQINIT ENDP
+
+        INCLUDE CLOCK.INC
 
 LOCALISR PROC FAR
         PUSH AX

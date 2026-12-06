@@ -16,7 +16,7 @@ CORE_INPUTS := tools/build_core.py tools/patch_japanese.py fm11/io/jpedit.inc to
 	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
 	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE \
 	$(wildcard third_party/elliott-msdos211/*)
-IO_INPUTS := tools/build_io.py tools/patch_japanese.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc fm11/io/jpcon.inc \
+IO_INPUTS := tools/build_io.py tools/patch_japanese.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc fm11/io/jpcon.inc fm11/io/clock.inc \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
 HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
@@ -43,6 +43,7 @@ test-build:
 	$(PYTHON) tests/test_verify_images.py
 	$(PYTHON) tests/test_japanese_console.py
 	$(PYTHON) tests/test_japanese_core.py
+	$(PYTHON) tests/test_clock.py
 
 # Read-only verification; never regenerate a mounted or modified image.
 verify-images:

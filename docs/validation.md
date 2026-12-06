@@ -48,3 +48,9 @@ D88の物理セクタとRAWの一致を検査しSHA256を表示する。
 - 原本のMITライセンスとFM-11ライセンスを保持する。
 - 利用者向けREADMEから開発段階名と過去の障害記述を分離する。
 - 検証後にタグ・リリース文案を作成する。現時点ではタグやバイナリを公開しない。
+
+## CLOCK-1 regression
+
+See [clock.md](clock.md) for timer, midnight, leap day, FAT timestamps,
+media transfers and idle CPU checks. JP-3 guest API and shell tests
+accepted by the maintainer; CLOCK-1 guest verification pending.
