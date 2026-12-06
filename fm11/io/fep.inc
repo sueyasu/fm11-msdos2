@@ -2,6 +2,7 @@
 ; All output bytes for one raw key are staged before publication.
 ; FEP_READ preserves BX/CX/DX/SI/DI/BP/DS/ES; AL byte, CF empty.
 FEP_MODE DB 0
+FEP_READING DB 0          ; uppercase-started conversion composition
 FEP_LEN DB 0
 FEP_ROM DB 4 DUP(0)
 FEP_POS DB 0
@@ -89,6 +90,12 @@ FEP_IN_LOCAL3:
         CALL FEP_FEED
         RET
 FEP_INPUT_KANA:
+        CMP AL,'A'
+        JB FEP_INPUT_NOT_UPPER
+        CMP AL,'Z'
+        JA FEP_INPUT_NOT_UPPER
+        JMP FEP_INPUT_UPPER
+FEP_INPUT_NOT_UPPER:
         CMP AL,'q'              ; SKK: commit reading as katakana
         JNE FEP_INPUT_NOT_Q
         JMP FEP_INPUT_KATA
@@ -125,8 +132,11 @@ FEP_IN_LOCAL9:
         JNE FEP_IN_LOCAL10
         JMP FEP_INPUT_CONVERT
 FEP_IN_LOCAL10:
-        CMP AL,10H             ; Ctrl-P, only while choosing a candidate
+        CMP AL,10H             ; retain Ctrl-P as an alias
+        JE FEP_INPUT_PREV
+        CMP AL,'x'             ; SKK previous candidate
         JNE FEP_IN_NOT_PREV
+FEP_INPUT_PREV:
         CMP WORD PTR [SKK_COUNT],0
         JE FEP_IN_NOT_PREV
         MOV AL,1
@@ -138,12 +148,85 @@ FEP_IN_NOT_PREV:
         JMP FEP_INPUT_CONTROL
 FEP_IN_LOCAL11:
         CMP AL,80H
-        JB FEP_INPUT_TEXT
+        JAE FEP_4J1
+        JMP NEAR PTR FEP_INPUT_TEXT
+FEP_4J1:
         JMP FEP_INPUT_CONTROL
-FEP_INPUT_TEXT:
-        CALL SKK_CANCEL
+FEP_INPUT_UPPER:
+        CMP BYTE PTR [FEP_READING],0
+        JE FEP_4J2
+        JMP NEAR PTR FEP_UPPER_READING
+FEP_4J2:
+        ; Finish preceding ordinary prefix before starting a reading.
+        CALL FEP_FLUSH_ROM
+        MOV BYTE PTR [FEP_READING],1
+        ; Flush bytes must remain committed, not be absorbed into
+        ; the new reading. Save them on stack while staging this key.
+        MOV AX,[FEP_COUNT]
+        XOR AH,AH
+        PUSH AX
+        MOV AX,WORD PTR [FEP_QUEUE]
+        PUSH AX
+        MOV AX,WORD PTR [FEP_QUEUE+2]
+        PUSH AX
+        MOV BYTE PTR [FEP_COUNT],0
+        MOV AL,[FEP_RAWKEY]
         CALL FEP_FEED
         CALL FEP_ABSORB
+        POP AX
+        MOV WORD PTR [FEP_QUEUE+2],AX
+        POP AX
+        MOV WORD PTR [FEP_QUEUE],AX
+        POP AX
+        MOV [FEP_COUNT],AL
+        JMP FEP_INPUT_DRAW
+FEP_UPPER_READING:
+        ; A second uppercase letter is still part of the reading
+        ; until the okuri-ari stage. In candidate state it starts
+        ; a new reading after accepting the current candidate.
+        CMP WORD PTR [SKK_COUNT],0
+        JNE FEP_4J3
+        JMP NEAR PTR FEP_INPUT_TEXT
+FEP_4J3:
+        CALL FEP_COMMIT_PREFIX
+        MOV BYTE PTR [FEP_READING],1
+        ; Uppercase consonants usually leave a prefix; a vowel
+        ; produces two bytes. Keep committed candidate separate.
+        MOV AL,[FEP_COUNT]
+        XOR AH,AH
+        PUSH AX
+        MOV AL,[FEP_RAWKEY]
+        CALL FEP_FEED
+        POP BX
+        MOV AL,[FEP_COUNT]
+        SUB AL,BL
+        MOV [FEP_COMP_LEN],AL
+        XOR CX,CX
+        MOV CL,AL
+        XOR SI,SI
+        JCXZ FEP_UPPER_DONE
+FEP_UPPER_COPY:
+        MOV AL,[FEP_QUEUE+BX+SI]
+        MOV [FEP_COMP+SI],AL
+        INC SI
+        LOOP FEP_UPPER_COPY
+FEP_UPPER_DONE:
+        MOV [FEP_COUNT],BL
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_TEXT:
+        CMP WORD PTR [SKK_COUNT],0
+        JE FEP_TEXT_FEED
+        ; Ordinary typing accepts the selected candidate, then
+        ; resumes direct kana input. FEP_FEED appends to the queue.
+        CALL FEP_COMMIT_PREFIX
+FEP_TEXT_FEED:
+        CALL SKK_CANCEL
+        MOV AL,[FEP_RAWKEY]
+        CALL FEP_FEED
+        CMP BYTE PTR [FEP_READING],0
+        JE FEP_TEXT_DONE
+        CALL FEP_ABSORB
+FEP_TEXT_DONE:
         JMP FEP_INPUT_DRAW
 FEP_INPUT_ESC:
         CMP WORD PTR [SKK_COUNT],0
@@ -151,7 +234,7 @@ FEP_INPUT_ESC:
         CALL SKK_CANCEL
         JMP FEP_INPUT_DRAW
 FEP_ESC_READING:
-        MOV AL,[FEP_COMP_LEN]
+        MOV AL,[FEP_READING]
         OR AL,[FEP_LEN]
         JNZ FEP_IN_LOCAL12
         JMP FEP_INPUT_PLAIN
@@ -176,6 +259,11 @@ FEP_IN_LOCAL13:
         MOV BL,[FEP_COMP_LEN]
         OR BL,BL
         JNZ FEP_IN_LOCAL14
+        CMP BYTE PTR [FEP_READING],0
+        JE FEP_BS_PLAIN
+        MOV BYTE PTR [FEP_READING],0
+        JMP FEP_INPUT_DRAW
+FEP_BS_PLAIN:
         JMP FEP_INPUT_PLAIN
 FEP_IN_LOCAL14:
         ; Scan from the beginning; a trail byte can equal a lead.
@@ -211,10 +299,14 @@ FEP_INPUT_CONVERT:
 FEP_CONVERT_DRAW:
         JMP FEP_INPUT_DRAW
 FEP_CONVERT_NEW:
+        CMP BYTE PTR [FEP_READING],0
+        JNE FEP_CONVERT_READING
+        JMP FEP_INPUT_CONTROL
+FEP_CONVERT_READING:
         MOV AL,[FEP_COMP_LEN]
         OR AL,[FEP_LEN]
         JNZ FEP_CONVERT_HAVE
-        JMP FEP_INPUT_PLAIN
+        JMP FEP_INPUT_DRAW
 FEP_CONVERT_HAVE:
         CALL FEP_FLUSH_ROM
         CALL FEP_ABSORB
@@ -240,10 +332,16 @@ FEP_INPUT_LATIN:
         MOV BYTE PTR [FEP_MODE],0
         JMP FEP_INPUT_DRAW
 FEP_INPUT_CONFIRM:
+        MOV AL,[FEP_READING]
+        OR AL,AL
+        JNZ FEP_CONFIRM_READING
+        JMP FEP_INPUT_CONTROL
+FEP_CONFIRM_READING:
         MOV AL,[FEP_COMP_LEN]
         OR AL,[FEP_LEN]
         JNZ FEP_IN_LOCAL15
-        JMP FEP_INPUT_PLAIN
+        MOV BYTE PTR [FEP_READING],0
+        JMP FEP_INPUT_DRAW
 FEP_IN_LOCAL15:
         CALL FEP_FLUSH_ROM
         CALL FEP_COMMIT_PREFIX
@@ -265,6 +363,7 @@ FEP_INPUT_DRAW:
 FEP_INPUT ENDP
 
 FEP_DISCARD PROC NEAR
+        MOV BYTE PTR [FEP_READING],0
         CALL SKK_CANCEL
         MOV BYTE PTR [FEP_LEN],0
         MOV BYTE PTR [FEP_COMP_LEN],0
@@ -304,6 +403,7 @@ FEP_ABSORB ENDP
 ; Prepend composition to existing per-key staging (e.g. trailing n).
 ; Maximum 24 + 8 + 1 bytes, within 40-byte queue. Copy backward.
 FEP_COMMIT_PREFIX PROC NEAR
+        MOV BYTE PTR [FEP_READING],0
         CALL SKK_ACCEPT
         XOR BX,BX
         MOV BL,[FEP_COMP_LEN]

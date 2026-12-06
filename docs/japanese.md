@@ -431,3 +431,19 @@ and l, but has no editable reading for q conversion. Space, Ctrl-P,
 Enter, Esc, dictionary order and one-row display are unchanged. This is
 an initial keyboard step, not full SKK compatibility: uppercase conversion
 start, okuri-ari and other SKK commands remain pending. Guest test pending.
+
+### JP-5C-4 uppercase-started reading
+
+Lowercase romaji commits kana immediately; uppercase starts an editable
+reading, after flushing an ordinary pending prefix. Space converts only
+an explicit reading; ordinary Space and Enter pass through after pending
+romaji is flushed. x selects previous candidate (Ctrl-P remains an alias),
+while x outside candidate selection retains small-kana romaji use.
+Typing after a selected candidate accepts it; uppercase starts another
+reading. q commits an explicit reading as katakana, l returns to ASCII.
+The same status row shows > for reading and * for candidate selection at
+column 10. Escape, backspace, console flush, and mode switches clear or
+edit transient reading state as appropriate. FEPSTATUS=OFF remains direct
+kana input. A second uppercase inside an unconverted reading is folded
+into the reading until JP-5C-5 adds okuri-ari; JP-5C-6 is cache optimization.
+Guest validation pending.

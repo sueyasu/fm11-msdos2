@@ -77,6 +77,20 @@ class Fep(unittest.TestCase):
             self.assertEqual(bytes((0x83,converted)).decode("shift_jis"),
                              chr(ord(bytes((0x82,trail)).decode("shift_jis"))+0x60))
 
+    def test_skk_reading_state(self):
+        source=(ROOT/"fm11/io/fep.inc").read_text()
+        screen=(ROOT/"fm11/io/fepscr.inc").read_text()
+        driver=(ROOT/"fm11/io/driver.asm").read_text()
+        self.assertIn("FEP_READING DB 0",source)
+        self.assertIn("FEP_INPUT_UPPER:",source)
+        self.assertIn("CMP AL,'x'",source)
+        self.assertIn("FEP_TEXT_FEED:",source)
+        self.assertIn("FEP_READING_MARK DB 10,24,10,24",screen)
+        self.assertIn("MOV BYTE PTR [FEP_READING],0",driver)
+        self.assertEqual(convert("nihongo"),"にほんご")
+        self.assertEqual(convert("xa"),"ぁ")
+        self.assertEqual(convert("Konpyu-ta-"),"こんぴゅ-た-")
+
     def test_fifo_selector_on_every_retry(self):
         # FEP_FEED may leave SI pointing at any table row. The retry
         # loop must reselect CON, not index IRQHEAD/IRQTAIL by that SI.
