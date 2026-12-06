@@ -750,6 +750,32 @@ SIEOI:
 SERIALISR ENDP
 
 RE_INIT PROC FAR
+        ; DOSINIT has finished its stack and DPB relocation. Install IRQs
+        ; only here, with a private driver data context and saved registers.
+        PUSHF
+        CLI
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+        PUSH DI
+        PUSH BP
+        PUSH DS
+        PUSH ES
+        PUSH CS
+        POP DS
+        CALL IRQINIT
+        POP ES
+        POP DS
+        POP BP
+        POP DI
+        POP SI
+        POP DX
+        POP CX
+        POP BX
+        POP AX
+        POPF
 IF DIAGNOSTICS
         PUSHF
         CLI
@@ -1000,7 +1026,6 @@ HWINIT:
         CALL DWORD PTR CS:[HWOUT]
         MOV AL,0BH
         CALL DWORD PTR CS:[HWOUT]
-        CALL IRQINIT
         CALL DWORD PTR CS:[RAMDETECT]
         MOV BX,AX
         MOV AX,SEG SYSINIT

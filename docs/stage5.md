@@ -129,3 +129,17 @@ burst input, reset, compare idle CPU load. Build and guest validation pending.
 
 The build also expands the three DOS working stacks from 160 to 256
 bytes to allow hardware interrupt frames on top of existing call chains.
+
+### Stage 5-D startup regression isolation
+
+The first combined IRQ/kernel change failed after the DOS banner. Guest
+registers CS:IP=0600:1475, BP=2BB5, DX=6656; supplied binary disassembles
+1475 to XCHG AX,DX in SETREAD/SETCALLHEAD, not HLT. The disk request LBA
+is outside all supported volumes. Root cause is not yet established.
+Restore the Stage 5-C kernel build recipe exactly (including original
+stack sizes), retain IRQ FIFO input, and install IRQ handlers from RE_INIT
+after DOSINIT instead of HWINIT. Direct blocking device reads still use
+WAITFIFO. The kernel wait gateway remains present but unused. DOS status
+polling loops are temporarily unchanged; idle CPU load reduction is not
+yet accepted. Rebuild all images and verify startup before restoring
+kernel wait optimization independently.
