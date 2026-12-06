@@ -11,7 +11,7 @@ from build_core import ROOT, WORK, OUT, clean, write_text, validate_link_map, ed
 from patch_japanese import patch_sysinit
 from gen_romaji import generate
 from io_pack import (DRIVER_SEG, SCRATCH_SEG, BOOT_WORK_SEG, DRIVER_LIMIT,
-                     IMAGE_LIMIT, linked_split, compress, decompress)
+                     IMAGE_LIMIT, linked_split, best_pack, decompress)
 
 def relocate(raw, segment, sysinit_start=None):
     if len(raw)<28 or raw[:2]!=b"MZ":
@@ -123,40 +123,39 @@ END
     hw=(dest/"hardware.bin").read_bytes()
     if len(hw)>0x800:
         raise SystemExit("Hardware transport exceeds reserved slot")
-    tail = b""
     if a.japanese:
-        if not 0 < split <= DRIVER_LIMIT or not split < len(img) <= IMAGE_LIMIT:
-            raise SystemExit(f"IO.SYS resident/scratch limit: {split} / {len(img)} bytes")
-        packed = compress(img)
-        if decompress(packed,len(img)) != bytes(img):
+        if not 0 < split <= DRIVER_LIMIT or not split < len(img):
+            raise SystemExit(f"IO.SYS resident limit: {split} / {len(img)} bytes")
+        # Include hardware in the stream, but keep its physical ABI.
+        linked_size = len(img)
+        expanded = bytes(img)+hw
+        if len(expanded)>IMAGE_LIMIT:
+            raise SystemExit(f"IO.SYS scratch limit: {len(expanded)} bytes")
+        packed,bits = best_pack(expanded)
+        if decompress(packed,len(expanded),bits) != expanded:
             raise SystemExit("IO.SYS compression round trip failed")
         definitions = {
             "DRIVER_SEG": DRIVER_SEG, "SCRATCH_SEG": SCRATCH_SEG,
             "BOOT_WORK_SEG": BOOT_WORK_SEG, "RESIDENT_SIZE": split,
-            "IMAGE_SIZE": len(img), "PACKED_SIZE": len(packed),
-            "HARDWARE_SIZE": len(hw),
+            "IMAGE_SIZE": len(expanded), "PACKED_SIZE": len(packed),
+            "LINKED_SIZE": linked_size, "HARDWARE_SIZE": len(hw),
+            "DISTANCE_BITS": bits,
         }
         flags = [arg for key,value in definitions.items() for arg in ("-D",f"{key}={value}")]
         subprocess.run([a.nasm,"-f","bin",*flags,str(ROOT/"fm11/io/unpack.asm"),
                         "-o",str(dest/"unpack.bin")],check=True,cwd=ROOT)
         stub = (dest/"unpack.bin").read_bytes()
-        print(f"IO.SYS resident={split}, transient={len(img)-split}, "
-              f"packed={len(packed)}, bootstrap={len(stub)} bytes")
-        if len(stub)>512:
-            raise SystemExit("IO.SYS boot wrapper exceeds 512-byte scratch slot")
-        first = min(len(packed), DRIVER_LIMIT-len(stub))
-        tail = packed[first:]
-        if len(hw)+len(tail)>0x800:
-            raise SystemExit(f"IO.SYS total packing exceeds 8192: "
-                             f"{len(stub)+len(packed)+len(hw)} bytes")
-        img = bytearray(stub+packed[:first])
-        print(f"IO.SYS hardware={len(hw)}, packed tail={len(tail)}, "
-              f"free={8192-len(stub)-len(packed)-len(hw)} bytes")
-    if len(img)>DRIVER_LIMIT:
-        raise SystemExit(f"IO.SYS driver slot exceeds 0x1800: {len(img)}")
-    img.extend(bytes(0x1800-len(img)))
-    img.extend(hw)
-    img.extend(tail)
+        print(f"IO.SYS resident={split}, transient={linked_size-split}, "
+              f"hardware={len(hw)}, packed={len(packed)}, bootstrap={len(stub)}, "
+              f"distance_bits={bits}, free={8192-len(stub)-len(packed)} bytes")
+        if len(stub)>512 or len(stub)+len(packed)>8192:
+            raise SystemExit(f"IO.SYS total packing exceeds 8192: {len(stub)+len(packed)} bytes")
+        img = bytearray(stub+packed)
+    else:
+        if len(img)>DRIVER_LIMIT:
+            raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
+        img.extend(bytes(0x1800-len(img)))
+        img.extend(hw)
     img.extend(bytes(0x2000-len(img)))
     output.mkdir(parents=True, exist_ok=True)
     (output/"IO.SYS").write_bytes(img)

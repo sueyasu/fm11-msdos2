@@ -29,48 +29,78 @@ def linked_split(report):
     return split
 
 
-def compress(data):
-    """LSB-first flag byte; 0=literal, 1=LE word (length-3:5, distance-1:11)."""
+def compress(data, distance_bits=12):
+    """Optimal token parse for a fixed 16-bit LZSS match representation.
+
+    DP state includes the position within the eight-token flag group.
+    Search the full distance window, including overlapping matches.
+    """
     data = bytes(data)
+    if distance_bits not in (11,12,13):
+        raise ValueError("Unsupported LZSS distance width")
+    window = 1 << distance_bits
+    maxlen = (1 << (16-distance_bits)) + 2
+    n = len(data)
     positions = defaultdict(list)
+    matches = []
+    for i in range(n):
+        best_len,best_dist = 0,0
+        limit = min(maxlen,n-i)
+        if limit >= 3:
+            key = data[i:i+3]
+            for p in reversed(positions[key]):
+                dist = i-p
+                if dist > window:
+                    break
+                length = 3
+                while length < limit and data[p+length] == data[i+length]:
+                    length += 1
+                if length > best_len:
+                    best_len,best_dist = length,dist
+                if length == limit:
+                    break
+            positions[key].append(i)
+        matches.append((best_len,best_dist))
+    cost = [[0]*8 for _ in range(n+1)]
+    choice = [[1]*8 for _ in range(n)]
+    for i in range(n-1,-1,-1):
+        longest,_ = matches[i]
+        for bit in range(8):
+            nextbit = (bit+1)&7
+            best = 1+cost[i+1][nextbit]
+            for length in range(3,longest+1):
+                candidate = 2+cost[i+length][nextbit]
+                if candidate <= best:
+                    best = candidate
+                    choice[i][bit] = length
+            cost[i][bit] = best+(bit==0)
     out = bytearray()
     i = 0
-    while i < len(data):
+    while i<n:
         flagpos = len(out)
         out.append(0)
         for bit in range(8):
-            if i == len(data):
+            if i==n:
                 break
-            best_len,best_dist = 0,0
-            limit = min(34,len(data)-i)
-            if limit >= 3:
-                for p in reversed(positions[data[i:i+3]]):
-                    dist = i-p
-                    if dist > 2048:
-                        break
-                    n = 3
-                    while n < limit and data[p+n] == data[i+n]:
-                        n += 1
-                    if n > best_len:
-                        best_len,best_dist = n,dist
-                    if n == limit:
-                        break
-            if best_len >= 3:
-                out[flagpos] |= 1<<bit
-                word = ((best_len-3)<<11)|(best_dist-1)
-                out.extend(word.to_bytes(2,"little"))
-                count = best_len
-            else:
+            length = choice[i][bit]
+            if length==1:
                 out.append(data[i])
-                count = 1
-            for p in range(i,i+count):
-                if p+3 <= len(data):
-                    positions[data[p:p+3]].append(p)
-            i += count
+            else:
+                out[flagpos] |= 1<<bit
+                word = ((length-3)<<distance_bits)|(matches[i][1]-1)
+                out.extend(word.to_bytes(2,"little"))
+            i += length
+    assert len(out)==cost[0][0]
     return bytes(out)
 
 
-def decompress(packed, size):
+def best_pack(data):
+    """Pick the smallest of three bit allocations; decoder is specialized."""
+    return min(((compress(data,bits),bits) for bits in (11,12,13)),
+               key=lambda item:len(item[0]))
+
+
+def decompress(packed, size, distance_bits=12):
     """Independent host decoder; reject malformed or oversized streams."""
     out = bytearray()
     i = 0
@@ -87,8 +117,8 @@ def decompress(packed, size):
                     raise ValueError("Truncated IO match")
                 word = int.from_bytes(packed[i:i+2],"little")
                 i += 2
-                distance = (word&2047)+1
-                n = (word>>11)+3
+                distance = (word&((1<<distance_bits)-1))+1
+                n = (word>>distance_bits)+3
                 if distance>len(out) or len(out)+n>size:
                     raise ValueError("Invalid IO match")
                 for _ in range(n):

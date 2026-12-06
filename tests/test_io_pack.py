@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from io_pack import linked_split, compress, decompress, SCRATCH_SEG
+from io_pack import linked_split, compress, decompress, best_pack, SCRATCH_SEG
 from build_io import relocate
 
 
@@ -17,23 +17,23 @@ class IOPack(unittest.TestCase):
         for n in (0,1,3,4,7,8,9,33,34,35,2047,2048,2049,6909,12288):
             for data in (bytes(rng.randrange(256) for _ in range(n)),
                          bytes(n),(b"abcd"*((n+3)//4))[:n]):
-                self.assertEqual(decompress(compress(data),n),data)
+                packed,bits=best_pack(data)
+                self.assertEqual(decompress(packed,n,bits),data)
+                self.assertLessEqual(len(packed),len(compress(data,11)))
         self.assertLess(len(compress(b"abcd"*2000)),1024)
 
-    def test_split_stream(self):
-        # Mirror boot staging with the reported 6032-byte compressed
-        # stream, a 230-byte wrapper and illustrative hardware sizes.
-        packed=bytes(i&255 for i in range(6032))
-        for hwsize in (1024,1536,1800):
-            stub=bytes(230)
-            first=min(len(packed),6144-len(stub))
-            tail=packed[first:]
-            image=(stub+packed[:first]).ljust(6144,b"\0")
-            image+=bytes(hwsize)+tail
-            image=image.ljust(8192,b"\0")
-            restored=image[len(stub):len(stub)+first]+image[6144+hwsize:6144+hwsize+len(tail)]
-            self.assertEqual(len(image),8192)
-            self.assertEqual(restored,packed)
+    def test_whole_image(self):
+        rng=random.Random(7)
+        resident=bytes(rng.randrange(256) for _ in range(5088))
+        transient=resident[:2253]
+        hw=resident[3000:4873]
+        expanded=resident+transient+hw
+        packed,bits=best_pack(expanded)
+        decoded=decompress(packed,len(expanded),bits)
+        self.assertEqual(decoded[:5088],resident)
+        self.assertEqual(decoded[5088:7341],transient)
+        self.assertEqual(decoded[7341:],hw)
+        self.assertLess(len(packed)+210,8192)
 
     def test_invalid(self):
         for packed,size in ((b"",1),(b"\0",1),(b"\1\0",3),

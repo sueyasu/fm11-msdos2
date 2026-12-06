@@ -90,24 +90,19 @@ to pass this fresh-image check.
 
 ## Japanese IO.SYS packing
 
-The on-disk IO.SYS remains 8192 bytes: a 6144-byte driver slot and a
-2048-byte hardware slot. The Japanese build packs the linked CODE and
-SYSINITSEG with an 8088 LZSS boot wrapper. The linker map determines
-the paragraph boundary; segment fixups to CODE still resolve to 0400h,
-while SYSINITSEG resolves into temporary RAM above the loaded system.
-The wrapper executes at 0E00:0000, expands at 0B00:0000, and copies
-resident CODE back to 0400:0000 before entering HWINIT. SYSINIT remains
-in scratch and performs its existing top-of-memory relocation. The
-scratch and wrapper are reclaimable after initialization. Hardware
-stays at 0580h, DOS at 0600h, and the IPL, reserved sectors, SYS and
-FORMAT layouts are unchanged. English/diagnostic IO.SYS are not packed.
-The build checks the map, segment fixups, resident size, scratch size,
-packed slot size and the host decompression round trip. The resident
-limit remains 6144 bytes; packing does not increase resident capacity.
-
-The packed stream may extend into the unused tail of the hardware slot,
-without moving hardware or changing its ABI. Before expansion the wrapper
-assembles both pieces in temporary RAM at 0E00:0200 (at most 10200h
-physical, below the 128 KiB minimum). The build reports hardware size,
-packed tail length and total free bytes. No reliance on compression
-fitting in the driver slot alone.
+The on-disk IO.SYS remains 8192 bytes. The Japanese build compresses
+the complete linked CODE, SYSINITSEG and NASM hardware binary together.
+An optimal LZSS token parser tries 11-, 12- and 13-bit distances and
+selects the smallest stream; the 8088 wrapper is assembled for that
+format. The linker map determines the paragraph boundary; segment
+fixups to CODE still resolve to 0400h, while SYSINITSEG resolves to
+temporary RAM. The wrapper executes at 0E00:0000 and expands directly
+from the loaded IO.SYS into 0B00:0000. After decoding, it restores
+resident CODE at 0400:0000 and hardware at 0580:0000 before HWINIT.
+SYSINIT remains in scratch and performs its existing relocation.
+DOS stays at 0600h, and the IPL, reserved sectors, SYS and FORMAT
+layouts are unchanged. English/diagnostic IO.SYS are not packed.
+The resident driver limit remains 6144 bytes, hardware 2048 bytes,
+total expanded scratch 12288 bytes, packed file 8192 bytes. Build checks
+all bounds and an independent decompression round trip. It reports
+resident, transient, hardware, packed size, bootstrap and free bytes.

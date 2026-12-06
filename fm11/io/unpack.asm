@@ -1,11 +1,9 @@
 ; Japanese IO.SYS boot wrapper. 8088/8086, no DOS/ROM calls.
-; IPL loads 04000h..0AFFFh. Scratch 0B000h..0DFFFh and wrapper
-; at 0E000h are above the loaded kernel. The packed stream is staged
-; at 0E00:0200, extending at most to 10200h (128 KiB minimum RAM).
-; Hardware remains at 0580:0; its unused tail holds any packed overflow.
-; After unpacking, resident CODE goes back to 0400:0. SYSINIT
-; remains in scratch at its paragraph-aligned offset and will
-; perform its own existing relocation to the top of RAM.
+; Complete IO (driver, SYSINIT, hardware) is compressed on disk.
+; Move only this wrapper above the scratch image, then expand directly
+; from 0400:stub_end. No source is overwritten before decode finishes.
+; Restore driver at 0400:0, hardware at 0580:0, leave SYSINIT in
+; scratch for its existing relocation. The loaded kernel is untouched.
 cpu 8086
 bits 16
 org 0
@@ -35,28 +33,12 @@ relocate:
     xor di,di
     mov cx,stub_end
     rep movsb
-    ; Source DS still equals DRIVER_SEG. Assemble the stream from the
-    ; driver slot and the unused tail after the actual hardware code.
-    mov di,0x0200
-    mov cx,PACKED_SIZE
-    mov ax,0x1800
-    sub ax,stub_end
-    cmp cx,ax
-    jbe .first_ready
-    mov cx,ax
-.first_ready:
-    mov bx,cx
-    rep movsb
-    mov cx,PACKED_SIZE
-    sub cx,bx
-    mov si,0x1800+HARDWARE_SIZE
-    rep movsb
     jmp BOOT_WORK_SEG:unpack
 
 unpack:
-    push cs
-    pop ds
-    mov si,0x0200
+    mov ax,DRIVER_SEG
+    mov ds,ax
+    mov si,stub_end
     mov ax,SCRATCH_SEG
     mov es,ax
     xor di,di
@@ -86,16 +68,16 @@ unpack:
     jae boot_bad
     lodsw
     mov cx,ax
-    and ax,0x07ff
-    inc ax                  ; distance = 1..2048
+    and ax,(1<<DISTANCE_BITS)-1
+    inc ax                  ; distance = 1..window
     cmp ax,di
     ja boot_bad
     mov cl,ch
     xor ch,ch
+%rep DISTANCE_BITS-8
     shr cl,1
-    shr cl,1
-    shr cl,1
-    add cx,3                ; length = 3..34
+%endrep
+    add cx,3                ; length from upper match bits
     mov bx,di
     add bx,cx
     cmp bx,IMAGE_SIZE
@@ -121,6 +103,14 @@ unpack:
     xor di,di
     mov cx,RESIDENT_SIZE
     rep movsb
+    ; Hardware is the last part of the expanded image, with no
+    ; linker relocations. Restore it at the original fixed segment.
+    mov ax,0580h
+    mov es,ax
+    mov si,LINKED_SIZE
+    xor di,di
+    mov cx,HARDWARE_SIZE
+    rep movsb
     pop ax
     jmp DRIVER_SEG:0
 
@@ -131,5 +121,5 @@ boot_bad:
     jmp short .halt
 
 stub_end:
-packed_end equ 0x0200+PACKED_SIZE
-; build_io.py checks stub and both packed extents after assembly.
+packed_end equ stub_end+PACKED_SIZE
+; build_io.py checks the entire packed disk extent after assembly.
