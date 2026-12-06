@@ -118,6 +118,12 @@ END
     # Fixed driver entry 0400:0003 must be a near JMP, not an accidental short jump.
     if len(img) < 6 or img[0] != 0xe9 or img[3] != 0xe9:
         raise SystemExit('Invalid FM-11 driver wait gateway layout')
+    nasm_flags = ["-D", "JAPANESE=1"] if a.japanese else []
+    subprocess.run([a.nasm,"-f","bin",*nasm_flags,str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True,cwd=ROOT)
+    hw=(dest/"hardware.bin").read_bytes()
+    if len(hw)>0x800:
+        raise SystemExit("Hardware transport exceeds reserved slot")
+    tail = b""
     if a.japanese:
         if not 0 < split <= DRIVER_LIMIT or not split < len(img) <= IMAGE_LIMIT:
             raise SystemExit(f"IO.SYS resident/scratch limit: {split} / {len(img)} bytes")
@@ -128,6 +134,7 @@ END
             "DRIVER_SEG": DRIVER_SEG, "SCRATCH_SEG": SCRATCH_SEG,
             "BOOT_WORK_SEG": BOOT_WORK_SEG, "RESIDENT_SIZE": split,
             "IMAGE_SIZE": len(img), "PACKED_SIZE": len(packed),
+            "HARDWARE_SIZE": len(hw),
         }
         flags = [arg for key,value in definitions.items() for arg in ("-D",f"{key}={value}")]
         subprocess.run([a.nasm,"-f","bin",*flags,str(ROOT/"fm11/io/unpack.asm"),
@@ -135,16 +142,21 @@ END
         stub = (dest/"unpack.bin").read_bytes()
         print(f"IO.SYS resident={split}, transient={len(img)-split}, "
               f"packed={len(packed)}, bootstrap={len(stub)} bytes")
-        img = bytearray(stub+packed)
+        if len(stub)>512:
+            raise SystemExit("IO.SYS boot wrapper exceeds 512-byte scratch slot")
+        first = min(len(packed), DRIVER_LIMIT-len(stub))
+        tail = packed[first:]
+        if len(hw)+len(tail)>0x800:
+            raise SystemExit(f"IO.SYS total packing exceeds 8192: "
+                             f"{len(stub)+len(packed)+len(hw)} bytes")
+        img = bytearray(stub+packed[:first])
+        print(f"IO.SYS hardware={len(hw)}, packed tail={len(tail)}, "
+              f"free={8192-len(stub)-len(packed)-len(hw)} bytes")
     if len(img)>DRIVER_LIMIT:
         raise SystemExit(f"IO.SYS driver slot exceeds 0x1800: {len(img)}")
-    nasm_flags = ["-D", "JAPANESE=1"] if a.japanese else []
-    subprocess.run([a.nasm,"-f","bin",*nasm_flags,str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True,cwd=ROOT)
-    hw=(dest/"hardware.bin").read_bytes()
-    if len(hw)>0x800:
-        raise SystemExit("Hardware transport exceeds reserved slot")
     img.extend(bytes(0x1800-len(img)))
     img.extend(hw)
+    img.extend(tail)
     img.extend(bytes(0x2000-len(img)))
     output.mkdir(parents=True, exist_ok=True)
     (output/"IO.SYS").write_bytes(img)

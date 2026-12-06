@@ -20,6 +20,21 @@ class IOPack(unittest.TestCase):
                 self.assertEqual(decompress(compress(data),n),data)
         self.assertLess(len(compress(b"abcd"*2000)),1024)
 
+    def test_split_stream(self):
+        # Mirror boot staging with the reported 6032-byte compressed
+        # stream, a 230-byte wrapper and illustrative hardware sizes.
+        packed=bytes(i&255 for i in range(6032))
+        for hwsize in (1024,1536,1800):
+            stub=bytes(230)
+            first=min(len(packed),6144-len(stub))
+            tail=packed[first:]
+            image=(stub+packed[:first]).ljust(6144,b"\0")
+            image+=bytes(hwsize)+tail
+            image=image.ljust(8192,b"\0")
+            restored=image[len(stub):len(stub)+first]+image[6144+hwsize:6144+hwsize+len(tail)]
+            self.assertEqual(len(image),8192)
+            self.assertEqual(restored,packed)
+
     def test_invalid(self):
         for packed,size in ((b"",1),(b"\0",1),(b"\1\0",3),
                             (b"\1\0\0",3),(b"\2A\0\0",3),

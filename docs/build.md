@@ -104,3 +104,10 @@ FORMAT layouts are unchanged. English/diagnostic IO.SYS are not packed.
 The build checks the map, segment fixups, resident size, scratch size,
 packed slot size and the host decompression round trip. The resident
 limit remains 6144 bytes; packing does not increase resident capacity.
+
+The packed stream may extend into the unused tail of the hardware slot,
+without moving hardware or changing its ABI. Before expansion the wrapper
+assembles both pieces in temporary RAM at 0E00:0200 (at most 10200h
+physical, below the 128 KiB minimum). The build reports hardware size,
+packed tail length and total free bytes. No reliance on compression
+fitting in the driver slot alone.
