@@ -3,6 +3,9 @@
 ; FDD cache is reset per conversion; HDD cache is invalidated before writes.
 SKK_TAGS DW 64 DUP(0FFFFH)
 SKK_NAME DB 'SKK     DIC'
+SKK_UNIT DB 0FFH
+SKK_CFG_UNIT DB 0FFH
+SKK_CFG_NAME DB 11 DUP(20H)
 SKK_KEYLEN DB 0
 SKK_KEY DB 12 DUP(0)
 SKK_COUNT DW 0
@@ -43,6 +46,123 @@ SKK_REC DW 0
 SKK_K DB 0
 SKK_CMP DB 0
 
+; ES:SI = normalized CONFIG value, CX = length. Explicit A:..I:
+; and root 8.3 ASCII name; optional backslash. CF on invalid value.
+PUBLIC FEP_SET_DICT
+FEP_SET_DICT PROC FAR
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+        PUSH DI
+        PUSH DS
+        PUSH CS
+        POP DS
+        CLD
+        CMP CX,3
+        JAE SKK_CFG_MIN
+        JMP SKK_CFG_BAD
+SKK_CFG_MIN:
+        MOV AL,ES:[SI]
+        SUB AL,'A'
+        CMP AL,8
+        JBE SKK_CFG_DRIVE
+        JMP SKK_CFG_BAD
+SKK_CFG_DRIVE:
+        MOV DL,AL
+        CMP BYTE PTR ES:[SI+1],':'
+        JE SKK_CFG_COLON
+        JMP SKK_CFG_BAD
+SKK_CFG_COLON:
+        ADD SI,2
+        SUB CX,2
+        CMP BYTE PTR ES:[SI],5CH
+        JNE SKK_CFG_CLEAR
+        INC SI
+        DEC CX
+SKK_CFG_CLEAR:
+        XOR BX,BX
+SKK_CFG_FILL:
+        MOV BYTE PTR [SKK_CFG_NAME+BX],20H
+        INC BX
+        CMP BX,11
+        JB SKK_CFG_FILL
+        XOR BX,BX
+        XOR DH,DH
+        OR CX,CX
+        JNZ SKK_CFG_LOOP
+        JMP SKK_CFG_BAD
+SKK_CFG_LOOP:
+        MOV AL,ES:[SI]
+        INC SI
+        CMP AL,'.'
+        JNE SKK_CFG_CHAR
+        OR DH,DH
+        JNZ SKK_CFG_BAD
+        OR BX,BX
+        JZ SKK_CFG_BAD
+        MOV DH,1
+        MOV BX,8
+        JMP SHORT SKK_CFG_NEXT
+SKK_CFG_CHAR:
+        CMP AL,'A'
+        JB SKK_CFG_DIGIT
+        CMP AL,'Z'
+        JBE SKK_CFG_STORE
+SKK_CFG_DIGIT:
+        CMP AL,'0'
+        JB SKK_CFG_OTHER
+        CMP AL,'9'
+        JBE SKK_CFG_STORE
+SKK_CFG_OTHER:
+        CMP AL,'_'
+        JE SKK_CFG_STORE
+        CMP AL,'-'
+        JNE SKK_CFG_BAD
+SKK_CFG_STORE:
+        OR DH,DH
+        JNZ SKK_CFG_EXTENT
+        CMP BX,8
+        JAE SKK_CFG_BAD
+        JMP SHORT SKK_CFG_WRITE
+SKK_CFG_EXTENT:
+        CMP BX,11
+        JAE SKK_CFG_BAD
+SKK_CFG_WRITE:
+        MOV [SKK_CFG_NAME+BX],AL
+        INC BX
+SKK_CFG_NEXT:
+        LOOP SKK_CFG_LOOP
+        CMP BX,8
+        JNE SKK_CFG_COPY
+        OR DH,DH
+        JNZ SKK_CFG_BAD
+SKK_CFG_COPY:
+        MOV [SKK_CFG_UNIT],DL
+        XOR BX,BX
+SKK_CFG_COPY_LOOP:
+        MOV AL,[SKK_CFG_NAME+BX]
+        MOV [SKK_NAME+BX],AL
+        INC BX
+        CMP BX,11
+        JB SKK_CFG_COPY_LOOP
+        CALL SKK_CACHE_RESET
+        CLC
+        JMP SHORT SKK_CFG_RETURN
+SKK_CFG_BAD:
+        STC
+SKK_CFG_RETURN:
+        POP DS
+        POP DI
+        POP SI
+        POP DX
+        POP CX
+        POP BX
+        POP AX
+        RET
+FEP_SET_DICT ENDP
+
 SKK_CACHE_RESET PROC NEAR
         MOV BYTE PTR [SKK_DIRTY],1
         PUSH AX
@@ -63,7 +183,7 @@ SKK_CACHE_RESET PROC NEAR
         RET
 SKK_CACHE_RESET ENDP
 
-; AX=logical boot-volume LBA. Return ES:DI cached sector, CF on error.
+; AX=logical dictionary-volume LBA. Return ES:DI cached sector, CF on error.
 ; Preserve all other registers. Never call DOS from this path.
 SKK_SECTOR PROC NEAR
         PUSH AX
@@ -88,7 +208,7 @@ SKK_SECTOR PROC NEAR
         MOV SI,AX
         SHL AX,1
         XOR DX,DX
-        MOV DL,[BOOTUNIT]
+        MOV DL,[SKK_UNIT]
         MOV CX,1
         CALL DWORD PTR CS:[HWREADRUN]
         JC SKK_SECTOR_DONE
@@ -105,10 +225,20 @@ SKK_SECTOR_DONE:
 SKK_SECTOR ENDP
 
 ; Check native BPB and find a regular root file named SKK.DIC.
-; Root and FAT access use fixed boot unit, not DOS's current drive.
+; Root and FAT access use configured unit, not DOS's current drive.
 SKK_OPEN PROC NEAR
         CLD
-        CMP BYTE PTR [BOOTUNIT],8
+        MOV AL,[SKK_CFG_UNIT]
+        CMP AL,0FFH
+        JNE SKK_OPEN_UNIT
+        MOV AL,[BOOTUNIT]
+SKK_OPEN_UNIT:
+        CMP AL,[SKK_UNIT]
+        JE SKK_OPEN_SAME
+        MOV [SKK_UNIT],AL
+        CALL SKK_CACHE_RESET
+SKK_OPEN_SAME:
+        CMP BYTE PTR [SKK_UNIT],8
         JE SKK_OPEN_HDD
         CALL SKK_CACHE_RESET
 SKK_OPEN_HDD:
@@ -118,7 +248,7 @@ SKK_OPEN_HDD:
         JMP NEAR PTR SKK_OPEN_BAD
 SKK_J1:
         XOR BX,BX
-        MOV BL,[BOOTUNIT]
+        MOV BL,[SKK_UNIT]
         SHL BX,1
         MOV SI,[BPBTAB+BX]
         PUSH SI
@@ -778,7 +908,7 @@ SKK_LOAD ENDP
 ; reopen after a DOS write invalidates the cache. Same dictionary may
 ; have moved to a different FAT chain. Keep current candidate on RAM only.
 SKK_REOPEN PROC NEAR
-        CMP BYTE PTR [BOOTUNIT],8
+        CMP BYTE PTR [SKK_UNIT],8
         JNE SKK_REOPEN_READ
         CMP BYTE PTR [SKK_DIRTY],0
         JNE SKK_REOPEN_READ

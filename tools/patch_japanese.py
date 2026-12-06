@@ -42,14 +42,18 @@ def patch_sysinit(work, edit):
 
     # SYSINIT is relocated; call a resident far entry rather than addressing
     # its own discarded copy of a driver variable.
-    edit(work/"SYSINIT.ASM", rb"^([ \t]*EXTRN[ \t]+RE_INIT:FAR[^\n]*\n)", rb"\1        EXTRN FEP_SET_STATUS:FAR,FEP_BOOT_STATUS:FAR\n")
+    edit(work/"SYSINIT.ASM", rb"^([ \t]*EXTRN[ \t]+RE_INIT:FAR[^\n]*\n)", rb"\1        EXTRN FEP_SET_STATUS:FAR,FEP_BOOT_STATUS:FAR,FEP_SET_DICT:FAR\n")
     edit(work/"SYSINIT.ASM", rb"^([ \t]*CALL[ \t]+DOCONF[^\n]*\n)", rb"\1        CALL FEP_BOOT_STATUS\n")
-    edit(work/"SYSINIT.ASM", rb"^([ \t]*DB[ \t]+7,\"COUNTRY\",'Q'[^\n]*\n)", b"\\1        DB 9,\"FEPSTATUS\",'J'\n")
+    edit(work/"SYSINIT.ASM", rb"^([ \t]*DB[ \t]+7,\"COUNTRY\",'Q'[^\n]*\n)", b"\\1        DB 9,\"FEPSTATUS\",'J'\n        DB 7,\"FEPDICT\",'K'\n")
     # Hook the unknown-command branch, avoiding changes to existing short
     # branch distances. GETCHR consumes normalized values and delimiters.
     edit(work/"SYSINIT.ASM", rb"^TRYX:\n[ \t]*JMP[ \t]+BADOP[^\n]*\n", b"""TRYX:
         CMP AH,'J'
         JE JP_CFG
+        CMP AH,'K'
+        JNE JP_CFG_UNKNOWN
+        JMP JP_DICT_CFG
+JP_CFG_UNKNOWN:
         JMP BADOP
 JP_CFG:
         CMP AL,'O'
@@ -110,6 +114,49 @@ JP_CFG_BAD_LINE:
 JP_CFG_BAD_EOF:
         MOV DX,OFFSET BADOPM
         CALL PRINT
+        JMP ENDFILE
+JP_DICT_CFG:
+        ; GETCHR leaves ES:SI on the current byte. Preserve start
+        ; across GETCHR calls; count only the normalized first token.
+        MOV BX,SI
+        XOR DX,DX
+JP_DICT_LOOP:
+        CMP AL,10
+        JE JP_DICT_LF
+        OR AL,AL
+        JZ JP_DICT_TAIL
+        INC DX
+        CALL GETCHR
+        JNC JP_DICT_LOOP
+        JMP SHORT JP_DICT_EOF
+JP_DICT_TAIL:
+        CALL GETCHR
+        JC JP_DICT_EOF
+        CMP AL,10
+        JE JP_DICT_LF
+        CMP AL,13
+        JE JP_DICT_TAIL
+        CMP AL,9
+        JE JP_DICT_TAIL
+        CMP AL,' '
+        JE JP_DICT_TAIL
+        JMP BADOP
+JP_DICT_LF:
+        MOV SI,BX
+        MOV CX,DX
+        CALL FEP_SET_DICT
+        JNC JP_DICT_NEXT
+        JMP JP_CFG_BAD
+JP_DICT_NEXT:
+        CALL GETCHR
+        JMP CONFLP
+JP_DICT_EOF:
+        MOV SI,BX
+        MOV CX,DX
+        CALL FEP_SET_DICT
+        JNC JP_DICT_END
+        JMP JP_CFG_BAD_EOF
+JP_DICT_END:
         JMP ENDFILE
 """)
 

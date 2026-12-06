@@ -358,3 +358,13 @@ verify-japanese-skk checks its exact bytes. Floppy images are unchanged
 pending capacity checks. The guest still opens SKK.DIC only; FEPDICT,
 multiple-dictionary navigation and cross-drive cache handling remain
 unimplemented. No guest acceptance yet.
+
+### JP-5C-3 configurable dictionary volume
+
+CONFIG.SYS accepts FEPDICT=I:KANJI.DIC (optional root backslash), or
+any A: through I: root ASCII 8.3 name using letters, digits, _ and -.
+Without FEPDICT the boot-volume SKK.DIC remains the default. The driver
+uses the selected unit for native BPB validation, FAT and data reads.
+The same cache is invalidated on unit change and writes to that unit;
+floppy reopen checks remain. This is a single selectable dictionary
+prerequisite, not yet an ordered multi-dictionary list. No guest test.
