@@ -39,7 +39,14 @@ class JapaneseConsole(unittest.TestCase):
         self.assertIn("MOV AX,0E0FH",source)
         self.assertNotIn("MOV AL,37H",source)
         driver=(ROOT/"fm11/io/driver.asm").read_text()
-        self.assertIn("IF JAPANESE\n        CALL JP_OUT",driver)
+        # Check the Japanese CON branch, not the exact adjacency of
+        # conditional assembly and JP_OUT (FEP hooks may precede it).
+        branch=driver.split("JLOCAL17:",1)[1].split("CWSERIAL:",1)[0]
+        japanese=branch.split("IF JAPANESE",1)[1].split("ELSE",1)[0]
+        self.assertIn("CALL JP_OUT",japanese)
+        self.assertNotIn("CALL DWORD PTR CS:[HWOUT]",japanese)
+        self.assertIn("CALL DWORD PTR CS:[HWOUT]",branch.split("ELSE",1)[1])
+        self.assertLess(japanese.index("CALL FEP_HIDE"),japanese.index("CALL JP_OUT"))
         self.assertIn("CWSERIAL:\n        CALL DWORD PTR CS:[SOUT]",driver)
 if __name__=="__main__":
     unittest.main()
