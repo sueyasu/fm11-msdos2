@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from mk_skk_dictionary import parse, encode, lookup, reading, candidate, decode_page
+from mk_skk_dictionary import parse, encode, lookup, reading, candidate, decode_page, decode_entries, diagnostic_candidates, split_dictionary, decode_values
 
 class SKK(unittest.TestCase):
     def test_parse(self):
@@ -43,16 +43,54 @@ class SKK(unittest.TestCase):
         with self.assertRaises(ValueError):
             list(decode_page(leaf))
         leaf=bytearray(data[512:1024])
-        leaf[5]=25
+        leaf[7]=0xff
+        leaf[8]=0xff
         with self.assertRaises(ValueError):
             list(decode_page(leaf))
+
+    def test_large_candidate_list(self):
+        values=diagnostic_candidates()
+        key=reading("てすと")
+        entries={key:values,reading("あ"):[candidate("亜")]}
+        data=encode(entries)
+        self.assertEqual(decode_entries(data),entries)
+        self.assertEqual(lookup(data,key),values)
+        count,stream=split_dictionary(data)
+        record=next(r for i in range(1,count+1)
+                    for r in decode_page(data[i*512:(i+1)*512]) if r[0]==key)
+        _,n,start,end=record
+        self.assertEqual(n,300)
+        p=end
+        for expected in reversed(values):
+            size=stream[p-1]
+            p-=size+2
+            self.assertEqual(stream[p+1:p+1+size],expected)
+            self.assertEqual(stream[p],size)
+        self.assertEqual(p,start)
+        damaged=bytearray(stream)
+        damaged[end-1]^=1
+        with self.assertRaises(ValueError):
+            decode_values(damaged,n,start,end)
+
+    def test_record_crosses_sector(self):
+        # 127 four-byte records and a six-byte record beginning at 508.
+        values=diagnostic_candidates()[:127]+[candidate("漢字")]
+        key=reading("てすと")
+        data=encode({key:values})
+        count,stream=split_dictionary(data)
+        self.assertEqual(stream[508],4)
+        self.assertEqual(stream[513],4)
+        self.assertEqual(lookup(data,key),values)
 
     def test_guest_contract(self):
         s=(ROOT/"fm11/io/skk.inc").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()
         d=(ROOT/"fm11/io/driver.asm").read_text()
         self.assertIn("SKK_TAGS DW 64 DUP(0FFFFH)",s)
-        self.assertIn("SKK_CANDIDATES DB 200 DUP(0)",s)
+        self.assertIn("SKK_COUNT DW 0",s)
+        self.assertIn("SKK_INDEX DW 0",s)
+        self.assertIn("SKK_VALUE DB 24 DUP(0)",s)
+        self.assertIn("CALL SKK_MOVE",f)
         self.assertIn("CALL DWORD PTR CS:[HWREADRUN]",s)
         self.assertIn("CALL SKK_FAT_NEXT",s)
         self.assertIn("CALL SKK_CACHE_RESET",d)

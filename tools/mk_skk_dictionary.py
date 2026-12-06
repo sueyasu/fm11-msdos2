@@ -17,10 +17,10 @@ BLOBS = {
     "L": "87f846bd57174ed0968475c7015c520abf32558f",
 }
 PAGE = 512
-MAGIC = b"FM11SKK1"
+MAGIC = b"FM11SKK2"
 MAX_KEY = 12
 MAX_CANDIDATE = 24
-MAX_CANDIDATES = 8
+MAX_CANDIDATES = 65535
 
 def git_blob(data):
     return hashlib.sha1(b"blob "+str(len(data)).encode()+b"\0"+data).hexdigest()
@@ -66,22 +66,26 @@ def parse(source):
         values = entries.setdefault(key,[])
         for item in rest.split("/"):
             c = candidate(item.split(";",1)[0])
-            if c and c not in values and len(values)<MAX_CANDIDATES:
+            if c and c not in values:
                 values.append(c)
     return {k:v for k,v in entries.items() if v}
 
 def encode(entries):
-    # Page 0: magic, number of leaf pages (u16), SHA256 of leaves.
-    # Leaf: used byte count (u16 incl header); then sorted records.
-    # Record: key length, candidate count, key, (length, SJIS bytes)*.
+    # Leaf record: key length, count:u16, start/end page+offset, key.
+    # Candidate records: length, SJIS bytes, length (reverse traversal).
     pages=[]
     page=bytearray(b"\0\0")
+    stream=bytearray()
     for key,values in sorted(entries.items()):
         if not 1<=len(key)<=MAX_KEY or not 1<=len(values)<=MAX_CANDIDATES:
             raise ValueError("dictionary record limits")
-        record=bytes((len(key),len(values)))+key+b"".join(bytes((len(v),))+v for v in values)
-        if len(record)>PAGE-2:
-            raise ValueError("dictionary record exceeds page")
+        start=divmod(len(stream),PAGE)
+        for v in values:
+            if not 2<=len(v)<=MAX_CANDIDATE or len(v)%2:
+                raise ValueError("invalid candidate length")
+            stream.extend(bytes((len(v),))+v+bytes((len(v),)))
+        end=divmod(len(stream),PAGE)
+        record=struct.pack("<B5H",len(key),len(values),*start,*end)+key
         if len(page)+len(record)>PAGE:
             struct.pack_into("<H",page,0,len(page))
             pages.append(bytes(page).ljust(PAGE,b"\0"))
@@ -90,43 +94,72 @@ def encode(entries):
     if len(page)>2:
         struct.pack_into("<H",page,0,len(page))
         pages.append(bytes(page).ljust(PAGE,b"\0"))
-    if not pages or len(pages)>0x7fff:
+    total=1+len(pages)+(len(stream)+PAGE-1)//PAGE
+    if not pages or total>0x7fff:
         raise ValueError("invalid dictionary page count")
-    leaves=b"".join(pages)
-    return (MAGIC+struct.pack("<H",len(pages))+hashlib.sha256(leaves).digest()).ljust(PAGE,b"\0")+leaves
+    payload=b"".join(pages)+bytes(stream).ljust((total-1-len(pages))*PAGE,b"\0")
+    return (MAGIC+struct.pack("<HH",len(pages),total)+hashlib.sha256(payload).digest()).ljust(PAGE,b"\0")+payload
 
 def decode_page(page):
     used=struct.unpack_from("<H",page)[0]
-    if not 2<used<=PAGE:
+    if len(page)!=PAGE or not 2<used<=PAGE:
         raise ValueError("invalid leaf")
     p=2
     while p<used:
-        if p+2>used:
+        if p+11>used:
             raise ValueError("truncated record")
-        k,n=page[p:p+2]
-        p+=2
-        if not 1<=k<=MAX_KEY or not 1<=n<=MAX_CANDIDATES or p+k>used:
+        k,n,sp,so,ep,eo=struct.unpack_from("<B5H",page,p)
+        p+=11
+        if not 1<=k<=MAX_KEY or not n or p+k>used or so>=PAGE or eo>=PAGE:
             raise ValueError("invalid record")
         key=page[p:p+k]
         p+=k
-        values=[]
-        for _ in range(n):
-            if p>=used:
-                raise ValueError("truncated candidate")
-            size=page[p]
-            p+=1
-            if not 2<=size<=MAX_CANDIDATE or size%2 or p+size>used:
-                raise ValueError("invalid candidate")
-            values.append(page[p:p+size])
-            p+=size
-        yield key,values
+        start,end=sp*PAGE+so,ep*PAGE+eo
+        if start>=end:
+            raise ValueError("invalid candidate extent")
+        yield key,n,start,end
+
+def decode_values(stream,n,start,end):
+    if not 0<=start<end<=len(stream):
+        raise ValueError("invalid stream extent")
+    values=[]
+    p=start
+    for _ in range(n):
+        if p>=end:
+            raise ValueError("truncated candidate")
+        size=stream[p]
+        if not 2<=size<=MAX_CANDIDATE or size%2 or p+size+2>end:
+            raise ValueError("invalid candidate")
+        if stream[p+size+1]!=size:
+            raise ValueError("candidate footer mismatch")
+        values.append(stream[p+1:p+1+size])
+        p+=size+2
+    if p!=end:
+        raise ValueError("candidate count mismatch")
+    return values
+
+def split_dictionary(data):
+    if len(data)<PAGE or data[:8]!=MAGIC:
+        raise ValueError("invalid dictionary signature")
+    count,total=struct.unpack_from("<HH",data,8)
+    if not 1<=count<total-1 or total>0x7fff or len(data)!=total*PAGE:
+        raise ValueError("invalid dictionary extent")
+    if hashlib.sha256(data[PAGE:]).digest()!=data[12:44]:
+        raise ValueError("dictionary digest mismatch")
+    return count,data[(count+1)*PAGE:]
+
+def decode_entries(data):
+    count,stream=split_dictionary(data)
+    result={}
+    for i in range(1,count+1):
+        for k,n,start,end in decode_page(data[i*PAGE:(i+1)*PAGE]):
+            if k in result:
+                raise ValueError("duplicate dictionary entry")
+            result[k]=decode_values(stream,n,start,end)
+    return result
 
 def lookup(data,key):
-    if data[:8]!=MAGIC:
-        raise ValueError("invalid dictionary signature")
-    count=struct.unpack_from("<H",data,8)[0]
-    if len(data)!=(count+1)*PAGE:
-        raise ValueError("invalid dictionary extent")
+    count,stream=split_dictionary(data)
     lo,hi=1,count
     best=0
     while lo<=hi:
@@ -138,8 +171,15 @@ def lookup(data,key):
         else:
             hi=mid-1
     if best:
-        return dict(decode_page(data[best*PAGE:(best+1)*PAGE])).get(key,[])
+        for k,n,start,end in decode_page(data[best*PAGE:(best+1)*PAGE]):
+            if k==key:
+                return decode_values(stream,n,start,end)
     return []
+
+def diagnostic_candidates():
+    # Synthetic test reading: 300 distinct JIS level-1 kanji in row order.
+    return [(b"\x1b$B"+bytes((0x30+i//94,0x21+i%94))+b"\x1b(B").decode("iso2022_jp").encode("shift_jis")
+            for i in range(300)]
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
@@ -164,16 +204,11 @@ def main():
         data=encode(entries)
         # Verify every record using independent decoding, not binary search
         # for every entry (which would be unnecessarily expensive).
-        rebuilt={}
-        for pos in range(PAGE,len(data),PAGE):
-            for k,v in decode_page(data[pos:pos+PAGE]):
-                if k in rebuilt:
-                    raise ValueError("duplicate dictionary entry")
-                rebuilt[k]=v
+        rebuilt=decode_entries(data)
         if rebuilt!=entries:
             raise ValueError("dictionary round trip failed")
         (args.output/("SKK"+size+".DIC")).write_bytes(data)
-        print(f"SKK {size}: {len(entries)} readings, {len(data)} bytes, {len(data)//PAGE-1} leaves")
+        print(f"SKK {size}: {len(entries)} readings, {len(data)} bytes, {struct.unpack_from('<H',data,8)[0]} leaves")
 
 if __name__=="__main__":
     main()

@@ -316,3 +316,18 @@ Backspace in candidate mode also returns to reading. No match retains
 reading. No DOS API calls from CON. FEPSTATUS=OFF retains immediate kana.
 The normal build uses an original tiny fixture, full SKK images use
 build/images/ja-skk and verify-japanese-skk. No guest acceptance yet.
+
+## JP-5C-1: unlimited-by-buffer candidates
+
+FM11SKK2 replaces FM11SKK1; regenerate SKK.DIC. Leaf records contain a
+16-bit candidate count and start/end page/offset pairs into a packed
+candidate stream. Each candidate has a length prefix and suffix;
+records may cross 512-byte boundaries. Only the current candidate
+(up to 24 bytes) is resident. Space moves forward, Ctrl-P moves backward
+in candidate mode only, both wrap. Candidate index/count are 16-bit.
+The original test fixture includes the synthetic reading てすと (tesuto)
+with 300 JIS level-1 kanji, solely for boundary and wrap testing.
+On floppy, each candidate navigation reopens the dictionary and compares
+its stored header identity to the original. On HDD, this is required after
+a boot-volume DOS write invalidates the cache. The header comparison is
+not a runtime cryptographic verification of all dictionary data.

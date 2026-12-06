@@ -5,10 +5,23 @@ SKK_TAGS DW 64 DUP(0FFFFH)
 SKK_NAME DB 'SKK     DIC'
 SKK_KEYLEN DB 0
 SKK_KEY DB 12 DUP(0)
-SKK_COUNT DB 0
-SKK_INDEX DB 0
+SKK_COUNT DW 0
+SKK_INDEX DW 0
 SKK_MISS DB 0
-SKK_CANDIDATES DB 200 DUP(0) ; eight slots, length + 24 bytes
+SKK_VALUE_LEN DB 0
+SKK_VALUE DB 24 DUP(0)
+SKK_STREAM_BASE DW 0
+SKK_STREAM_PAGES DW 0
+SKK_START_PAGE DW 0
+SKK_START_OFF DW 0
+SKK_STOP_PAGE DW 0
+SKK_STOP_OFF DW 0
+SKK_PTR_PAGE DW 0
+SKK_PTR_OFF DW 0
+SKK_CUR_PAGE DW 0
+SKK_CUR_OFF DW 0
+SKK_ID DB 36 DUP(0)
+SKK_DIRTY DB 0
 SKK_FATS DW 0
 SKK_ROOT DW 0
 SKK_ROOT_END DW 0
@@ -26,12 +39,12 @@ SKK_HI DW 0
 SKK_MID DW 0
 SKK_BEST DW 0
 SKK_END DW 0
-SKK_N DB 0
+SKK_REC DW 0
 SKK_K DB 0
 SKK_CMP DB 0
-SKK_SAVE_N DB 0
 
 SKK_CACHE_RESET PROC NEAR
+        MOV BYTE PTR [SKK_DIRTY],1
         PUSH AX
         PUSH CX
         PUSH DI
@@ -232,16 +245,34 @@ SKK_J12:
         JE SKK_J13
         JMP NEAR PTR SKK_OPEN_BAD
 SKK_J13:
-        CMP WORD PTR ES:[DI+6],314BH
+        CMP WORD PTR ES:[DI+6],324BH
         JE SKK_J14
         JMP NEAR PTR SKK_OPEN_BAD
 SKK_J14:
         MOV AX,[SKK_FILE_PAGES]
-        DEC AX
-        CMP AX,ES:[DI+8]
+        CMP AX,ES:[DI+10]
         JE SKK_J15
         JMP NEAR PTR SKK_OPEN_BAD
 SKK_J15:
+        CMP AX,7FFFH
+        JBE SKK_HDR_SIZE
+        JMP NEAR PTR SKK_OPEN_BAD
+SKK_HDR_SIZE:
+        MOV AX,ES:[DI+8]
+        OR AX,AX
+        JNZ SKK_HDR_NONZERO
+        JMP NEAR PTR SKK_OPEN_BAD
+SKK_HDR_NONZERO:
+        MOV BX,AX
+        INC BX
+        CMP BX,[SKK_FILE_PAGES]
+        JB SKK_HDR_LEAVES
+        JMP NEAR PTR SKK_OPEN_BAD
+SKK_HDR_LEAVES:
+        MOV [SKK_STREAM_BASE],BX
+        MOV DX,[SKK_FILE_PAGES]
+        SUB DX,BX
+        MOV [SKK_STREAM_PAGES],DX
         CLC
         RET
 SKK_OPEN ENDP
@@ -429,42 +460,38 @@ SKK_LEAF_BAD:
         RET
 SKK_LEAF ENDP
 
-; Compare query with record at ES:DI; DI advances to candidate list.
-; SKK_CMP=-1/0/+1, SKK_N=candidate count. Bounds checked first.
+; Leaf record: key length, count (word), start/end page+offset,
+; then reading bytes. Save record offset for a matching entry.
 SKK_COMPARE PROC NEAR
         MOV AX,DI
-        ADD AX,2
+        ADD AX,11
         CMP AX,[SKK_END]
-        JBE SKK_J24
+        JBE SKK_C1_J1
         JMP NEAR PTR SKK_COMPARE_BAD
-SKK_J24:
-        MOV AX,ES:[DI]
+SKK_C1_J1:
+        MOV [SKK_REC],DI
+        XOR AX,AX
+        MOV AL,ES:[DI]
         CMP AL,1
-        JAE SKK_J25
+        JAE SKK_C1_J2
         JMP NEAR PTR SKK_COMPARE_BAD
-SKK_J25:
+SKK_C1_J2:
         CMP AL,12
-        JBE SKK_J26
+        JBE SKK_C1_J3
         JMP NEAR PTR SKK_COMPARE_BAD
-SKK_J26:
-        CMP AH,1
-        JAE SKK_J27
+SKK_C1_J3:
+        CMP WORD PTR ES:[DI+1],0
+        JNE SKK_C1_J4
         JMP NEAR PTR SKK_COMPARE_BAD
-SKK_J27:
-        CMP AH,8
-        JBE SKK_J28
-        JMP NEAR PTR SKK_COMPARE_BAD
-SKK_J28:
+SKK_C1_J4:
         MOV [SKK_K],AL
-        MOV [SKK_N],AH
-        ADD DI,2
-        XOR AH,AH
+        ADD DI,11
         MOV DX,DI
         ADD DX,AX
         CMP DX,[SKK_END]
-        JBE SKK_J29
+        JBE SKK_C1_J5
         JMP NEAR PTR SKK_COMPARE_BAD
-SKK_J29:
+SKK_C1_J5:
         XOR BX,BX
         XOR CX,CX
         MOV CL,[SKK_KEYLEN]
@@ -500,109 +527,346 @@ SKK_COMPARE_BAD:
         RET
 SKK_COMPARE ENDP
 
-; Check and skip each candidate. On an equal reading, copy to bounded
-; resident slots. Validate SJIS lead/trail and supported JIS row range.
-SKK_VALUES PROC NEAR
-        XOR BX,BX
-        MOV AL,[SKK_N]
-        MOV [SKK_SAVE_N],AL
-SKK_VALUE_LOOP:
-        CMP DI,[SKK_END]
-        JB SKK_J30
-        JMP NEAR PTR SKK_VALUE_BAD
-SKK_J30:
-        XOR CX,CX
-        MOV CL,ES:[DI]
-        INC DI
-        CMP CL,2
-        JAE SKK_J31
-        JMP NEAR PTR SKK_VALUE_BAD
-SKK_J31:
-        CMP CL,24
-        JBE SKK_J32
-        JMP NEAR PTR SKK_VALUE_BAD
-SKK_J32:
-        TEST CL,1
-        JZ SKK_J33
-        JMP NEAR PTR SKK_VALUE_BAD
-SKK_J33:
-        MOV AX,DI
-        ADD AX,CX
-        CMP AX,[SKK_END]
-        JBE SKK_J34
-        JMP NEAR PTR SKK_VALUE_BAD
-SKK_J34:
-        CMP BYTE PTR [SKK_CMP],0
-        JE SKK_J35
-        JMP NEAR PTR SKK_VALUE_SKIP
-SKK_J35:
-        MOV [SKK_CANDIDATES+BX],CL
-        MOV SI,DI
-        INC BX
-        PUSH CX
-SKK_VALUE_PAIR:
-        MOV AX,ES:[SI]
-        CMP AL,81H
-        JAE SKK_J36
-        JMP NEAR PTR SKK_VALUE_PAIR_BAD
-SKK_J36:
-        CMP AL,9FH
-        JBE SKK_VALUE_TRAIL
-        CMP AL,0E0H
-        JAE SKK_J37
-        JMP NEAR PTR SKK_VALUE_PAIR_BAD
-SKK_J37:
-        CMP AL,0EAH
-        JBE SKK_J38
-        JMP NEAR PTR SKK_VALUE_PAIR_BAD
-SKK_J38:
-        JNE SKK_VALUE_TRAIL
-        CMP AH,9FH
-        JB SKK_J39
-        JMP NEAR PTR SKK_VALUE_PAIR_BAD
-SKK_J39:
-SKK_VALUE_TRAIL:
-        CMP AH,40H
-        JAE SKK_J40
-        JMP NEAR PTR SKK_VALUE_PAIR_BAD
-SKK_J40:
-        CMP AH,0FCH
-        JBE SKK_J41
-        JMP NEAR PTR SKK_VALUE_PAIR_BAD
-SKK_J41:
-        CMP AH,7FH
-        JE SKK_VALUE_PAIR_BAD
-        MOV WORD PTR [SKK_CANDIDATES+BX],AX
-        ADD BX,2
-        ADD SI,2
-        SUB CX,2
-        JZ SKK_J42
-        JMP NEAR PTR SKK_VALUE_PAIR
-SKK_J42:
-        POP CX
-        ADD BX,24
-        SUB BX,CX
-SKK_VALUE_SKIP:
-        ADD DI,CX
-        DEC BYTE PTR [SKK_N]
-        JZ SKK_J43
-        JMP NEAR PTR SKK_VALUE_LOOP
-SKK_J43:
+; Load matched record's candidate extent. Offsets are relative to
+; the stream, not physical disk sectors; FAT mapping remains unchanged.
+SKK_EXTENT PROC NEAR
+        MOV DI,[SKK_REC]
+        MOV AX,ES:[DI+3]
+        CMP AX,[SKK_STREAM_PAGES]
+        JB SKK_C1_J6
+        JMP NEAR PTR SKK_EXTENT_BAD
+SKK_C1_J6:
+        MOV [SKK_START_PAGE],AX
+        MOV AX,ES:[DI+5]
+        CMP AX,512
+        JB SKK_C1_J7
+        JMP NEAR PTR SKK_EXTENT_BAD
+SKK_C1_J7:
+        MOV [SKK_START_OFF],AX
+        MOV AX,ES:[DI+7]
+        CMP AX,[SKK_STREAM_PAGES]
+        JBE SKK_C1_J8
+        JMP NEAR PTR SKK_EXTENT_BAD
+SKK_C1_J8:
+        MOV [SKK_STOP_PAGE],AX
+        MOV BX,ES:[DI+9]
+        CMP BX,512
+        JB SKK_C1_J9
+        JMP NEAR PTR SKK_EXTENT_BAD
+SKK_C1_J9:
+        CMP AX,[SKK_STREAM_PAGES]
+        JNE SKK_EXTENT_ORDER
+        OR BX,BX
+        JNZ SKK_EXTENT_BAD
+SKK_EXTENT_ORDER:
+        CMP AX,[SKK_START_PAGE]
+        JB SKK_EXTENT_BAD
+        JA SKK_EXTENT_OK
+        CMP BX,[SKK_START_OFF]
+        JBE SKK_EXTENT_BAD
+SKK_EXTENT_OK:
+        MOV [SKK_STOP_OFF],BX
+        MOV AX,ES:[DI+1]
+        MOV [SKK_COUNT],AX
+        CALL SKK_PTR_START
         CLC
         RET
-SKK_VALUE_PAIR_BAD:
-        POP CX
-SKK_VALUE_BAD:
+SKK_EXTENT_BAD:
         STC
         RET
-SKK_VALUES ENDP
+SKK_EXTENT ENDP
+
+SKK_PTR_START PROC NEAR
+        MOV AX,[SKK_START_PAGE]
+        MOV [SKK_PTR_PAGE],AX
+        MOV AX,[SKK_START_OFF]
+        MOV [SKK_PTR_OFF],AX
+        RET
+SKK_PTR_START ENDP
+
+; CF=1 if pointer is at or beyond the exclusive stop.
+SKK_PTR_LIMIT PROC NEAR
+        MOV AX,[SKK_PTR_PAGE]
+        CMP AX,[SKK_STOP_PAGE]
+        JB SKK_PTR_BEFORE
+        JA SKK_PTR_AFTER
+        MOV AX,[SKK_PTR_OFF]
+        CMP AX,[SKK_STOP_OFF]
+        JB SKK_PTR_BEFORE
+SKK_PTR_AFTER:
+        STC
+        RET
+SKK_PTR_BEFORE:
+        CLC
+        RET
+SKK_PTR_LIMIT ENDP
+
+; Get one stream byte, advance pointer. Preserve all but AX/flags.
+; File pages may cross clusters; SKK_FILE_PAGE uses the existing cache.
+SKK_BYTE PROC NEAR
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+        PUSH DI
+        PUSH ES
+        CALL SKK_PTR_LIMIT
+        JC SKK_BYTE_DONE
+        MOV AX,[SKK_PTR_PAGE]
+        ADD AX,[SKK_STREAM_BASE]
+        CALL SKK_FILE_PAGE
+        JC SKK_BYTE_DONE
+        ADD DI,[SKK_PTR_OFF]
+        MOV AL,ES:[DI]
+        INC WORD PTR [SKK_PTR_OFF]
+        CMP WORD PTR [SKK_PTR_OFF],512
+        JB SKK_BYTE_OK
+        MOV WORD PTR [SKK_PTR_OFF],0
+        INC WORD PTR [SKK_PTR_PAGE]
+SKK_BYTE_OK:
+        CLC
+SKK_BYTE_DONE:
+        POP ES
+        POP DI
+        POP SI
+        POP DX
+        POP CX
+        POP BX
+        RET
+SKK_BYTE ENDP
+
+; Subtract AX (1..26) bytes from pointer, check lower bound.
+SKK_PTR_SUB PROC NEAR
+        CMP [SKK_PTR_OFF],AX
+        JAE SKK_SUB_OFFSET
+        CMP WORD PTR [SKK_PTR_PAGE],0
+        JE SKK_SUB_BAD
+        DEC WORD PTR [SKK_PTR_PAGE]
+        ADD WORD PTR [SKK_PTR_OFF],512
+SKK_SUB_OFFSET:
+        SUB [SKK_PTR_OFF],AX
+        MOV AX,[SKK_PTR_PAGE]
+        CMP AX,[SKK_START_PAGE]
+        JB SKK_SUB_BAD
+        JA SKK_SUB_OK
+        MOV AX,[SKK_PTR_OFF]
+        CMP AX,[SKK_START_OFF]
+        JB SKK_SUB_BAD
+SKK_SUB_OK:
+        CLC
+        RET
+SKK_SUB_BAD:
+        STC
+        RET
+SKK_PTR_SUB ENDP
+
+; Validate candidate size (even 2..24).
+SKK_SIZE PROC NEAR
+        CMP AL,2
+        JB SKK_SIZE_BAD
+        CMP AL,24
+        JA SKK_SIZE_BAD
+        TEST AL,1
+        JNZ SKK_SIZE_BAD
+        CLC
+        RET
+SKK_SIZE_BAD:
+        STC
+        RET
+SKK_SIZE ENDP
+
+; Load one candidate at pointer and advance to its successor.
+; Validate fullwidth Shift-JIS, footer and list end before publication.
+SKK_LOAD PROC NEAR
+        MOV AX,[SKK_PTR_PAGE]
+        MOV [SKK_CUR_PAGE],AX
+        MOV AX,[SKK_PTR_OFF]
+        MOV [SKK_CUR_OFF],AX
+        CALL SKK_BYTE
+        JNC SKK_C1_J10
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J10:
+        CALL SKK_SIZE
+        JNC SKK_C1_J11
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J11:
+        MOV [SKK_VALUE_LEN],AL
+        XOR CX,CX
+        MOV CL,AL
+        XOR BX,BX
+SKK_LOAD_PAIR:
+        CALL SKK_BYTE
+        JNC SKK_C1_J12
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J12:
+        MOV [SKK_VALUE+BX],AL
+        CALL SKK_BYTE
+        JNC SKK_C1_J13
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J13:
+        MOV AH,AL
+        MOV AL,[SKK_VALUE+BX]
+        CMP AL,81H
+        JAE SKK_C1_J14
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J14:
+        CMP AL,9FH
+        JBE SKK_LOAD_TRAIL
+        CMP AL,0E0H
+        JAE SKK_C1_J15
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J15:
+        CMP AL,0EAH
+        JBE SKK_C1_J16
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J16:
+        JNE SKK_LOAD_TRAIL
+        CMP AH,9FH
+        JB SKK_C1_J17
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J17:
+SKK_LOAD_TRAIL:
+        CMP AH,40H
+        JAE SKK_C1_J18
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J18:
+        CMP AH,0FCH
+        JBE SKK_C1_J19
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J19:
+        CMP AH,7FH
+        JNE SKK_C1_J20
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J20:
+        MOV [SKK_VALUE+BX+1],AH
+        ADD BX,2
+        SUB CX,2
+        JZ SKK_C1_J21
+        JMP NEAR PTR SKK_LOAD_PAIR
+SKK_C1_J21:
+        CALL SKK_BYTE
+        JNC SKK_C1_J22
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J22:
+        CMP AL,[SKK_VALUE_LEN]
+        JE SKK_C1_J23
+        JMP NEAR PTR SKK_LOAD_BAD
+SKK_C1_J23:
+        MOV AX,[SKK_INDEX]
+        INC AX
+        CMP AX,[SKK_COUNT]
+        JE SKK_LOAD_LAST
+        CALL SKK_PTR_LIMIT
+        JC SKK_LOAD_BAD
+        CLC
+        RET
+SKK_LOAD_LAST:
+        MOV AX,[SKK_PTR_PAGE]
+        CMP AX,[SKK_STOP_PAGE]
+        JNE SKK_LOAD_BAD
+        MOV AX,[SKK_PTR_OFF]
+        CMP AX,[SKK_STOP_OFF]
+        JNE SKK_LOAD_BAD
+        CLC
+        RET
+SKK_LOAD_BAD:
+        STC
+        RET
+SKK_LOAD ENDP
+
+; On floppy, reopen and compare header on each navigation. On HDD,
+; reopen after a DOS write invalidates the cache. Same dictionary may
+; have moved to a different FAT chain. Keep current candidate on RAM only.
+SKK_REOPEN PROC NEAR
+        CMP BYTE PTR [BOOTUNIT],8
+        JNE SKK_REOPEN_READ
+        CMP BYTE PTR [SKK_DIRTY],0
+        JNE SKK_REOPEN_READ
+        CLC
+        RET
+SKK_REOPEN_READ:
+        CALL SKK_OPEN
+        JC SKK_REOPEN_BAD
+        ADD DI,8
+        MOV SI,OFFSET SKK_ID
+        MOV CX,36
+        CLD
+        REPE CMPSB
+        JNE SKK_REOPEN_BAD
+        MOV BYTE PTR [SKK_DIRTY],0
+        CLC
+        RET
+SKK_REOPEN_BAD:
+        STC
+        RET
+SKK_REOPEN ENDP
+
+; AL=0 next, nonzero previous. Only the current candidate is resident.
+SKK_MOVE PROC NEAR
+        PUSH ES
+        PUSH AX
+        CALL SKK_REOPEN
+        POP AX
+        JNC SKK_C1_J24
+        JMP NEAR PTR SKK_MOVE_BAD
+SKK_C1_J24:
+        OR AL,AL
+        JNZ SKK_MOVE_PREV
+        INC WORD PTR [SKK_INDEX]
+        MOV AX,[SKK_INDEX]
+        CMP AX,[SKK_COUNT]
+        JAE SKK_C1_J25
+        JMP NEAR PTR SKK_MOVE_LOAD
+SKK_C1_J25:
+        MOV WORD PTR [SKK_INDEX],0
+        CALL SKK_PTR_START
+        JMP NEAR PTR SKK_MOVE_LOAD
+SKK_MOVE_PREV:
+        CMP WORD PTR [SKK_INDEX],0
+        JNE SKK_MOVE_BACK
+        MOV AX,[SKK_COUNT]
+        DEC AX
+        MOV [SKK_INDEX],AX
+        MOV AX,[SKK_STOP_PAGE]
+        MOV [SKK_PTR_PAGE],AX
+        MOV AX,[SKK_STOP_OFF]
+        MOV [SKK_PTR_OFF],AX
+        JMP NEAR PTR SKK_MOVE_FOOTER
+SKK_MOVE_BACK:
+        DEC WORD PTR [SKK_INDEX]
+        MOV AX,[SKK_CUR_PAGE]
+        MOV [SKK_PTR_PAGE],AX
+        MOV AX,[SKK_CUR_OFF]
+        MOV [SKK_PTR_OFF],AX
+SKK_MOVE_FOOTER:
+        MOV AX,1
+        CALL SKK_PTR_SUB
+        JC SKK_MOVE_BAD
+        CALL SKK_BYTE
+        JC SKK_MOVE_BAD
+        CALL SKK_SIZE
+        JC SKK_MOVE_BAD
+        XOR AH,AH
+        ADD AX,2
+        CALL SKK_PTR_SUB
+        JC SKK_MOVE_BAD
+SKK_MOVE_LOAD:
+        CALL SKK_LOAD
+        JNC SKK_MOVE_DONE
+SKK_MOVE_BAD:
+        CALL SKK_CANCEL
+        MOV BYTE PTR [SKK_MISS],1
+SKK_MOVE_DONE:
+        POP ES
+        RET
+SKK_MOVE ENDP
 
 ; Binary search first reading of each leaf, then scan that leaf.
 ; ES must be restored for the caller's original DOS request.
 SKK_LOOKUP PROC NEAR
         PUSH ES
-        MOV BYTE PTR [SKK_COUNT],0
-        MOV BYTE PTR [SKK_INDEX],0
+        MOV WORD PTR [SKK_COUNT],0
+        MOV WORD PTR [SKK_INDEX],0
         MOV BYTE PTR [SKK_MISS],1
         CALL SKK_READING
         JNC SKK_J44
@@ -612,8 +876,18 @@ SKK_J44:
         JNC SKK_J45
         JMP NEAR PTR SKK_LOOKUP_DONE
 SKK_J45:
-        MOV WORD PTR [SKK_LO],1
         MOV [SKK_HI],AX
+        ADD DI,8
+        XOR BX,BX
+        MOV CX,36
+SKK_SAVE_ID:
+        MOV AL,ES:[DI]
+        MOV [SKK_ID+BX],AL
+        INC DI
+        INC BX
+        LOOP SKK_SAVE_ID
+        MOV BYTE PTR [SKK_DIRTY],0
+        MOV WORD PTR [SKK_LO],1
         MOV WORD PTR [SKK_BEST],0
 SKK_SEARCH:
         MOV AX,[SKK_LO]
@@ -666,15 +940,17 @@ SKK_ERR_J5:
         JNE SKK_ERR_J6
         JMP NEAR PTR SKK_LOOKUP_DONE
 SKK_ERR_J6:
-        CALL SKK_VALUES
-        JNC SKK_ERR_J7
-        JMP NEAR PTR SKK_LOOKUP_DONE
-SKK_ERR_J7:
         CMP BYTE PTR [SKK_CMP],0
         JNE SKK_SCAN
-        MOV AL,[SKK_SAVE_N]
-        MOV [SKK_COUNT],AL
+        CALL SKK_EXTENT
+        JC SKK_LOOKUP_FAIL
+        CALL SKK_LOAD
+        JC SKK_LOOKUP_FAIL
         MOV BYTE PTR [SKK_MISS],0
+        JMP NEAR PTR SKK_LOOKUP_DONE
+SKK_LOOKUP_FAIL:
+        CALL SKK_CANCEL
+        MOV BYTE PTR [SKK_MISS],1
 SKK_LOOKUP_DONE:
         POP ES
         RET
@@ -682,27 +958,23 @@ SKK_LOOKUP ENDP
 
 ; SI=candidate bytes, CX=length. Caller guarantees SKK_COUNT nonzero.
 SKK_SELECTED PROC NEAR
-        MOV AL,[SKK_INDEX]
-        MOV AH,25
-        MUL AH
-        MOV SI,AX
-        ADD SI,OFFSET SKK_CANDIDATES
+        MOV SI,OFFSET SKK_VALUE
         XOR CX,CX
-        MOV CL,[SI]
-        INC SI
+        MOV CL,[SKK_VALUE_LEN]
         RET
 SKK_SELECTED ENDP
 
 SKK_CANCEL PROC NEAR
-        MOV BYTE PTR [SKK_COUNT],0
-        MOV BYTE PTR [SKK_INDEX],0
+        MOV WORD PTR [SKK_COUNT],0
+        MOV WORD PTR [SKK_INDEX],0
         MOV BYTE PTR [SKK_MISS],0
+        MOV BYTE PTR [SKK_VALUE_LEN],0
         RET
 SKK_CANCEL ENDP
 
 ; Replace the reading only at commit, not when cycling candidates.
 SKK_ACCEPT PROC NEAR
-        CMP BYTE PTR [SKK_COUNT],0
+        CMP WORD PTR [SKK_COUNT],0
         JE SKK_ACCEPT_DONE
         CALL SKK_SELECTED
         MOV [FEP_COMP_LEN],CL

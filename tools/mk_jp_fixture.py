@@ -45,12 +45,14 @@ def main():
         size={"2d":"S","2hd":"M","hdd":"L"}[a.media]
         dictionary=(ROOT/"build/skk"/("SKK"+size+".DIC")).read_bytes()
     else:
-        from mk_skk_dictionary import encode, reading, candidate
+        from mk_skk_dictionary import encode, reading, candidate, diagnostic_candidates
         # Original small fixture, no copied SKK data.
-        dictionary=encode({reading(k):[candidate(v) for v in values] for k,values in
+        entries={reading(k):[candidate(v) for v in values] for k,values in
                            {"にほんご":["日本語"],"かんじ":["漢字","感じ","幹事"],
                             "へんかん":["変換"],"じしょ":["辞書"],
-                            "きょう":["今日","京"],"がっこう":["学校"]}.items()})
+                            "きょう":["今日","京"],"がっこう":["学校"]}.items()}
+        entries[reading("てすと")]=diagnostic_candidates()
+        dictionary=encode(entries)
     (system/(("SKK-real-" if a.skk else "SKK-")+a.media+".DIC")).write_bytes(dictionary)
     opts["utilities"].append(("SKK.DIC",dictionary))
     raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)

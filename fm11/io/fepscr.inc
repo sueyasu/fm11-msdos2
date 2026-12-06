@@ -22,7 +22,7 @@ FEP_LABEL2 DB 0,24,9,24,7,20
            DB 47H,25H,7,2BH,47H,25H,7,4AH,7,']'
 FEP_HELP DB 52,24,64,24,7,13,'Ctrl+\ : mode'
 FEP_EDIT_HELP DB 43,24,69,24,7,27,'Space:Conv Enter:OK Esc:Del'
-FEP_CAND_HELP DB 43,24,74,24,7,32,'1/1 Space:Next Enter:OK Esc:Back'
+FEP_CAND_HELP DB 43,24,76,24,7,34,'00000/00000 Sp:Next ^P:Prev Ent:OK'
 FEP_MISS_HELP DB 43,24,67,24,7,25,'No match Enter:OK Esc:Del'
 FEP_EDIT_RECT DB 12,24,12,24,7,0
 FEP_EDIT_DATA DB 56 DUP(0)
@@ -167,14 +167,15 @@ FEP_DRAW_OK3:
         JE FEP_DRAW_HELP
         CALL FEP_EDIT_DRAW
         MOV SI,OFFSET FEP_EDIT_HELP
-        CMP BYTE PTR [SKK_COUNT],0
+        CMP WORD PTR [SKK_COUNT],0
         JE FEP_DRAW_MISS
-        MOV AL,[SKK_INDEX]
-        ADD AL,'1'
-        MOV [FEP_CAND_HELP+6],AL
-        MOV AL,[SKK_COUNT]
-        ADD AL,'0'
-        MOV [FEP_CAND_HELP+8],AL
+        MOV AX,[SKK_INDEX]
+        INC AX
+        MOV SI,OFFSET FEP_CAND_HELP+6
+        CALL FEP_DECIMAL
+        MOV AX,[SKK_COUNT]
+        MOV SI,OFFSET FEP_CAND_HELP+12
+        CALL FEP_DECIMAL
         MOV SI,OFFSET FEP_CAND_HELP
         JMP SHORT FEP_DRAW_HELP
 FEP_DRAW_MISS:
@@ -225,14 +226,14 @@ FEP_STATUS_DRAW ENDP
 
 
 ; Display composition and incomplete roman prefix as 09h records.
-; Candidate bytes are validated by SKK_VALUES; ordinary reading is kana/ASCII.
+; Candidate bytes are validated by SKK_LOAD; ordinary reading is kana/ASCII.
 ; Each byte consumes one text cell. No normal CON output or cursor move.
 FEP_EDIT_DRAW PROC NEAR
         PUSH DI
         MOV SI,OFFSET FEP_COMP
         XOR CX,CX
         MOV CL,[FEP_COMP_LEN]
-        CMP BYTE PTR [SKK_COUNT],0
+        CMP WORD PTR [SKK_COUNT],0
         JE FEP_EDIT_SOURCE
         CALL SKK_SELECTED
 FEP_EDIT_SOURCE:
@@ -314,3 +315,37 @@ FEP_EDIT_DONE:
         POP DI
         RET
 FEP_EDIT_DRAW ENDP
+
+; Write five unsigned decimal digits right aligned (space padding).
+; AX=value, DS:SI=destination; preserve DI/ES and all other registers.
+FEP_DECIMAL PROC NEAR
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        PUSH SI
+        ADD SI,4
+        MOV BX,10
+        MOV CX,5
+FEP_DEC_DIGIT:
+        XOR DX,DX
+        DIV BX
+        ADD DL,'0'
+        MOV [SI],DL
+        DEC SI
+        DEC CX
+        JZ FEP_DEC_DONE
+        OR AX,AX
+        JNZ FEP_DEC_DIGIT
+FEP_DEC_PAD:
+        MOV BYTE PTR [SI],' '
+        DEC SI
+        LOOP FEP_DEC_PAD
+FEP_DEC_DONE:
+        POP SI
+        POP DX
+        POP CX
+        POP BX
+        POP AX
+        RET
+FEP_DECIMAL ENDP

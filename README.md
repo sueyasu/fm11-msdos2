@@ -100,3 +100,6 @@ IO.SYSは16 KiB（非圧縮）、予約領域は73論理セクタです。英語
 
 ### SKK辞書によるかな漢字変換（JP-5B）
 通常の make japanese は独自の小規模テスト辞書を収録します。実際のSKK辞書を使う場合は make japanese-skk を実行してください。固定リビジョンの辞書を取得し、2DにはS、2HDにはM、HDDにはLを変換して収録します。生成先は build/images/ja-skk/、検証は make verify-japanese-skk です。辞書は起動ドライブの SKK.DIC から検索します。SYS/FORMAT /Sでは辞書は転送しないので、必要に応じてCOPYしてください。送り仮名なしの単語変換を対象とし、連文節変換は未実装です。SKK辞書のライセンスはGPL-2.0-or-laterです（docs/licenses.md）。
+
+### 多候補変換（JP-5C-1）
+候補数と番号は16ビット化しました。Spaceで次候補、変換候補表示中のCtrl+Pで前候補、Enterで確定、Escで読みへ戻ります。辞書形式はFM11SKK2に変更したので旧SKK.DICは再生成が必要です。通常の試験辞書に「てすと」（300候補、変換能力ではなく動作確認用）を収録します。
