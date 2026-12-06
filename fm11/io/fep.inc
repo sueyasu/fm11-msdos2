@@ -89,6 +89,14 @@ FEP_IN_LOCAL3:
         CALL FEP_FEED
         RET
 FEP_INPUT_KANA:
+        CMP AL,'q'              ; SKK: commit reading as katakana
+        JNE FEP_INPUT_NOT_Q
+        JMP FEP_INPUT_KATA
+FEP_INPUT_NOT_Q:
+        CMP AL,'l'              ; SKK: return to ASCII
+        JNE FEP_INPUT_NOT_L
+        JMP FEP_INPUT_LATIN
+FEP_INPUT_NOT_L:
         CMP AL,1BH
         JNE FEP_IN_LOCAL4
         JMP FEP_INPUT_ESC
@@ -214,6 +222,23 @@ FEP_CONVERT_HAVE:
         JNE FEP_CONVERT_DRAW
         CALL SKK_LOOKUP
         JMP FEP_INPUT_DRAW
+FEP_INPUT_KATA:
+        ; Use the original reading even if a kanji candidate is selected.
+        CALL SKK_CANCEL
+        CALL FEP_FLUSH_ROM
+        ; If the pending prefix would overflow composition, commit
+        ; first, then transform the resulting queue in place instead.
+        CALL FEP_COMMIT_PREFIX
+        XOR SI,SI
+        XOR CX,CX
+        MOV CL,[FEP_COUNT]
+        CALL FEP_KATA_QUEUE
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_LATIN:
+        CALL FEP_FLUSH_ROM
+        CALL FEP_COMMIT_PREFIX
+        MOV BYTE PTR [FEP_MODE],0
+        JMP FEP_INPUT_DRAW
 FEP_INPUT_CONFIRM:
         MOV AL,[FEP_COMP_LEN]
         OR AL,[FEP_LEN]
@@ -321,7 +346,7 @@ FEP_FEED PROC NEAR
 FEP_SWITCH_OK:
         CALL FEP_FLUSH_ROM
         INC BYTE PTR [FEP_MODE]
-        CMP BYTE PTR [FEP_MODE],3
+        CMP BYTE PTR [FEP_MODE],2
         JB FEP_FEED_DONE
         MOV BYTE PTR [FEP_MODE],0
 FEP_FEED_DONE:
@@ -331,6 +356,12 @@ FEP_NOT_SWITCH:
         JNE FEP_MODE_ON
         JMP FEP_LITERAL
 FEP_MODE_ON:
+        CMP AL,'l'
+        JNE FEP_FEED_NOT_L
+        CALL FEP_FLUSH_ROM
+        MOV BYTE PTR [FEP_MODE],0
+        RET
+FEP_FEED_NOT_L:
         CMP AL,3                ; Ctrl-C cancels pending input
         JE FEP_CANCEL
         CMP AL,18H              ; Ctrl-X
@@ -534,31 +565,60 @@ FEP_N PROC NEAR
         RET
 FEP_N ENDP
 
-; AL=1-based kana index, convert to hiragana or katakana SJIS.
-; 83 40..96 skips 7F. Both bytes staged before next peek.
+; AL=1-based kana index; always stage hiragana SJIS.
 FEP_KANA PROC NEAR
         PUSH AX
         MOV AH,AL
-        CMP BYTE PTR [FEP_MODE],2
-        JE FEP_KATA
         MOV AL,82H
         CALL FEP_PUT
         MOV AL,AH
         ADD AL,9EH
-        JMP SHORT FEP_KANA_TAIL
-FEP_KATA:
-        MOV AL,83H
-        CALL FEP_PUT
-        MOV AL,AH
-        ADD AL,3FH
-        CMP AL,7FH
-        JB FEP_KANA_TAIL
-        INC AL
-FEP_KANA_TAIL:
         CALL FEP_PUT
         POP AX
         RET
 FEP_KANA ENDP
+
+; SI=0, CX=committed queue length. Convert only complete hiragana
+; pairs; leave punctuation, ASCII and other DBCS pairs unchanged.
+; Skip trail bytes of every DBCS pair even if they resemble a lead.
+FEP_KATA_QUEUE PROC NEAR
+        JCXZ FEP_KATA_DONE
+FEP_KATA_SCAN:
+        MOV AL,[FEP_QUEUE+SI]
+        CMP AL,81H
+        JB FEP_KATA_SINGLE
+        CMP AL,9FH
+        JBE FEP_KATA_PAIR
+        CMP AL,0E0H
+        JB FEP_KATA_SINGLE
+        CMP AL,0EFH
+        JA FEP_KATA_SINGLE
+FEP_KATA_PAIR:
+        CMP CX,2
+        JB FEP_KATA_DONE
+        CMP AL,82H
+        JNE FEP_KATA_SKIP
+        MOV AL,[FEP_QUEUE+SI+1]
+        CMP AL,9FH
+        JB FEP_KATA_SKIP
+        CMP AL,0F1H
+        JA FEP_KATA_SKIP
+        SUB AL,5FH
+        CMP AL,7FH
+        JB FEP_KATA_STORE
+        INC AL
+FEP_KATA_STORE:
+        MOV BYTE PTR [FEP_QUEUE+SI],83H
+        MOV [FEP_QUEUE+SI+1],AL
+FEP_KATA_SKIP:
+        INC SI
+        DEC CX
+FEP_KATA_SINGLE:
+        INC SI
+        LOOP FEP_KATA_SCAN
+FEP_KATA_DONE:
+        RET
+FEP_KATA_QUEUE ENDP
 
 ; Queue starts empty per input key. Maximum 8 bytes (4 prefix bytes,
 ; plus at most two kana); 40 bytes reserved for composition commit.

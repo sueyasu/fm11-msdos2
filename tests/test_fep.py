@@ -62,6 +62,21 @@ class Fep(unittest.TestCase):
                         ("n'a","んあ"),("kanpai","かんぱい"),
                         ("k\bsa","さ"),("xyz!","xyz!"),("n\n","ん\n")]:
             self.assertEqual(convert(src),dst)
+    def test_two_modes_and_katakana(self):
+        source=(ROOT/"fm11/io/fep.inc").read_text()
+        screen=(ROOT/"fm11/io/fepscr.inc").read_text()
+        self.assertIn("CMP BYTE PTR [FEP_MODE],2",source)
+        self.assertNotIn("FEP_LABEL2",screen)
+        self.assertIn("CMP AL,'q'",source)
+        self.assertIn("CMP AL,'l'",source)
+        self.assertIn("CALL FEP_KATA_QUEUE",source)
+        for trail in range(0x9f,0xf2):
+            converted=trail-0x5f
+            if converted>=0x7f:
+                converted+=1
+            self.assertEqual(bytes((0x83,converted)).decode("shift_jis"),
+                             chr(ord(bytes((0x82,trail)).decode("shift_jis"))+0x60))
+
     def test_fifo_selector_on_every_retry(self):
         # FEP_FEED may leave SI pointing at any table row. The retry
         # loop must reselect CON, not index IRQHEAD/IRQTAIL by that SI.

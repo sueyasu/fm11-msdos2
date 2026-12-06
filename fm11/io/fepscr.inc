@@ -11,21 +11,18 @@ FEP_BLUE DB 1,0,0,0,1,80H,2,7FH,1,8FH,2
 FEP_ATTRSEQ DB 1BH,'G',7
 
 ; Counted 09h payloads. JIS characters occupy two cell records.
-; [英数] / [ひらがな] / [カタカナ], followed by composition and candidate information.
+; [英数] / [ひらがな], followed by composition and candidate information.
 FEP_LABEL0 DB 0,24,5,24,7,12
            DB 7,'[',47H,31H,7,51H,47H,3FH,7,74H,7,']'
 FEP_LABEL1 DB 0,24,9,24,7,20
            DB 7,'[',47H,24H,7,52H,47H,24H,7,69H
            DB 47H,24H,7,2CH,47H,24H,7,4AH,7,']'
-FEP_LABEL2 DB 0,24,9,24,7,20
-           DB 7,'[',47H,25H,7,2BH,47H,25H,7,3FH
-           DB 47H,25H,7,2BH,47H,25H,7,4AH,7,']'
 FEP_CAND_COUNT DB 43,24,53,24,7,11,'00000/00000'
 FEP_DICT_FIELD DB 66,24,79,24,7,14,14 DUP(20H)
 FEP_MISS_TEXT DB 43,24,50,24,7,8,'No match'
 FEP_EDIT_RECT DB 12,24,12,24,7,0
 FEP_EDIT_DATA DB 56 DUP(0)
-FEP_LABELS DW OFFSET FEP_LABEL0,OFFSET FEP_LABEL1,OFFSET FEP_LABEL2
+FEP_LABELS DW OFFSET FEP_LABEL0,OFFSET FEP_LABEL1
 
 PUBLIC FEP_SET_STATUS,FEP_BOOT_STATUS
 FEP_SET_STATUS PROC FAR

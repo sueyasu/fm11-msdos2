@@ -418,3 +418,16 @@ FD free-space floor, image generation fails rather than silently reducing
 coverage. The independently authored ja fixtures retain both dictionaries
 for regression testing. Verification checks exact generated dictionary bytes,
 CONFIG.SYS, FAT layout and the free-space floor. No guest code changes.
+
+## JP-5C-4 SKK-style keyboard operation (initial step)
+
+JP-5C-3 is accepted by the maintainer. Ctrl-backslash now toggles only
+ASCII and hiragana; the permanent katakana mode and label are removed.
+In composition mode, lowercase q commits the original reading as
+fullwidth katakana, even during kanji candidate selection. It does not
+change the mode. Lowercase l commits pending input and switches to ASCII.
+When FEPSTATUS=OFF the immediate-kana path supports the two-mode toggle
+and l, but has no editable reading for q conversion. Space, Ctrl-P,
+Enter, Esc, dictionary order and one-row display are unchanged. This is
+an initial keyboard step, not full SKK compatibility: uppercase conversion
+start, okuri-ari and other SKK commands remain pending. Guest test pending.
