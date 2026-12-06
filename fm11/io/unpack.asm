@@ -114,6 +114,5 @@ boot_bad:
 
 stub_end:
 packed_end equ stub_end+PACKED_SIZE
-%if packed_end > 0x1800
-    %error Packed IO image exceeds driver slot
-%endif
+; The actual label value is assembly-time, not preprocessor-time.
+; build_io.py checks len(stub)+len(packed) against the fixed slot.
