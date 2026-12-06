@@ -385,3 +385,12 @@ Floppy media revalidation and the shared sector cache are unchanged. Test fixtur
 KANJI.DIC overlaps かんじ (漢字, 監事) and adds こう (工, 校).
 Real and fixture images include KANJI.DIC on HDD and on floppies when
 at least 16 KiB of data area remains. Guest and MASM checks pending.
+
+### Status line layout
+
+Keep exactly one reserved row (physical row 24). Remove all keyboard
+operation guides, including the ASCII-mode Ctrl-backslash hint. During
+candidate selection show dictionary-local index/count at columns 43-53
+and the right-aligned drive and 8.3 name at columns 66-79 (zero-based).
+Otherwise leave these fields blank, except No match when appropriate.
+The mode label, composition and keyboard behavior remain unchanged.

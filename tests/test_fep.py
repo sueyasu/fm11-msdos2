@@ -102,6 +102,10 @@ class Fep(unittest.TestCase):
         h=(ROOT/"fm11/io/hardware.asm").read_text()
         self.assertIn("FEP_REGION DB 7,80,25,0,24,1,0",s)
         self.assertIn("FEP_STATUS DB 1",s)
+        self.assertIn("FEP_CAND_COUNT DB 43,24,53,24,7,11",s)
+        self.assertIn("FEP_DICT_FIELD DB 66,24,79,24,7,14",s)
+        for guide in ("Ctrl+", "Space:Conv", "Enter:OK", "Sp ^P Ent", "Esc:Del"):
+            self.assertNotIn(guide,s)
         self.assertNotIn("FEP_CURSOR PROC",s)
         self.assertIn("FEP_BLUE DB 1,0,0,0,1,80H,2,7FH,1,8FH,2",s)
         self.assertIn("CALL FEP_BOOT_STATUS",p)

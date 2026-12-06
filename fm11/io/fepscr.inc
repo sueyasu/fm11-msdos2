@@ -11,7 +11,7 @@ FEP_BLUE DB 1,0,0,0,1,80H,2,7FH,1,8FH,2
 FEP_ATTRSEQ DB 1BH,'G',7
 
 ; Counted 09h payloads. JIS characters occupy two cell records.
-; [英数] / [ひらがな] / [カタカナ], followed by ASCII help.
+; [英数] / [ひらがな] / [カタカナ], followed by composition and candidate information.
 FEP_LABEL0 DB 0,24,5,24,7,12
            DB 7,'[',47H,31H,7,51H,47H,3FH,7,74H,7,']'
 FEP_LABEL1 DB 0,24,9,24,7,20
@@ -20,10 +20,9 @@ FEP_LABEL1 DB 0,24,9,24,7,20
 FEP_LABEL2 DB 0,24,9,24,7,20
            DB 7,'[',47H,25H,7,2BH,47H,25H,7,3FH
            DB 47H,25H,7,2BH,47H,25H,7,4AH,7,']'
-FEP_HELP DB 52,24,64,24,7,13,'Ctrl+\ : mode'
-FEP_EDIT_HELP DB 43,24,69,24,7,27,'Space:Conv Enter:OK Esc:Del'
-FEP_CAND_HELP DB 43,24,79,24,7,37,'               00000/00000 Sp ^P Ent'
-FEP_MISS_HELP DB 43,24,67,24,7,25,'No match Enter:OK Esc:Del'
+FEP_CAND_COUNT DB 43,24,53,24,7,11,'00000/00000'
+FEP_DICT_FIELD DB 66,24,79,24,7,14,14 DUP(20H)
+FEP_MISS_TEXT DB 43,24,50,24,7,8,'No match'
 FEP_EDIT_RECT DB 12,24,12,24,7,0
 FEP_EDIT_DATA DB 56 DUP(0)
 FEP_LABELS DW OFFSET FEP_LABEL0,OFFSET FEP_LABEL1,OFFSET FEP_LABEL2
@@ -162,31 +161,37 @@ FEP_DRAW_OK2:
         JNC FEP_DRAW_OK3
         JMP FEP_DRAW_RESTORE
 FEP_DRAW_OK3:
-        MOV SI,OFFSET FEP_HELP
         CMP BYTE PTR [FEP_MODE],0
-        JE FEP_DRAW_HELP
+        JE FEP_DRAW_OK4
         CALL FEP_EDIT_DRAW
-        MOV SI,OFFSET FEP_EDIT_HELP
         CMP WORD PTR [SKK_COUNT],0
         JE FEP_DRAW_MISS
-        CALL FEP_DICT_NAME
         MOV AX,[SKK_INDEX]
         INC AX
-        MOV SI,OFFSET FEP_CAND_HELP+21
+        MOV SI,OFFSET FEP_CAND_COUNT+6
         CALL FEP_DECIMAL
         MOV AX,[SKK_COUNT]
-        MOV SI,OFFSET FEP_CAND_HELP+27
+        MOV SI,OFFSET FEP_CAND_COUNT+12
         CALL FEP_DECIMAL
-        MOV SI,OFFSET FEP_CAND_HELP
-        JMP SHORT FEP_DRAW_HELP
+        MOV SI,OFFSET FEP_CAND_COUNT
+        MOV CX,17
+        MOV AX,0007H
+        CALL DWORD PTR CS:[JP_CALL]
+        JNC FEP_DRAW_DICT
+        JMP FEP_DRAW_RESTORE
+FEP_DRAW_DICT:
+        CALL FEP_DICT_NAME
+        MOV SI,OFFSET FEP_DICT_FIELD
+        MOV CX,20
+        MOV AX,0007H
+        CALL DWORD PTR CS:[JP_CALL]
+        JNC FEP_DRAW_OK4
+        JMP FEP_DRAW_RESTORE
 FEP_DRAW_MISS:
         CMP BYTE PTR [SKK_MISS],0
-        JE FEP_DRAW_HELP
-        MOV SI,OFFSET FEP_MISS_HELP
-FEP_DRAW_HELP:
-        XOR CX,CX
-        MOV CL,[SI+5]
-        ADD CX,6
+        JE FEP_DRAW_OK4
+        MOV SI,OFFSET FEP_MISS_TEXT
+        MOV CX,14
         MOV AX,0007H
         CALL DWORD PTR CS:[JP_CALL]
         JNC FEP_DRAW_OK4
@@ -318,15 +323,15 @@ FEP_EDIT_DONE:
 FEP_EDIT_DRAW ENDP
 
 ; Format current physical drive and compact 8.3 name, padded to 14
-; columns. The following space and numeric fields remain untouched.
+; columns, at the right edge of the same reserved row.
 FEP_DICT_NAME PROC NEAR
-        MOV SI,OFFSET FEP_CAND_HELP+6
+        MOV SI,OFFSET FEP_DICT_FIELD+6
         MOV CX,14
 FEP_DICT_CLEAR:
         MOV BYTE PTR [SI],' '
         INC SI
         LOOP FEP_DICT_CLEAR
-        MOV SI,OFFSET FEP_CAND_HELP+6
+        MOV SI,OFFSET FEP_DICT_FIELD+6
         MOV AL,[SKK_UNIT]
         ADD AL,'A'
         MOV [SI],AL
@@ -360,6 +365,19 @@ FEP_DICT_EXT_LOOP:
         INC BX
         JMP SHORT FEP_DICT_EXT_LOOP
 FEP_DICT_DONE:
+        ; SI is one past the name. Move backwards to right-align it.
+        MOV BX,OFFSET FEP_DICT_FIELD+20
+        CMP SI,BX
+        JE FEP_DICT_ALIGNED
+FEP_DICT_SHIFT:
+        DEC SI
+        DEC BX
+        MOV AL,[SI]
+        MOV [BX],AL
+        MOV BYTE PTR [SI],' '
+        CMP SI,OFFSET FEP_DICT_FIELD+6
+        JA FEP_DICT_SHIFT
+FEP_DICT_ALIGNED:
         RET
 FEP_DICT_NAME ENDP
 
