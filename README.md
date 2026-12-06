@@ -74,11 +74,11 @@ Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレ
 
 開発経緯は [docs/](docs/) に保存しています。
 
-## 日本語表示の試験ビルド（JP-2）
+## 日本語対応の試験ビルド（JP-3）
 
 `make japanese` は日本語表示用IO.SYSを使用したイメージを
 `build/images/ja/` に生成します。通常の英語版とは別です。
 `make verify-japanese` で生成直後のイメージを検証できます。
 漢字ROM・80桁25行・400ラインの設定で起動し、`TYPE JPTEST.TXT`
-を実行してください。現段階は表示のみで、日本語ファイル名・入力・ANSIは未対応です。
-前期型標準ROMを対象としていますが、実際の動作は検証待ちです。
+を実行してください。JP-3ではDOSカーネルとCOMMAND.COMも日本語対応版を生成します。JPTEST.BATとJPAPI.COMで日本語ファイル名を試験できます。日本語入力FEP・ANSI・外部コマンドのDBCS対応は未完成です。
+後期型標準ROMと互換ROMでJP-2の表示・スクロールを確認済みです。前期型標準ROMは共通コマンドを使用しますが実動作未確認です。

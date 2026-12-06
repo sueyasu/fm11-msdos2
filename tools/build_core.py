@@ -10,6 +10,7 @@ import struct
 import subprocess
 import sys
 import urllib.request
+from patch_japanese import patch_japanese
 
 ROOT = Path(__file__).resolve().parents[1]
 UP = ROOT / "upstream"
@@ -116,7 +117,7 @@ def prepare_reconstructed_io(work):
     edit(work / "STDIO.ASM", rb"^INCLUDE IO\.ASM$", b"CODE SEGMENT BYTE PUBLIC 'CODE'\nINCLUDE IO.ASM\nINCLUDE STRIN.ASM\nINCLUDE IO2.ASM\nCODE ENDS\nEND")
 
 
-def prepare():
+def prepare(japanese=False):
     subprocess.run([sys.executable, str(ROOT / "tools/import_upstream.py"), "--check"], check=True)
     if WORK.exists():
         shutil.rmtree(WORK)
@@ -144,6 +145,8 @@ def prepare():
     # Direct author's archive; no PCjs reconstruction or key tables.
     prepare_reconstructed_io(WORK)
     patch_blocking_input(WORK)
+    if japanese:
+        patch_japanese(WORK, edit)
     # Hardware IRQs can interrupt any DOS stack, including deep disk calls.
     edit(WORK / "MSDATA.ASM", rb"^([ \t]*DB[ \t]+)0A0H([ \t]+DUP[^\n]*)$", rb"\g<1>100H\2")
     edit(WORK / "MSDATA.ASM", rb"^([ \t]*I_am[ \t]+AuxStack,)0A0h\b", rb"\g<1>100h")
@@ -203,9 +206,14 @@ def validate_exe(path, flat, origin):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--japanese", action="store_true")
     parser.add_argument("--dosbox", default=os.environ.get("DOSBOX", "dosbox"))
     args = parser.parse_args()
-    prepare()
+    global WORK, OUT
+    if args.japanese:
+        WORK = ROOT / "build" / "core-ja"
+        OUT = ROOT / "build" / "system-ja"
+    prepare(args.japanese)
     if args.prepare_only:
         return
     OUT.mkdir(parents=True, exist_ok=True)
@@ -235,6 +243,8 @@ def main():
         validate_exe(WORK / (name + ".EXE"), flat, origin)
         if not 4096 <= flat.stat().st_size < 65536:
             raise RuntimeError("Unexpected output size: " + flat.name)
+        if name == "MSDOS" and flat.stat().st_size > 20480:
+            raise RuntimeError("DOS kernel exceeds reserved boot payload")
         validated.append(flat)
     for flat in validated:
         shutil.copyfile(flat, OUT / flat.name)

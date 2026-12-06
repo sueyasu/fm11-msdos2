@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build JP-2 display-only images with a Shift-JIS test file."""
+"""Build JP-3 Japanese images with display and DBCS fixtures."""
 import argparse
 from pathlib import Path
 from mk_boot_floppy import make, make_hdd, d88, standard_commands
@@ -13,6 +13,18 @@ def fixture():
     lines += [f"{i:02d}: 日本語表示テスト ABC ｶﾅ" for i in range(1, 32)]
     return ("\r\n".join(lines)+"\r\n").encode("shift_jis")
 
+def batch_fixture():
+    # JPAPI tests direct DOS calls; these commands exercise COMMAND.COM.
+    name = "表ソ.TST"
+    target = "表能.TST"
+    return ("ECHO JP-3 SHELL TEST\r\n"
+            f"COPY JPTEST.TXT {name}\r\n"
+            f"TYPE {name}\r\n"
+            f"REN {name} {target}\r\n"
+            f"DIR {target}\r\n"
+            f"DEL {target}\r\n"
+            "JPAPI\r\n").encode("shift_jis")
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--media", choices=("2d","2hd","hdd"), required=True)
@@ -20,12 +32,14 @@ def main():
     a = p.parse_args()
     system = ROOT/"build/system-ja"
     (system/"JPTEST.TXT").write_bytes(fixture())
+    (system/"JPTEST.BAT").write_bytes(batch_fixture())
     args = [(ROOT/"build"/("ipl_"+a.media+".bin")).read_bytes()]
     args += [(system/n).read_bytes() for n in ("IO.SYS","MSDOS.SYS","COMMAND.COM")]
     opts = dict(chkdsk=(system/"CHKDSK.COM").read_bytes(),
                 syscom=(system/"SYS.COM").read_bytes(),
                 formatcom=(system/"FORMAT.COM").read_bytes(),
-                utilities=standard_commands(system)+[("JPTEST.TXT",fixture())])
+                utilities=standard_commands(system)+[("JPTEST.TXT",fixture()),
+                    ("JPTEST.BAT",batch_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
     raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
     a.output.mkdir(parents=True, exist_ok=True)
     stem = a.output/("fm11_msdos2_"+a.media)

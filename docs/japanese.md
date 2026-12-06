@@ -164,3 +164,28 @@ TYPE JPTEST.TXT exercises mixed ASCII/kana/kanji, columns 79/80 and
 scroll. Test early stock, late stock and compatible ROMs with first-level
 Kanji ROM and 80-column/400-line mode; compare clear/overwrite/scroll.
 Early stock behavior and build/guest tests are not yet verified.
+
+## JP-2 acceptance
+
+User confirmed correct Japanese text and scrolling with late stock and
+compatible ROMs. Early stock ROM unavailable; common command design is
+accepted by user, actual early-ROM operation remains unverified.
+
+## JP-3 initial implementation
+
+Separate core-ja and system-ja outputs; normal make still builds English.
+Enable generic KANJI paths in STDSW, COMSW, DOSMES, MISC, DIRCALL, DEV,
+XENIX/XENIX2 and SYSINIT without IBMJAPAN. FCB.ASM already supplies
+kernel TESTKANJ via STDFCB. Match display lead range 81..9F/E0..EF.
+Use original country 81 table and E5/05 handling. Correct FCB scanning
+when a pair would straddle a byte field and guard truncated NUL paths.
+Add buffered input pair admission and two-byte backspace. Existing ASCII
+template editing remains; Japanese template replay is intentionally
+disabled rather than split pairs. Full Japanese editing, malformed
+inputs and wrapping require additional guest checks. Keep HLT patches.
+JPAPI.COM tests country, create/write/read/rename/delete via standard
+DOS APIs, including 5C/lowercase trails and E5 lead. JPTEST.BAT tests
+COMMAND COPY/TYPE/REN/DIR/DEL without requiring Japanese keyboard input.
+Use expendable disk copies; the tests create and delete named files.
+External utilities are not rebuilt yet; avoid CHKDSK /F on Japanese names.
+No independent assembly/link/guest test in development environment.

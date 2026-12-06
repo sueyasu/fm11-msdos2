@@ -1,0 +1,35 @@
+#!/usr/bin/env python3
+"""Validate generated-source switches and test fixtures without DOSBox."""
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+ROOT=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(ROOT/"tools"))
+from build_core import clean, write_text, edit
+from patch_japanese import patch_japanese, patch_sysinit
+from mk_jp_fixture import batch_fixture
+
+class JapaneseCore(unittest.TestCase):
+    def test_patches(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            work=Path(tmp)
+            for path in (ROOT/"upstream/source").glob("*.ASM"):
+                write_text(work/path.name,clean(path.read_bytes()))
+            patch_japanese(work,edit)
+            patch_sysinit(work,edit)
+            self.assertIn(b"KANJI EQU TRUE",(work/"STDSW.ASM").read_bytes())
+            self.assertIn(b"KANJI   EQU     TRUE",(work/"COMSW.ASM").read_bytes())
+            self.assertIn(b"JP_LAST_WIDTH PROC",(work/"STRIN.ASM").read_bytes())
+            self.assertIn(b"JP_SKIP_FULL:",(work/"FCB.ASM").read_bytes())
+            self.assertIn(b"0EFH",(work/"FCB.ASM").read_bytes())
+            self.assertIn(b"0EFH",(work/"TCODE2.ASM").read_bytes())
+            self.assertIn(b"0EFH",(work/"SYSINIT.ASM").read_bytes())
+            self.assertIn(b"IBMJAPAN        EQU     FALSE",(work/"COMSW.ASM").read_bytes())
+    def test_batch(self):
+        data=batch_fixture()
+        self.assertIn(b"\x95\x5c\x83\x5c.TST",data)
+        self.assertIn(b"\x95\x5c\x94\x5c.TST",data)
+        self.assertTrue(data.endswith(b"JPAPI\r\n"))
+if __name__=="__main__":
+    unittest.main()

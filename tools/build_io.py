@@ -7,7 +7,8 @@ import shutil
 import struct
 import subprocess
 import sys
-from build_core import ROOT, WORK, OUT, clean, write_text, validate_link_map
+from build_core import ROOT, WORK, OUT, clean, write_text, validate_link_map, edit
+from patch_japanese import patch_sysinit
 
 def relocate(raw, segment):
     if len(raw)<28 or raw[:2]!=b"MZ":
@@ -33,7 +34,9 @@ def main():
     p.add_argument("--diagnostics", action="store_true")
     p.add_argument("--japanese", action="store_true")
     a=p.parse_args()
-    if not (WORK/"MASM.EXE").exists() or not (OUT/"MSDOS.SYS").exists():
+    work = ROOT/"build/core-ja" if a.japanese else WORK
+    system = ROOT/"build/system-ja" if a.japanese else OUT
+    if not (work/"MASM.EXE").exists() or not (system/"MSDOS.SYS").exists():
         raise SystemExit("Run make core first")
     if a.diagnostics and a.japanese:
         p.error("diagnostics and Japanese builds are separate")
@@ -45,13 +48,15 @@ def main():
         shutil.rmtree(dest)
     dest.mkdir(parents=True)
     for name in ("MASM.EXE","LINK.EXE","DOSSYM.ASM","DOSMAC.ASM","DEVSYM.ASM"):
-        shutil.copyfile(WORK/name,dest/name)
+        shutil.copyfile(work/name,dest/name)
     driver = (b"DIAGNOSTICS EQU 1\n" if a.diagnostics else b"DIAGNOSTICS EQU 0\n")
     driver += b"JAPANESE EQU 1\n" if a.japanese else b"JAPANESE EQU 0\n"
     write_text(dest/"FM11IO.ASM",driver+clean((ROOT/"fm11/io/driver.asm").read_bytes()))
     if a.japanese:
         write_text(dest/"JPCON.INC",clean((ROOT/"fm11/io/jpcon.inc").read_bytes()))
     write_text(dest/"SYSINIT.ASM",clean((ROOT/"upstream/source/SYSINIT.ASM").read_bytes()))
+    if a.japanese:
+        patch_sysinit(dest, edit)
     # SYSIMES from the public 2.0 snapshot lacks the 2.11 message symbols.
     messages=b"""SYSINITSEG SEGMENT PUBLIC 'SYSTEM_INIT'
 PUBLIC BADOPM,CRLFM,BADCOM,BADSIZ_PRE,BADSIZ_POST,BADLD_PRE,BADLD_POST,BADCOUNTRY,SYSSIZE
