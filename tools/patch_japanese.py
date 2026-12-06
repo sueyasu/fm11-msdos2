@@ -116,4 +116,6 @@ JP_CFG_BAD_EOF:
     # The inserted command handler increases both forward and backward
     # branch distances across TRYX; 8086 has only short Jcc.
     edit(work/"SYSINIT.ASM", rb"^[ \t]*JZ[ \t]+GETSHPARMS[^\n]*$", b"        JNZ JP_SHELL_MORE\n        JMP NEAR PTR GETSHPARMS\nJP_SHELL_MORE:")
-    edit(work/"SYSINIT.ASM", rb"^[ \t]*JB[ \t]+ENDSH[^\n]*$", b"        JAE JP_SHELL_PARAM_MORE\n        JMP NEAR PTR ENDSH\nJP_SHELL_PARAM_MORE:")
+    # ENDSH is also the target of a nearby branch in STORESHELL.
+    # Only the backward branch in PARMLOOP crosses the new handler.
+    edit(work/"SYSINIT.ASM", rb"^(PARMLOOP:[ \t]*\n[ \t]*CALL[ \t]+GETCHR[^\n]*\n[ \t]*CMP[ \t]+AL,\" \"[^\n]*\n)[ \t]*JB[ \t]+ENDSH[^\n]*$", rb"\1        JAE JP_SHELL_PARAM_MORE\n        JMP NEAR PTR ENDSH\nJP_SHELL_PARAM_MORE:")

@@ -30,6 +30,9 @@ class JapaneseCore(unittest.TestCase):
             self.assertNotIn(b'\\"FEPSTATUS\\"',sysinit)
             self.assertIn(b"JMP NEAR PTR GETSHPARMS",sysinit)
             self.assertIn(b"JMP NEAR PTR ENDSH",sysinit)
+            self.assertEqual(sysinit.count(b"JP_SHELL_PARAM_MORE:"),1)
+            self.assertRegex(sysinit,rb"(?m)^PARMLOOP:\s*\n[ \t]*CALL[ \t]+GETCHR[^\n]*\n[ \t]*CMP[ \t]+AL,\" \"[^\n]*\n[ \t]*JAE JP_SHELL_PARAM_MORE")
+            self.assertRegex(sysinit,rb"(?m)^STORESHELL:[\s\S]*?CMP[ \t]+AL,\" \"[^\n]*\n[ \t]*JB[ \t]+ENDSH\b")
 
             self.assertIn(b"IBMJAPAN        EQU     FALSE",(work/"COMSW.ASM").read_bytes())
     def test_batch(self):
