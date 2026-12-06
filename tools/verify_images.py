@@ -4,6 +4,7 @@ import argparse
 import hashlib
 from pathlib import Path
 import struct
+from boot_layout import IO_SIZE, DOS_LIMIT, RESERVED
 
 ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = {
@@ -54,15 +55,15 @@ def verify_volume(raw, media, ipl, files):
     disk = raw[prefix:]
     require(disk[:512] == ipl, "logical IPL mismatch")
     require(struct.unpack_from("<HBHBHHBH", disk, 11) ==
-            (512, spc, 57, 2, roots, total, marker, fs), "BPB mismatch")
+            (512, spc, RESERVED, 2, roots, total, marker, fs), "BPB mismatch")
     io, dos = files["IO.SYS"], files["MSDOS.SYS"]
-    require(len(io)==8192 and 0<len(dos)<=20480, "system binary size")
-    require(disk[512:57*512] == io+dos+bytes(20480-len(dos)),
+    require(len(io)==IO_SIZE and 0<len(dos)<=DOS_LIMIT, "system binary size")
+    require(disk[512:RESERVED*512] == io+dos+bytes(DOS_LIMIT-len(dos)),
             "reserved system payload mismatch")
-    fat = disk[57*512:(57+fs)*512]
+    fat = disk[RESERVED*512:(RESERVED+fs)*512]
     require(fat[:3] == bytes((marker, 255, 255)), "FAT reserved entries")
-    root = (57+2*fs)*512
-    require(fat == disk[(57+fs)*512:root], "FAT copies differ")
+    root = (RESERVED+2*fs)*512
+    require(fat == disk[(RESERVED+fs)*512:root], "FAT copies differ")
     data = root+roots*32
     clusters = (len(disk)-data)//(spc*512)
 

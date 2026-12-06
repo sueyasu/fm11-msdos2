@@ -1,7 +1,7 @@
 cpu 8086
 bits 16
 org 0
-; Far-call entry table at 0580:0000.
+; Far-call entry table at 0700:0000.
 call near disk_read
 retf
 call near disk_write
@@ -17,7 +17,7 @@ retf
 call near detect_ram
 retf
 ; OEM SYS extension: signature at 001Ch, entry at 0024h.
-db 'FM11SYS2'
+db 'FM11SYS3'
 call near boot_side_write
 retf
 ; Boot DOS unit (0,4,8) at 0028h; new fixed-unit FORMAT ABI.

@@ -1,5 +1,5 @@
 ; FM-11 8088 floppy IPL (2D or 2HD), boot ROM entry 07C0:0000.
-; Adapted from fm11-cpm86 (MIT). Load 28 KiB reserved system area.
+; Adapted from fm11-cpm86 (MIT). Load 36 KiB reserved system area.
 ; Relocate to 0100:0000; stack below load area.
 cpu 8086
 bits 16
@@ -42,7 +42,7 @@ start:
     db 'FM11DOS '
     dw 512
     db 1
-    dw 57
+    dw 73
     db 2
     dw 64
     dw TOTAL_SECTORS
@@ -102,7 +102,7 @@ boot:
     sub ax,si
     mov cl,8
     shl ax,cl
-    mov cx,0xB000
+    mov cx,0xD000
     sub cx,bx
     cmp ax,cx
     jbe .count_ready
@@ -115,7 +115,7 @@ boot:
     call read_run
     jc halt
     add bx,[cs:transfer_bytes]
-    cmp bx,0xB000
+    cmp bx,0xD000
     je loaded
 %if !MULTI_SECTOR
     inc si

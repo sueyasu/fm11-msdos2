@@ -9,20 +9,20 @@ from mk_boot_floppy import make_hdd
 class HDDTests(unittest.TestCase):
     def test_m2233b(self):
         ipl=bytearray(512)
-        struct.pack_into("<HBHBHHBH",ipl,11,512,8,57,2,128,20160,0xf8,8)
+        struct.pack_into("<HBHBHHBH",ipl,11,512,8,73,2,128,20160,0xf8,8)
         ipl[510:]=b"\x55\xaa"
-        files=(b"I"*8192,b"D"*17051,b"C"*15957)
+        files=(b"I"*16384,b"D"*17051,b"C"*15957)
         raw=make_hdd(bytes(ipl),*files)
         self.assertEqual(len(raw),315*4*32*256)
         self.assertEqual(raw[:512],ipl)
-        self.assertEqual(raw[512:8704],files[0])
-        self.assertEqual(raw[8704:8704+len(files[1])],files[1])
-        fat=raw[57*512:65*512]
+        self.assertEqual(raw[512:16896],files[0])
+        self.assertEqual(raw[16896:16896+len(files[1])],files[1])
+        fat=raw[73*512:81*512]
         self.assertEqual(fat[:3],b"\xf8\xff\xff")
-        self.assertEqual(fat,raw[65*512:73*512])
-        root=73*512
-        data=81*512
-        self.assertLess((20160-81)//8,4085)
+        self.assertEqual(fat,raw[81*512:89*512])
+        root=89*512
+        data=97*512
+        self.assertLess((20160-97)//8,4085)
         for index,expected in enumerate(files):
             n,size=struct.unpack_from("<HI",raw,root+32*index+26)
             actual=bytearray()

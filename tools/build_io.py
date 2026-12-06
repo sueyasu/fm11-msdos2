@@ -10,10 +10,9 @@ import sys
 from build_core import ROOT, WORK, OUT, clean, write_text, validate_link_map, edit
 from patch_japanese import patch_sysinit
 from gen_romaji import generate
-from io_pack import (DRIVER_SEG, SCRATCH_SEG, BOOT_WORK_SEG, DRIVER_LIMIT,
-                     IMAGE_LIMIT, linked_split, best_pack, decompress)
+from boot_layout import DRIVER_SEG, DRIVER_LIMIT, HARDWARE_LIMIT, IO_SIZE
 
-def relocate(raw, segment, sysinit_start=None):
+def relocate(raw, segment):
     if len(raw)<28 or raw[:2]!=b"MZ":
         raise ValueError("Invalid IO.EXE")
     last,pages,count,paras,_,_,_,_,_,ip,cs,table=struct.unpack_from("<12H",raw,2)
@@ -27,18 +26,7 @@ def relocate(raw, segment, sysinit_start=None):
         if addr+2>len(image):
             raise ValueError("Invalid relocation")
         value=struct.unpack_from("<H",image,addr)[0]
-        if sysinit_start is not None:
-            # MZ segment fixups refer to either resident CODE (base 0)
-            # or transient SYSINITSEG. Preserve the former ABI; point the
-            # latter at its expanded scratch copy, not at hardware RAM.
-            if value == sysinit_start//16:
-                value += SCRATCH_SEG
-            elif value == 0:
-                value += segment
-            else:
-                raise ValueError(f"Unexpected IO segment fixup {value:04x} at {addr:04x}")
-        else:
-            value += segment
+        value += segment
         struct.pack_into("<H",image,addr,value&65535)
     return image
 
@@ -111,52 +99,22 @@ END
     if not (dest/"SUCCESS.TXT").exists() or (dest/"FAILED.TXT").exists():
         raise SystemExit(f"IO.SYS build failed; see {dest}/*.LOG")
     validate_link_map(dest/"IO.MAP")
-    split = None
-    if a.japanese:
-        split = linked_split((dest/"IO.MAP").read_bytes().decode("cp437",errors="replace"))
-    img=relocate((dest/"IO.EXE").read_bytes(),DRIVER_SEG,split)
+    img=relocate((dest/"IO.EXE").read_bytes(),DRIVER_SEG)
     # Fixed driver entry 0400:0003 must be a near JMP, not an accidental short jump.
     if len(img) < 6 or img[0] != 0xe9 or img[3] != 0xe9:
         raise SystemExit('Invalid FM-11 driver wait gateway layout')
     nasm_flags = ["-D", "JAPANESE=1"] if a.japanese else []
     subprocess.run([a.nasm,"-f","bin",*nasm_flags,str(ROOT/"fm11/io/hardware.asm"),"-o",str(dest/"hardware.bin")],check=True,cwd=ROOT)
     hw=(dest/"hardware.bin").read_bytes()
-    if len(hw)>0x800:
-        raise SystemExit("Hardware transport exceeds reserved slot")
-    if a.japanese:
-        if not 0 < split <= DRIVER_LIMIT or not split < len(img):
-            raise SystemExit(f"IO.SYS resident limit: {split} / {len(img)} bytes")
-        # Include hardware in the stream, but keep its physical ABI.
-        linked_size = len(img)
-        expanded = bytes(img)+hw
-        if len(expanded)>IMAGE_LIMIT:
-            raise SystemExit(f"IO.SYS scratch limit: {len(expanded)} bytes")
-        packed,bits = best_pack(expanded)
-        if decompress(packed,len(expanded),bits) != expanded:
-            raise SystemExit("IO.SYS compression round trip failed")
-        definitions = {
-            "DRIVER_SEG": DRIVER_SEG, "SCRATCH_SEG": SCRATCH_SEG,
-            "BOOT_WORK_SEG": BOOT_WORK_SEG, "RESIDENT_SIZE": split,
-            "IMAGE_SIZE": len(expanded), "PACKED_SIZE": len(packed),
-            "LINKED_SIZE": linked_size, "HARDWARE_SIZE": len(hw),
-            "DISTANCE_BITS": bits,
-        }
-        flags = [arg for key,value in definitions.items() for arg in ("-D",f"{key}={value}")]
-        subprocess.run([a.nasm,"-f","bin",*flags,str(ROOT/"fm11/io/unpack.asm"),
-                        "-o",str(dest/"unpack.bin")],check=True,cwd=ROOT)
-        stub = (dest/"unpack.bin").read_bytes()
-        print(f"IO.SYS resident={split}, transient={linked_size-split}, "
-              f"hardware={len(hw)}, packed={len(packed)}, bootstrap={len(stub)}, "
-              f"distance_bits={bits}, free={8192-len(stub)-len(packed)} bytes")
-        if len(stub)>512 or len(stub)+len(packed)>8192:
-            raise SystemExit(f"IO.SYS total packing exceeds 8192: {len(stub)+len(packed)} bytes")
-        img = bytearray(stub+packed)
-    else:
-        if len(img)>DRIVER_LIMIT:
-            raise SystemExit(f"IO.SYS driver/SYSINIT exceeds 0x1800: {len(img)}")
-        img.extend(bytes(0x1800-len(img)))
-        img.extend(hw)
-    img.extend(bytes(0x2000-len(img)))
+    if len(hw)>HARDWARE_LIMIT:
+        raise SystemExit(f"Hardware transport exceeds reserved slot: {len(hw)}")
+    if len(img)>DRIVER_LIMIT:
+        raise SystemExit(f"IO.SYS driver/SYSINIT exceeds {DRIVER_LIMIT}: {len(img)}")
+    print(f"IO.SYS linked={len(img)}, driver free={DRIVER_LIMIT-len(img)}, "
+          f"hardware={len(hw)}, hardware free={HARDWARE_LIMIT-len(hw)} bytes")
+    img.extend(bytes(DRIVER_LIMIT-len(img)))
+    img.extend(hw)
+    img.extend(bytes(IO_SIZE-len(img)))
     output.mkdir(parents=True, exist_ok=True)
     (output/"IO.SYS").write_bytes(img)
     print(f"{output/'IO.SYS'}: {len(img)} bytes")

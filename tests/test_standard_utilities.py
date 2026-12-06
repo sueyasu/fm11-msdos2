@@ -26,15 +26,15 @@ class StandardUtilities(unittest.TestCase):
         ):
             with self.subTest(media=media):
                 ipl=bytearray(512)
-                struct.pack_into("<HBHBHHBH",ipl,11,512,spc,57,2,roots,total,marker,fats)
+                struct.pack_into("<HBHBHHBH",ipl,11,512,spc,73,2,roots,total,marker,fats)
                 ipl[510:]=b"\x55\xaa"
-                args=(bytes(ipl),b"I"*8192,b"D"*17051,b"C"*15957)
+                args=(bytes(ipl),b"I"*16384,b"D"*17051,b"C"*15957)
                 opts=dict(chkdsk=b"K"*6330,syscom=b"S"*22000,formatcom=b"F"*25000,utilities=utilities)
                 disk=(make_hdd(*args,**opts) if media=="hdd" else make(*args,hd=media=="2hd",**opts))[prefix:]
-                root=(57+2*fats)*512
+                root=(73+2*fats)*512
                 start=root+roots*32
-                fat=disk[57*512:(57+fats)*512]
-                self.assertEqual(fat,disk[(57+fats)*512:root])
+                fat=disk[73*512:(73+fats)*512]
+                self.assertEqual(fat,disk[(73+fats)*512:root])
                 entries={disk[i:i+11]:disk[i:i+32] for i in range(root,start,32) if disk[i]}
                 used=set()
                 for name,data in utilities:
@@ -57,10 +57,10 @@ class StandardUtilities(unittest.TestCase):
 
     def test_duplicate_names(self):
         ipl=bytearray(512)
-        struct.pack_into("<HBHBHHBH",ipl,11,512,1,57,2,64,640,0xf9,2)
+        struct.pack_into("<HBHBHHBH",ipl,11,512,1,73,2,64,640,0xf9,2)
         ipl[510:]=b"\x55\xaa"
         with self.assertRaisesRegex(ValueError,"Duplicate"):
-            make(bytes(ipl),b"I"*8192,b"D",b"C",utilities=[("COMMAND.COM",b"x")])
+            make(bytes(ipl),b"I"*16384,b"D",b"C",utilities=[("COMMAND.COM",b"x")])
 
 if __name__=="__main__":
     unittest.main()

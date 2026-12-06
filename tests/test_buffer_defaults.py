@@ -10,7 +10,7 @@ class BufferDefaults(unittest.TestCase):
     def test_oem_defaults_before_sysinit(self):
         driver = (ROOT / "fm11/io/driver.asm").read_text()
         self.assertIn("EXTRN BUFFERS:BYTE", driver)
-        self.assertRegex(driver, r"MOV WORD PTR \[MEMORY_SIZE\],BX\s+(?:;[^\n]*\n\s*)*MOV AL,8\s+CMP BX,4000H\s+JB CACHEDEFAULT\s+MOV AL,16\s+CACHEDEFAULT:\s+MOV BYTE PTR \[BUFFERS\],AL")
+        self.assertRegex(driver, r"MOV WORD PTR \[MEMORY_SIZE\],BX\s+IF JAPANESE[\s\S]*?ENDIF\s+(?:;[^\n]*\n\s*)*MOV AL,8\s+CMP BX,4000H\s+JB CACHEDEFAULT\s+MOV AL,16\s+CACHEDEFAULT:\s+MOV BYTE PTR \[BUFFERS\],AL")
         self.assertLess(driver.index("MOV BYTE PTR [BUFFERS],AL"), driver.index("JMP SYSINIT"))
 
     def test_upstream_override_and_allocation(self):

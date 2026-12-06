@@ -12,20 +12,20 @@ class FloppyTests(unittest.TestCase):
             with self.subTest(hd=hd):
                 total, fs, tracks, spt = (1989,6,154,26) if hd else (640,2,80,16)
                 ipl = bytearray(512)
-                struct.pack_into("<HBHBHHBH",ipl,11,512,1,57,2,64,total,0xf9,fs)
+                struct.pack_into("<HBHBHHBH",ipl,11,512,1,73,2,64,total,0xf9,fs)
                 ipl[510:] = b"\x55\xaa"
-                io, dos, cmd = b"I"*8192,b"D"*17051,b"C"*15957
+                io, dos, cmd = b"I"*16384,b"D"*17051,b"C"*15957
                 raw = make(bytes(ipl),io,dos,cmd,hd)
                 prefix = 3328 if hd else 0
                 self.assertEqual(len(raw),prefix+512*total)
                 self.assertEqual(raw[:512],ipl)
                 disk = raw[prefix:]
                 self.assertEqual(disk[:512],ipl)
-                self.assertEqual(disk[512:8704],io)
-                self.assertEqual(disk[8704:8704+len(dos)],dos)
-                fat = disk[57*512:(57+fs)*512]
-                self.assertEqual(fat,disk[(57+fs)*512:(57+2*fs)*512])
-                root = (57+2*fs)*512
+                self.assertEqual(disk[512:16896],io)
+                self.assertEqual(disk[16896:16896+len(dos)],dos)
+                fat = disk[73*512:(73+fs)*512]
+                self.assertEqual(fat,disk[(73+fs)*512:(73+2*fs)*512])
+                root = (73+2*fs)*512
                 data = root+2048
                 def next_cluster(n):
                     k=n+n//2

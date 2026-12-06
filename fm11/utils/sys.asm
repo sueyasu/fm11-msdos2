@@ -14,7 +14,7 @@ start:
     je .version_ok
     jmp bad
 .version_ok:
-    mov ax,0580h
+    mov ax,0700h
     mov es,ax
     mov si,signature
     mov di,1ch
@@ -140,7 +140,7 @@ start:
     jmp bad
 .cluster_ok:
     mov ax,[si+19]
-    sub ax,57
+    sub ax,73
     sub ax,[si+22]
     sub ax,[si+22]
     mov bx,[si+17]
@@ -173,7 +173,7 @@ start:
 .limit_ok:
     cmp bp,3
     jne .next_check
-    cmp ax,8192
+    cmp ax,16384
     je .next_check
     jmp bad
 .next_check:
@@ -220,7 +220,7 @@ start:
     push bp
     mov di,buffer
     add di,[length]
-    mov cx,8192
+    mov cx,16384
     cmp bp,3
     je .pad
     mov cx,20480
@@ -228,7 +228,7 @@ start:
     sub cx,[length]
     xor ax,ax
     rep stosb
-    mov cx,16
+    mov cx,32
     cmp bp,3
     je .write
     mov cx,40
@@ -260,7 +260,7 @@ start:
     push ax
     push di
     mov dl,[target]
-    call 0580h:0024h
+    call 0700h:0024h
     pop di
     pop ax
     jnc .physical_ok
@@ -421,7 +421,7 @@ error:
     int 21h
     mov ax,4c01h
     int 21h
-signature db 'FM11SYS2'
+signature db 'FM11SYS3'
 target db 0
 ipl dw 0
 length dw 0
@@ -432,7 +432,7 @@ dest_path db 'B:',92,12 dup(0)
 names db 'IO.SYS',0,0,0,0,0,0
       db 'MSDOS.SYS',0,0,0
       db 'COMMAND.COM',0
-limits dw 8192,20480,20480
+limits dw 16384,20480,20480
 %ifdef FORMAT_BUILD
 %include 'fm11/utils/format.inc'
 %else

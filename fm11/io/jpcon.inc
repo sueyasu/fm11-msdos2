@@ -1,6 +1,6 @@
 ; JP-2 early-ROM common console. Included in resident CODE.
 ; All entry points preserve BX,CX,DX,SI,DI,BP,DS,ES.
-JP_CALL DD 05800045H
+JP_CALL DD 07000045H
 JP_LEAD DB 0
 JP_JIS DW 0
 JP_ACTIVE DB 0

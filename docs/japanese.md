@@ -277,3 +277,17 @@ commits the entire composition plus current key atomically. FEPSTATUS=OFF
 keeps immediate conversion. No dictionary, DOS reentry, or cursor overlay.
 Status row uses existing 09h records and blue background. Queue 40 bytes,
 composition 24 bytes. No local assembly/guest acceptance yet.
+
+## JP-5 system layout and dictionary cache
+
+Use SKK-derived, separately licensed indexed on-disk dictionary data;
+select and pin the exact upstream dictionary and review its license
+before inclusion. No dictionary data is imported in this commit.
+Reserve top-of-RAM cache storage in Japanese HWINIT, 1/8/16/32 KiB
+for 128/256/512/near-1024 KiB. Keep dictionary lookup and candidate
+code within the 12 KiB driver/SYSINIT slot as feasible; no recursive
+DOS calls from CON. Future lookup will manage bounded sector cache,
+FAT traversal, media validation and error handling. Cache is reserved
+but not used yet. System layout v3 uses 73 reserved sectors, 16 KiB
+uncompressed IO.SYS and hardware segment 0700h. All builds share it;
+old disks must not be mounted on the new driver with fixed BPBs.

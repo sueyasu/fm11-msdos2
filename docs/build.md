@@ -88,21 +88,28 @@ and prints SHA256 for all five image files. It does not rebuild images
 or substitute for guest execution. A modified guest disk is not expected
 to pass this fresh-image check.
 
-## Japanese IO.SYS packing
+## System layout v3 (JP-5 prerequisite)
 
-The on-disk IO.SYS remains 8192 bytes. The Japanese build compresses
-the complete linked CODE, SYSINITSEG and NASM hardware binary together.
-An optimal LZSS token parser tries 11-, 12- and 13-bit distances and
-selects the smallest stream; the 8088 wrapper is assembled for that
-format. The linker map determines the paragraph boundary; segment
-fixups to CODE still resolve to 0400h, while SYSINITSEG resolves to
-temporary RAM. The wrapper executes at 0E00:0000 and expands directly
-from the loaded IO.SYS into 0B00:0000. After decoding, it restores
-resident CODE at 0400:0000 and hardware at 0580:0000 before HWINIT.
-SYSINIT remains in scratch and performs its existing relocation.
-DOS stays at 0600h, and the IPL, reserved sectors, SYS and FORMAT
-layouts are unchanged. English/diagnostic IO.SYS are not packed.
-The resident driver limit remains 6144 bytes, hardware 2048 bytes,
-total expanded scratch 12288 bytes, packed file 8192 bytes. Build checks
-all bounds and an independent decompression round trip. It reports
-resident, transient, hardware, packed size, bootstrap and free bytes.
+All builds share the same uncompressed 16 KiB IO.SYS and 20 KiB
+MSDOS.SYS slot. IPL loads physical 04000h..0CFFFh.
+The linked driver and transient SYSINIT occupy 04000h..06FFFh
+(12 KiB); hardware occupies 07000h..07FFFh (4 KiB), and the kernel
+08000h..0CFFFh (20 KiB). SYSINIT still relocates itself in the normal
+DOS initialization path. The CON wait gateway remains 0400:0003.
+The hardware ABI segment is now 0700h, signature FM11SYS3; entry
+offsets are unchanged. Reserved logical sectors: 73 (IPL + 32 IO +
+40 DOS), with FAT and root following; physical media unchanged.
+All old v0.1/57-sector images are incompatible with the new hardcoded
+BPBs: do not mount them in v3, and do not use old SYS/FORMAT utilities.
+Back up/export files on the old version, then build fresh images or
+FORMAT fresh blank media on v3 and restore. SYS rejects old target
+BPBs. FORMAT /S uses the new layout. Use matching tools and system files.
+
+Japanese HWINIT reserves the future SKK disk cache at the top of
+detected RAM before SYSINIT uses memory, outside the DOS arena:
+1 KiB at 128 KiB, 8 KiB at 256 KiB, 16 KiB at 512 KiB, 32 KiB near
+1 MiB. The driver stores FEP_RAM_END, FEP_CACHE_SEG, FEP_CACHE_PARAS.
+DOS sees the reduced memory end (CHKDSK total therefore excludes
+this cache); DOS BUFFERS defaults still use physical RAM size.
+English builds reserve no dictionary cache. Cache storage is reserved,
+not yet used for dictionary lookup. No compression or scratch unpacker.

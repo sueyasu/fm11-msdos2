@@ -7,7 +7,7 @@ org 0
     db 'FM11DOS '
     dw 512
     db 8
-    dw 57
+    dw 73
     db 2
     dw 128,20160
     db 0xf8
@@ -44,7 +44,7 @@ boot:
     jc halt
     inc ax
     add bx,256
-    cmp bx,0xb000
+    cmp bx,0xD000
     jb .load
     mov ax,2
     jmp 0x0400:0

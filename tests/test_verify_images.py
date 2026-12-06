@@ -11,10 +11,10 @@ class VerifyImagesTests(unittest.TestCase):
     def fixture(self, media):
         total, fs, roots, spc, marker, prefix = GEOMETRY[media]
         ipl = bytearray(512)
-        struct.pack_into("<HBHBHHBH", ipl, 11, 512,spc,57,2,roots,total,marker,fs)
+        struct.pack_into("<HBHBHHBH", ipl, 11, 512,spc,73,2,roots,total,marker,fs)
         ipl[510:] = bytes((0x55,0xaa))
         files = {name: name.encode()*100 for name in FILES}
-        files["IO.SYS"] = b"I"*8192
+        files["IO.SYS"] = b"I"*16384
         args = [bytes(ipl)] + [files[name] for name in FILES[:3]]
         opts = dict(chkdsk=files["CHKDSK.COM"],syscom=files["SYS.COM"],
                     formatcom=files["FORMAT.COM"],
@@ -32,7 +32,7 @@ class VerifyImagesTests(unittest.TestCase):
 
     def test_damage(self):
         raw,ipl,files = self.fixture("2d")
-        for offset in (11,512,57*512+4,61*512+11,65*512):
+        for offset in (11,512,73*512+4,77*512+11,81*512):
             bad = bytearray(raw)
             bad[offset] ^= 1
             with self.subTest(offset=offset), self.assertRaises(ValueError):

@@ -3,9 +3,9 @@
 import argparse
 import struct
 from pathlib import Path
+from boot_layout import IO_SIZE, DOS_LIMIT, RESERVED
 SECTOR=512
 TOTAL=640
-RESERVED=57
 FATS=2
 FAT_SECTORS=2
 ROOT_ENTRIES=64
@@ -32,10 +32,10 @@ def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, me
         raise ValueError("Invalid FAT12 geometry")
     if len(ipl)!=512:
         raise ValueError(f"IPL size: {len(ipl)} bytes; expected 512")
-    if len(io)!=8192:
-        raise ValueError(f"IO.SYS size: {len(io)} bytes; expected 8192")
-    if not 0<len(dos)<=20480:
-        raise ValueError(f"MSDOS.SYS size: {len(dos)} bytes; expected 1..20480")
+    if len(io)!=IO_SIZE:
+        raise ValueError(f"IO.SYS size: {len(io)} bytes; expected {IO_SIZE}")
+    if not 0<len(dos)<=DOS_LIMIT:
+        raise ValueError(f"MSDOS.SYS size: {len(dos)} bytes; expected 1..{DOS_LIMIT}")
     if ipl[510:512]!=b"\x55\xaa":
         raise ValueError("IPL boot signature missing")
     if struct.unpack_from("<HBHBHHBH",ipl,11)!=(512,spc,RESERVED,2,root_entries,TOTAL,media,FAT_SECTORS):

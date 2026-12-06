@@ -40,7 +40,7 @@ format_volume:
     mov dl,[target]
     mov cx,[track_length]
     mov di,[track_ptr]
-    call 0580h:002dh
+    call 0700h:002dh
     jnc .track_ok
     jmp track_failure
 .track_ok:
@@ -64,7 +64,7 @@ format_volume:
     mov si,[ipl]
     mov ax,[si+22]
     shl ax,1
-    add ax,57
+    add ax,73
     mov bx,[si+17]
     mov cl,4
     shr bx,cl
@@ -83,7 +83,7 @@ format_volume:
     mov al,[si+21]
     mov [buffer],al
     mov word [buffer+1],0ffffh
-    mov dx,57
+    mov dx,73
     mov cx,1
     mov bx,buffer
     call absolute_write
@@ -116,7 +116,7 @@ format_volume:
     xor ax,ax
 .boot_side:
     mov dl,[target]
-    call 0580h:0024h
+    call 0700h:0024h
     jnc .side_ok
     jmp bad
 .side_ok:
