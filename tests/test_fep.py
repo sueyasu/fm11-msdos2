@@ -73,6 +73,21 @@ class Fep(unittest.TestCase):
         i=instructions.index("CALL FIFOGET")
         self.assertEqual(instructions[i-1],"XOR SI,SI")
         self.assertIn("CALL FEP_FEED\n        JMP FEP_NEXT",read)
+    def test_preview_and_punctuation(self):
+        f=(ROOT/"fm11/io/fep.inc").read_text()
+        s=(ROOT/"fm11/io/fepscr.inc").read_text()
+        d=(ROOT/"fm11/io/driver.asm").read_text()
+        for key,trail in [(",",0x41),(".",0x42),("-",0x5b),("[",0x75),("]",0x76)]:
+            self.assertEqual(bytes((0x81,trail)).decode("shift_jis"),
+                             {",":"、",".":"。","-":"ー","[":"「","]":"」"}[key])
+            self.assertIn(f"CMP AL,'{key}'",f)
+        self.assertIn("CMP AL,20H",s)
+        self.assertIn("TEST AL,0C0H",s)
+        self.assertIn("CMP AL,80",s)
+        self.assertIn("MOV AX,0008H",s)
+        self.assertIn("MOV AX,0009H",s)
+        self.assertIn("CALL FEP_HIDE\n        CALL JP_OUT",d)
+        self.assertIn("CALL FEP_SHOW\n        STC",f)
     def test_source(self):
         d=(ROOT/"fm11/io/driver.asm").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()

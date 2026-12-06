@@ -227,3 +227,21 @@ clobbers SI, which FIFOGET uses as the CON/AUX selector. Reinitialize SI
 before every raw FIFOGET inside FEP_READ, not merely on entry. Add
 source-contract regression and explicit n-row conversion examples.
 Guest retest pending.
+
+## JP-4 display and punctuation follow-up
+
+Maintainer confirmed hiragana input, fullwidth BS and Japanese filenames
+with e24844b. Ctrl-backslash now changes native cursor shape using ESC .
+ASCII full/default, hiragana underline, katakana half-height. No fixed
+status line. Preview of pending roman letters uses 08h/09h at the current
+cursor without moving it; only blank ANK cells in the same row qualify.
+Save/restore attribute/character records before raw keys, CON output or
+flush. Suppress preview on occupied/JIS cells or at insufficient space.
+Applications that bypass CON may invalidate the preview; not supported.
+Kana mode maps comma/period/hyphen/brackets to SJIS Japanese punctuation.
+Switch to ASCII for literal filename dots. Existing committed bytes and
+DOS echo are unchanged. Early ROM 08h/09h protocol inferred from stock
+ROM notes, not tested here. Remaining: guest verification on both ROMs,
+including row-boundary backspace (no claim of complete editing across
+wrapped lines), preview restoration, modes and punctuation. Fixed IO.SYS
+size constraints still enforced; no local assembly or guest run.

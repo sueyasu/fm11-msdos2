@@ -57,6 +57,7 @@ def main():
     if a.japanese:
         write_text(dest/"JPCON.INC",clean((ROOT/"fm11/io/jpcon.inc").read_bytes()))
         write_text(dest/"FEP.INC",clean((ROOT/"fm11/io/fep.inc").read_bytes()))
+        write_text(dest/"FEPSCR.INC",clean((ROOT/"fm11/io/fepscr.inc").read_bytes()))
         write_text(dest/"ROMAJI.INC",generate())
     write_text(dest/"SYSINIT.ASM",clean((ROOT/"upstream/source/SYSINIT.ASM").read_bytes()))
     if a.japanese:

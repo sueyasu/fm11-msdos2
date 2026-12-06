@@ -35,6 +35,9 @@ FEP_POLL:
         CALL DWORD PTR CS:[HWIN]
 FEP_RAW:
         JC FEP_EMPTY
+        PUSH AX
+        CALL FEP_HIDE
+        POP AX
         CALL FEP_FEED
         JMP FEP_NEXT
 FEP_POP:
@@ -45,6 +48,7 @@ FEP_POP:
         CLC
         JMP SHORT FEP_RETURN
 FEP_EMPTY:
+        CALL FEP_SHOW
         STC
 FEP_RETURN:
         POP BP
@@ -56,7 +60,7 @@ FEP_RETURN:
         RET
 FEP_READ ENDP
 
-; AL=raw key, queue empty on entry. No display or DOS calls.
+; AL=raw key, queue empty on entry. No DOS calls.
 FEP_FEED PROC NEAR
         MOV [FEP_KEY],AL
         CMP AL,1CH              ; Ctrl-backslash
@@ -71,6 +75,7 @@ FEP_SWITCH_OK:
         JB FEP_FEED_DONE
         MOV BYTE PTR [FEP_MODE],0
 FEP_FEED_DONE:
+        CALL FEP_CURSOR
         RET
 FEP_NOT_SWITCH:
         CMP BYTE PTR [FEP_MODE],0
@@ -159,6 +164,28 @@ FEP_APPEND:
         RET
 FEP_OTHER:
         CALL FEP_FLUSH_ROM
+        MOV AL,[FEP_KEY]
+        MOV AH,41H
+        CMP AL,','
+        JE FEP_PUNCT
+        MOV AH,42H
+        CMP AL,'.'
+        JE FEP_PUNCT
+        MOV AH,5BH
+        CMP AL,'-'
+        JE FEP_PUNCT
+        MOV AH,75H
+        CMP AL,'['
+        JE FEP_PUNCT
+        MOV AH,76H
+        CMP AL,']'
+        JNE FEP_LITERAL
+FEP_PUNCT:
+        MOV AL,81H
+        CALL FEP_PUT
+        MOV AL,AH
+        CALL FEP_PUT
+        RET
 FEP_LITERAL:
         MOV AL,[FEP_KEY]
         CALL FEP_PUT

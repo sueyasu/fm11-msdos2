@@ -710,6 +710,10 @@ local_subcall:
     out dx,al
     inc dx
 %ifdef JAPANESE
+    cmp bl,0x08
+    je .jp_block
+    cmp bl,0x09
+    je .jp_block
     cmp bl,0x34
     je .jp_second
     cmp bl,0x0c
@@ -747,6 +751,12 @@ local_subcall:
     mov cx,11
     jmp .copy
 %ifdef JAPANESE
+.jp_block:
+    ; SI points to payload (+3); length supplied via JP block wrapper.
+    dec dx
+    push si
+    mov cx,[cs:jp_block_count]
+    jmp .copy
 .jp_second:
     mov al,[cs:jp_arg2]
     out dx,al
@@ -785,8 +795,10 @@ local_subcall:
 
 %ifdef JAPANESE
 jp_arg2 db 0
+jp_block_count dw 0
 jp_subcall:
     mov [cs:jp_arg2],bl
+    mov [cs:jp_block_count],cx
     call local_subcall
     jc .done
     push ax
