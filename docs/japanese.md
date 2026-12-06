@@ -261,3 +261,19 @@ clear and mode change; ordinary regional scroll leaves row 24 intact.
 Direct subsystem manipulation is not supported. ANSI future work must
 respect configured region. No local MASM/link/guest testing; especially
 verify ROM color, reserved-row semantics and IO.SYS size.
+
+## JP-4 acceptance and JP-5A composition
+
+Maintainer confirmed packed boot, mode labels, reserved 24-row scrolling,
+Japanese input, and lowercase fepstatus=off. CLS still requires JP-6 ANSI.
+JP-5A uses the reserved row for up to 24 composition bytes and four
+pending roman letters. Both kana modes buffer text; Enter or Space
+commits pending text without passing the key, subsequent Enter/Space
+passes normally. Space becomes conversion in JP-5B. Esc cancels pending
+text, BS removes pending roman letter or complete last DBCS character,
+Ctrl-C/X cancels and passes through. Mode switch commits old composition.
+Other controls and raw high bytes commit before passing through; overflow
+commits the entire composition plus current key atomically. FEPSTATUS=OFF
+keeps immediate conversion. No dictionary, DOS reentry, or cursor overlay.
+Status row uses existing 09h records and blue background. Queue 40 bytes,
+composition 24 bytes. No local assembly/guest acceptance yet.

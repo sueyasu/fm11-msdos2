@@ -1,13 +1,3 @@
-; FEP foreground display, common subsystem commands only.
-; 08h/09h operate on an inclusive column,row rectangle without moving
-; the cursor. Never overwrite occupied cells, or cross the screen edge.
-FEP_VISIBLE DB 0
-FEP_RECT DB 4 DUP(0)
-FEP_ATTR DB 0
-FEP_BYTES DB 0
-FEP_CELLS DB 8 DUP(0)
-FEP_SAVED DB 8 DUP(0)
-
 ; CONFIG.SYS selects a fixed geometry before COMMAND starts.
 FEP_STATUS DB 1
 FEP_STATUS_ACTIVE DB 0
@@ -30,7 +20,10 @@ FEP_LABEL1 DB 0,24,9,24,7,20
 FEP_LABEL2 DB 0,24,9,24,7,20
            DB 7,'[',47H,25H,7,2BH,47H,25H,7,3FH
            DB 47H,25H,7,2BH,47H,25H,7,4AH,7,']'
-FEP_HELP DB 12,24,24,24,7,13,'Ctrl+\ : mode'
+FEP_HELP DB 52,24,64,24,7,13,'Ctrl+\ : mode'
+FEP_EDIT_HELP DB 52,24,72,24,7,21,'Enter/Space:OK Esc:Del'
+FEP_EDIT_RECT DB 12,24,12,24,7,0
+FEP_EDIT_DATA DB 56 DUP(0)
 FEP_LABELS DW OFFSET FEP_LABEL0,OFFSET FEP_LABEL1,OFFSET FEP_LABEL2
 
 PUBLIC FEP_SET_STATUS,FEP_BOOT_STATUS
@@ -145,12 +138,16 @@ FEP_DRAW_GFX:
         MOV AH,AL
         MOV AL,21H
         CALL DWORD PTR CS:[JP_CALL]
-        JC FEP_DRAW_RESTORE
+        JNC FEP_DRAW_OK1
+        JMP FEP_DRAW_RESTORE
+FEP_DRAW_OK1:
         MOV SI,OFFSET FEP_CLEAR
         MOV CX,3
         MOV AX,000DH
         CALL DWORD PTR CS:[JP_CALL]
-        JC FEP_DRAW_RESTORE
+        JNC FEP_DRAW_OK2
+        JMP FEP_DRAW_RESTORE
+FEP_DRAW_OK2:
         XOR BX,BX
         MOV BL,[FEP_MODE]
         SHL BX,1
@@ -160,24 +157,39 @@ FEP_DRAW_GFX:
         ADD CX,6
         MOV AX,0009H
         CALL DWORD PTR CS:[JP_CALL]
-        JC FEP_DRAW_RESTORE
+        JNC FEP_DRAW_OK3
+        JMP FEP_DRAW_RESTORE
+FEP_DRAW_OK3:
         MOV SI,OFFSET FEP_HELP
-        MOV CX,19
+        CMP BYTE PTR [FEP_MODE],0
+        JE FEP_DRAW_HELP
+        CALL FEP_EDIT_DRAW
+        MOV SI,OFFSET FEP_EDIT_HELP
+FEP_DRAW_HELP:
+        XOR CX,CX
+        MOV CL,[SI+5]
+        ADD CX,6
         MOV AX,0007H
         CALL DWORD PTR CS:[JP_CALL]
-        JC FEP_DRAW_RESTORE
+        JNC FEP_DRAW_OK4
+        JMP FEP_DRAW_RESTORE
+FEP_DRAW_OK4:
         MOV AL,[FEP_STATUS_GFX]
         AND AL,18H
         OR AL,1
         MOV AH,AL
         MOV AL,21H
         CALL DWORD PTR CS:[JP_CALL]
-        JC FEP_DRAW_RESTORE
+        JNC FEP_DRAW_OK5
+        JMP FEP_DRAW_RESTORE
+FEP_DRAW_OK5:
         MOV SI,OFFSET FEP_BLUE
         MOV CX,11
         MOV AX,0015H
         CALL DWORD PTR CS:[JP_CALL]
-        JC FEP_DRAW_RESTORE
+        JNC FEP_DRAW_OK6
+        JMP FEP_DRAW_RESTORE
+FEP_DRAW_OK6:
         MOV BYTE PTR [FEP_STATUS_DIRTY],0
 FEP_DRAW_RESTORE:
         MOV AH,[FEP_STATUS_GFX]
@@ -195,136 +207,76 @@ FEP_DRAW_DONE:
         RET
 FEP_STATUS_DRAW ENDP
 
-; Hide before processing any raw key or normal console output.
-FEP_HIDE PROC NEAR
-        PUSH AX
-        PUSH BX
-        PUSH CX
-        PUSH SI
-        PUSH DI
-        CMP BYTE PTR [FEP_VISIBLE],0
-        JE FEP_HIDE_DONE
-        XOR CX,CX
-        MOV CL,[FEP_BYTES]
-        XOR BX,BX
-FEP_RESTORE:
-        MOV AL,[FEP_SAVED+BX]
-        MOV [FEP_CELLS+BX],AL
-        INC BX
-        LOOP FEP_RESTORE
-        CALL FEP_PAINT
-        MOV BYTE PTR [FEP_VISIBLE],0
-FEP_HIDE_DONE:
-        POP DI
-        POP SI
-        POP CX
-        POP BX
-        POP AX
-        RET
-FEP_HIDE ENDP
 
-; Show only pending ASCII letters at the current cursor. Never advance
-; DOS/ROM cursor, never expose preview through DOS input or redirection.
-FEP_SHOW PROC NEAR
-        PUSH AX
-        PUSH BX
-        PUSH CX
-        PUSH DX
-        PUSH SI
+; Display composition and incomplete roman prefix as 09h records.
+; Only 81h/82h/83h SJIS pairs and ASCII are produced by FEP_FEED.
+; Each byte consumes one text cell. No normal CON output or cursor move.
+FEP_EDIT_DRAW PROC NEAR
         PUSH DI
-        CMP BYTE PTR [FEP_VISIBLE],0
-        JE FEP_SHOW_NEW
-        JMP FEP_SHOW_DONE
-FEP_SHOW_NEW:
-        CMP BYTE PTR [FEP_LEN],0
-        JNE FEP_SHOW_QUERY
-        JMP FEP_SHOW_DONE
-FEP_SHOW_QUERY:
-        CMP BYTE PTR [JP_LEAD],0
-        JE FEP_SHOW_SAFE
-        JMP FEP_SHOW_DONE
-FEP_SHOW_SAFE:
-        MOV AX,000AH
-        CALL DWORD PTR CS:[JP_CALL]
-        JNC FEP_SHOW_POS
-        JMP FEP_SHOW_DONE
-FEP_SHOW_POS:
-        CMP BYTE PTR [FEP_STATUS_ACTIVE],0
-        JE FEP_SHOW_PHYSICAL
-        CMP AL,24
-        JB FEP_SHOW_ROW
-        JMP FEP_SHOW_DONE
-FEP_SHOW_PHYSICAL:
-        CMP AL,25
-        JB FEP_SHOW_ROW
-        JMP FEP_SHOW_DONE
-FEP_SHOW_ROW:
-        MOV [FEP_RECT],AH
-        MOV [FEP_RECT+1],AL
-        MOV [FEP_RECT+3],AL
-        MOV AL,[FEP_LEN]
+        XOR SI,SI
+        XOR DI,DI
+        XOR CX,CX
+        MOV CL,[FEP_COMP_LEN]
+        JCXZ FEP_EDIT_ROM
+FEP_EDIT_SCAN:
+        MOV AL,[FEP_COMP+SI]
+        INC SI
+        CMP AL,81H
+        JB FEP_EDIT_ASCII
+        ; Convert lead and trail to JIS row/cell.
+        MOV AH,AL
+        SUB AH,81H
+        SHL AH,1
+        ADD AH,21H
+        MOV AL,[FEP_COMP+SI]
+        INC SI
+        CMP AL,9FH
+        JB FEP_EDIT_ODD
+        INC AH
+        SUB AL,7EH
+        JMP SHORT FEP_EDIT_PAIR
+FEP_EDIT_ODD:
+        CMP AL,7FH
+        JB FEP_EDIT_LOW
         DEC AL
-        ADD AL,AH
-        CMP AL,80
-        JB FEP_SHOW_COL
-        JMP FEP_SHOW_DONE
-FEP_SHOW_COL:
-        MOV [FEP_RECT+2],AL
-        MOV AL,[FEP_LEN]
-        SHL AL,1
-        MOV [FEP_BYTES],AL
-        MOV SI,OFFSET FEP_RECT
-        MOV CX,4
-        MOV AX,0008H
-        CALL DWORD PTR CS:[JP_CALL]
-        JNC FEP_SHOW_COUNT
-        JMP FEP_SHOW_DONE
-FEP_SHOW_COUNT:
-        CMP AH,[FEP_BYTES]
-        JNE FEP_SHOW_DONE
-        ; Read each attribute/character; reject any nonblank or JIS cell.
-        MOV DX,0FC84H
-        XOR BX,BX
+FEP_EDIT_LOW:
+        SUB AL,1FH
+FEP_EDIT_PAIR:
+        MOV BYTE PTR [FEP_EDIT_DATA+DI],47H
+        MOV [FEP_EDIT_DATA+DI+1],AH
+        ADD DI,2
+        DEC CX
+FEP_EDIT_ASCII:
+        MOV BYTE PTR [FEP_EDIT_DATA+DI],7
+        MOV [FEP_EDIT_DATA+DI+1],AL
+        ADD DI,2
+        LOOP FEP_EDIT_SCAN
+FEP_EDIT_ROM:
         XOR SI,SI
         XOR CX,CX
         MOV CL,[FEP_LEN]
-FEP_SHOW_SCAN:
-        IN AL,DX
-        TEST AL,0C0H
-        JNZ FEP_SHOW_DONE
-        MOV [FEP_SAVED+BX],AL
-        MOV [FEP_CELLS+BX],AL
-        INC DX
-        INC BX
-        IN AL,DX
-        CMP AL,20H
-        JNE FEP_SHOW_DONE
-        MOV [FEP_SAVED+BX],AL
+        JCXZ FEP_EDIT_SEND
+FEP_EDIT_ROM_LOOP:
         MOV AL,[FEP_ROM+SI]
-        MOV [FEP_CELLS+BX],AL
-        INC DX
-        INC BX
+        MOV BYTE PTR [FEP_EDIT_DATA+DI],7
+        MOV [FEP_EDIT_DATA+DI+1],AL
         INC SI
-        LOOP FEP_SHOW_SCAN
-        CALL FEP_PAINT
-        JC FEP_SHOW_DONE
-        MOV BYTE PTR [FEP_VISIBLE],1
-FEP_SHOW_DONE:
-        POP DI
-        POP SI
-        POP DX
-        POP CX
-        POP BX
-        POP AX
-        RET
-FEP_SHOW ENDP
-
-FEP_PAINT PROC NEAR
-        MOV SI,OFFSET FEP_RECT
-        XOR CX,CX
-        MOV CL,[FEP_BYTES]
+        ADD DI,2
+        LOOP FEP_EDIT_ROM_LOOP
+FEP_EDIT_SEND:
+        OR DI,DI
+        JZ FEP_EDIT_DONE
+        MOV AX,DI
+        MOV [FEP_EDIT_RECT+5],AL
+        SHR AL,1
+        ADD AL,11
+        MOV [FEP_EDIT_RECT+2],AL
+        MOV CX,DI
         ADD CX,6
+        MOV SI,OFFSET FEP_EDIT_RECT
         MOV AX,0009H
         CALL DWORD PTR CS:[JP_CALL]
+FEP_EDIT_DONE:
+        POP DI
         RET
-FEP_PAINT ENDP
+FEP_EDIT_DRAW ENDP

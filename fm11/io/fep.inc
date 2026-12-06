@@ -6,7 +6,10 @@ FEP_LEN DB 0
 FEP_ROM DB 4 DUP(0)
 FEP_POS DB 0
 FEP_COUNT DB 0
-FEP_QUEUE DB 12 DUP(0)
+FEP_QUEUE DB 40 DUP(0)
+FEP_COMP_LEN DB 0
+FEP_COMP DB 24 DUP(0)
+FEP_RAWKEY DB 0
 FEP_KEY DB 0
 FEP_TABLE:
         INCLUDE ROMAJI.INC
@@ -35,10 +38,7 @@ FEP_POLL:
         CALL DWORD PTR CS:[HWIN]
 FEP_RAW:
         JC FEP_EMPTY
-        PUSH AX
-        CALL FEP_HIDE
-        POP AX
-        CALL FEP_FEED
+        CALL FEP_INPUT
         JMP FEP_NEXT
 FEP_POP:
         XOR BX,BX
@@ -48,7 +48,6 @@ FEP_POP:
         CLC
         JMP SHORT FEP_RETURN
 FEP_EMPTY:
-        CALL FEP_SHOW
         STC
 FEP_RETURN:
         POP BP
@@ -59,6 +58,216 @@ FEP_RETURN:
         POP BX
         RET
 FEP_READ ENDP
+
+; JP-5A: only committed bytes are exposed through PEEKKEY.
+; In kana mode with reserved status row, FEP_FEED produces a per-key
+; staging sequence; append it to the composition or publish on commit.
+; No DOS calls, no cursor movement, no partial DBCS admission.
+FEP_INPUT PROC NEAR
+        MOV [FEP_RAWKEY],AL
+        CMP BYTE PTR [FEP_STATUS_ACTIVE],0
+        JE FEP_IN_LOCAL1
+        JMP FEP_INPUT_ACTIVE
+FEP_IN_LOCAL1:
+        CALL FEP_FEED
+        RET
+FEP_INPUT_ACTIVE:
+        CMP AL,1CH
+        JE FEP_IN_LOCAL2
+        JMP FEP_INPUT_MODE
+FEP_IN_LOCAL2:
+        CALL FEP_FLUSH_ROM
+        CALL FEP_COMMIT_PREFIX
+        MOV AL,1CH
+        CALL FEP_FEED
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_MODE:
+        CMP BYTE PTR [FEP_MODE],0
+        JE FEP_IN_LOCAL3
+        JMP FEP_INPUT_KANA
+FEP_IN_LOCAL3:
+        CALL FEP_FEED
+        RET
+FEP_INPUT_KANA:
+        CMP AL,1BH
+        JNE FEP_IN_LOCAL4
+        JMP FEP_INPUT_ESC
+FEP_IN_LOCAL4:
+        CMP AL,3
+        JNE FEP_IN_LOCAL5
+        JMP FEP_INPUT_CANCEL
+FEP_IN_LOCAL5:
+        CMP AL,18H
+        JNE FEP_IN_LOCAL6
+        JMP FEP_INPUT_CANCEL
+FEP_IN_LOCAL6:
+        CMP AL,8
+        JNE FEP_IN_LOCAL7
+        JMP FEP_INPUT_BS
+FEP_IN_LOCAL7:
+        CMP AL,7FH
+        JNE FEP_IN_LOCAL8
+        JMP FEP_INPUT_BS
+FEP_IN_LOCAL8:
+        CMP AL,0DH
+        JNE FEP_IN_LOCAL9
+        JMP FEP_INPUT_CONFIRM
+FEP_IN_LOCAL9:
+        CMP AL,20H
+        JNE FEP_IN_LOCAL10
+        JMP FEP_INPUT_CONFIRM
+FEP_IN_LOCAL10:
+        CMP AL,21H
+        JAE FEP_IN_LOCAL11
+        JMP FEP_INPUT_CONTROL
+FEP_IN_LOCAL11:
+        CMP AL,80H
+        JB FEP_INPUT_TEXT
+        JMP FEP_INPUT_CONTROL
+FEP_INPUT_TEXT:
+        CALL FEP_FEED
+        CALL FEP_ABSORB
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_ESC:
+        MOV AL,[FEP_COMP_LEN]
+        OR AL,[FEP_LEN]
+        JNZ FEP_IN_LOCAL12
+        JMP FEP_INPUT_PLAIN
+FEP_IN_LOCAL12:
+        CALL FEP_DISCARD
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_CANCEL:
+        CALL FEP_DISCARD
+        JMP FEP_INPUT_PLAIN_DRAW
+FEP_INPUT_BS:
+        CMP BYTE PTR [FEP_LEN],0
+        JE FEP_IN_LOCAL13
+        JMP FEP_INPUT_EDIT_ROM
+FEP_IN_LOCAL13:
+        XOR BX,BX
+        MOV BL,[FEP_COMP_LEN]
+        OR BL,BL
+        JNZ FEP_IN_LOCAL14
+        JMP FEP_INPUT_PLAIN
+FEP_IN_LOCAL14:
+        ; Scan from the beginning; a trail byte can equal a lead.
+        XOR SI,SI
+FEP_BS_SCAN:
+        MOV DI,SI
+        MOV AL,[FEP_COMP+SI]
+        INC SI
+        CMP AL,81H
+        JB FEP_BS_NEXT
+        CMP AL,9FH
+        JBE FEP_BS_PAIR
+        CMP AL,0E0H
+        JB FEP_BS_NEXT
+        CMP AL,0EFH
+        JA FEP_BS_NEXT
+FEP_BS_PAIR:
+        INC SI
+FEP_BS_NEXT:
+        CMP SI,BX
+        JB FEP_BS_SCAN
+        MOV AX,DI
+        MOV [FEP_COMP_LEN],AL
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_EDIT_ROM:
+        DEC BYTE PTR [FEP_LEN]
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_CONFIRM:
+        MOV AL,[FEP_COMP_LEN]
+        OR AL,[FEP_LEN]
+        JNZ FEP_IN_LOCAL15
+        JMP FEP_INPUT_PLAIN
+FEP_IN_LOCAL15:
+        CALL FEP_FLUSH_ROM
+        CALL FEP_COMMIT_PREFIX
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_CONTROL:
+        CALL FEP_FLUSH_ROM
+        CALL FEP_COMMIT_PREFIX
+FEP_INPUT_PLAIN_DRAW:
+        MOV AL,[FEP_RAWKEY]
+        CALL FEP_FEED
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_PLAIN:
+        MOV AL,[FEP_RAWKEY]
+        CALL FEP_FEED
+        RET
+FEP_INPUT_DRAW:
+        CALL FEP_STATUS_DRAW
+        RET
+FEP_INPUT ENDP
+
+FEP_DISCARD PROC NEAR
+        MOV BYTE PTR [FEP_LEN],0
+        MOV BYTE PTR [FEP_COMP_LEN],0
+        RET
+FEP_DISCARD ENDP
+
+; Append per-key output if it fits. Otherwise publish old composition
+; plus this key atomically. No byte of a pair is lost at the boundary.
+FEP_ABSORB PROC NEAR
+        XOR AX,AX
+        MOV AL,[FEP_COMP_LEN]
+        ADD AL,[FEP_COUNT]
+        CMP AL,24
+        JBE FEP_ABSORB_FITS
+        CALL FEP_COMMIT_PREFIX
+        RET
+FEP_ABSORB_FITS:
+        XOR BX,BX
+        MOV BL,[FEP_COMP_LEN]
+        XOR SI,SI
+        XOR CX,CX
+        MOV CL,[FEP_COUNT]
+        JCXZ FEP_ABSORB_DONE
+FEP_ABSORB_COPY:
+        MOV AL,[FEP_QUEUE+SI]
+        MOV [FEP_COMP+BX],AL
+        INC BX
+        INC SI
+        LOOP FEP_ABSORB_COPY
+        MOV AX,BX
+        MOV [FEP_COMP_LEN],AL
+        MOV BYTE PTR [FEP_COUNT],0
+FEP_ABSORB_DONE:
+        RET
+FEP_ABSORB ENDP
+
+; Prepend composition to existing per-key staging (e.g. trailing n).
+; Maximum 24 + 8 + 1 bytes, within 40-byte queue. Copy backward.
+FEP_COMMIT_PREFIX PROC NEAR
+        XOR BX,BX
+        MOV BL,[FEP_COMP_LEN]
+        OR BX,BX
+        JZ FEP_COMMIT_DONE
+        XOR CX,CX
+        MOV CL,[FEP_COUNT]
+        MOV SI,CX
+        MOV DI,CX
+        ADD DI,BX
+        JCXZ FEP_COMMIT_COPY
+FEP_COMMIT_SHIFT:
+        DEC SI
+        DEC DI
+        MOV AL,[FEP_QUEUE+SI]
+        MOV [FEP_QUEUE+DI],AL
+        LOOP FEP_COMMIT_SHIFT
+FEP_COMMIT_COPY:
+        ADD [FEP_COUNT],BL
+        MOV CX,BX
+        XOR SI,SI
+FEP_COMMIT_LOOP:
+        MOV AL,[FEP_COMP+SI]
+        MOV [FEP_QUEUE+SI],AL
+        INC SI
+        LOOP FEP_COMMIT_LOOP
+        MOV BYTE PTR [FEP_COMP_LEN],0
+FEP_COMMIT_DONE:
+        RET
+FEP_COMMIT_PREFIX ENDP
 
 ; AL=raw key, queue empty on entry. No DOS calls.
 FEP_FEED PROC NEAR
@@ -75,7 +284,6 @@ FEP_SWITCH_OK:
         JB FEP_FEED_DONE
         MOV BYTE PTR [FEP_MODE],0
 FEP_FEED_DONE:
-        CALL FEP_STATUS_DRAW
         RET
 FEP_NOT_SWITCH:
         CMP BYTE PTR [FEP_MODE],0
@@ -312,7 +520,7 @@ FEP_KANA_TAIL:
 FEP_KANA ENDP
 
 ; Queue starts empty per input key. Maximum 8 bytes (4 prefix bytes,
-; plus at most two kana); 12 bytes reserved. No other producer.
+; plus at most two kana); 40 bytes reserved for composition commit.
 FEP_PUT PROC NEAR
         PUSH BX
         XOR BX,BX

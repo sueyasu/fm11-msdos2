@@ -46,7 +46,7 @@ class JapaneseConsole(unittest.TestCase):
         self.assertIn("CALL JP_OUT",japanese)
         self.assertNotIn("CALL DWORD PTR CS:[HWOUT]",japanese)
         self.assertIn("CALL DWORD PTR CS:[HWOUT]",branch.split("ELSE",1)[1])
-        self.assertLess(japanese.index("CALL FEP_HIDE"),japanese.index("CALL JP_OUT"))
+        self.assertLess(japanese.index("CALL FEP_STATUS_NOTE"),japanese.index("CALL JP_OUT"))
         self.assertIn("CWSERIAL:\n        CALL DWORD PTR CS:[SOUT]",driver)
 if __name__=="__main__":
     unittest.main()

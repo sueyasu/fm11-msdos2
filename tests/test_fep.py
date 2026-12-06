@@ -72,7 +72,7 @@ class Fep(unittest.TestCase):
         instructions=[line for line in instructions if line]
         i=instructions.index("CALL FIFOGET")
         self.assertEqual(instructions[i-1],"XOR SI,SI")
-        self.assertIn("CALL FEP_FEED\n        JMP FEP_NEXT",read)
+        self.assertIn("CALL FEP_INPUT\n        JMP FEP_NEXT",read)
     def test_preview_and_punctuation(self):
         f=(ROOT/"fm11/io/fep.inc").read_text()
         s=(ROOT/"fm11/io/fepscr.inc").read_text()
@@ -81,13 +81,21 @@ class Fep(unittest.TestCase):
             self.assertEqual(bytes((0x81,trail)).decode("shift_jis"),
                              {",":"、",".":"。","-":"ー","[":"「","]":"」"}[key])
             self.assertIn(f"CMP AL,'{key}'",f)
-        self.assertIn("CMP AL,20H",s)
-        self.assertIn("TEST AL,0C0H",s)
-        self.assertIn("CMP AL,80",s)
-        self.assertIn("MOV AX,0008H",s)
+        self.assertIn("FEP_EDIT_DATA DB 56 DUP(0)",s)
         self.assertIn("MOV AX,0009H",s)
-        self.assertIn("CALL FEP_HIDE\n        CALL FEP_STATUS_NOTE\n        CALL JP_OUT",d)
-        self.assertIn("CALL FEP_SHOW\n        STC",f)
+        self.assertIn("CALL FEP_STATUS_NOTE\n        CALL JP_OUT",d)
+        self.assertIn("FEP_EMPTY:\n        STC",f)
+    def test_composition_contract(self):
+        f=(ROOT/"fm11/io/fep.inc").read_text()
+        d=(ROOT/"fm11/io/driver.asm").read_text()
+        self.assertIn("FEP_COMP DB 24 DUP(0)",f)
+        self.assertIn("CMP AL,24",f)
+        self.assertIn("CALL FEP_COMMIT_PREFIX",f)
+        self.assertIn("CALL FEP_ABSORB",f)
+        self.assertIn("CALL FEP_DISCARD",f)
+        self.assertIn("MOV BYTE PTR [FEP_COMP_LEN],0",d)
+        # Capacity includes the maximum per-key output and a following control.
+        self.assertGreaterEqual(40,24+8+1)
     def test_status_line(self):
         s=(ROOT/"fm11/io/fepscr.inc").read_text()
         p=(ROOT/"tools/patch_japanese.py").read_text()
@@ -105,7 +113,7 @@ class Fep(unittest.TestCase):
         self.assertIn("CALL FEP_READ",d)
         self.assertIn("CMP AL,[FEP_COUNT]",d)
         self.assertIn("MOV BYTE PTR [FEP_LEN],0",d)
-        self.assertIn("FEP_QUEUE DB 12 DUP(0)",f)
+        self.assertIn("FEP_QUEUE DB 40 DUP(0)",f)
         self.assertIn("CMP AL,1CH",f)
         self.assertNotIn("INT 21H",f.upper())
         self.assertNotIn("CALL FEP",d.split("LOCALISR PROC FAR")[1].split("LOCALISR ENDP")[0])
