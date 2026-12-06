@@ -82,6 +82,22 @@ class SKK(unittest.TestCase):
         self.assertEqual(stream[513],4)
         self.assertEqual(lookup(data,key),values)
 
+    def test_ordered_dictionary_candidates(self):
+        key=reading("かんじ")
+        a=encode({key:[candidate("漢字"),candidate("感じ"),candidate("幹事")]})
+        b=encode({key:[candidate("漢字"),candidate("監事")]})
+        missing=encode({reading("こう"):[candidate("工")]})
+        values=[(name,i+1,len(items),value.decode("shift_jis"))
+                for name,data in (("A:SKK.DIC",a),("B:OTHER.DIC",missing),("I:KANJI.DIC",b))
+                for items in [lookup(data,key)]
+                for i,value in enumerate(items)]
+        self.assertEqual(values,[("A:SKK.DIC",1,3,"漢字"),
+                                 ("A:SKK.DIC",2,3,"感じ"),
+                                 ("A:SKK.DIC",3,3,"幹事"),
+                                 ("I:KANJI.DIC",1,2,"漢字"),
+                                 ("I:KANJI.DIC",2,2,"監事")])
+        self.assertEqual(list(reversed(values))[0],("I:KANJI.DIC",2,2,"監事"))
+
     def test_guest_contract(self):
         s=(ROOT/"fm11/io/skk.inc").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()
@@ -99,8 +115,17 @@ class SKK(unittest.TestCase):
         self.assertIn("MOV BL,[SKK_UNIT]",s)
         self.assertIn("FEP_SET_DICT PROC FAR",s)
         self.assertIn("SKK_LIST_N DB 1",s)
-        self.assertIn("SKK_CHECK_DUP PROC NEAR",s)
-        self.assertIn("SKK_ENUMERATE PROC NEAR",s)
+        self.assertNotIn("SKK_CHECK_DUP",s)
+        self.assertNotIn("SKK_ENUMERATE",s)
+        self.assertIn("SKK_MOVE_LOCAL:",s)
+        self.assertIn("SKK_TRY_SLOT:",s)
+        self.assertIn("SKK_TRIES DB 0",s)
+        screen=(ROOT/"fm11/io/fepscr.inc").read_text()
+        self.assertIn("CALL FEP_DICT_NAME",screen)
+        self.assertIn("MOV AL,[SKK_UNIT]",screen)
+        self.assertIn("MOV AL,[SKK_NAME+BX]",screen)
+        self.assertIn("FEP_CAND_HELP+21",screen)
+        self.assertIn("FEP_CAND_HELP+27",screen)
         self.assertIn("CALL SKK_LOOKUP",f)
         self.assertIn("CALL SKK_ACCEPT",f)
         self.assertNotIn("INT 21H",s.upper())

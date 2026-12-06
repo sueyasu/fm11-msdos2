@@ -22,7 +22,7 @@ FEP_LABEL2 DB 0,24,9,24,7,20
            DB 47H,25H,7,2BH,47H,25H,7,4AH,7,']'
 FEP_HELP DB 52,24,64,24,7,13,'Ctrl+\ : mode'
 FEP_EDIT_HELP DB 43,24,69,24,7,27,'Space:Conv Enter:OK Esc:Del'
-FEP_CAND_HELP DB 43,24,76,24,7,34,'00000/00000 Sp:Next ^P:Prev Ent:OK'
+FEP_CAND_HELP DB 43,24,79,24,7,37,'               00000/00000 Sp ^P Ent'
 FEP_MISS_HELP DB 43,24,67,24,7,25,'No match Enter:OK Esc:Del'
 FEP_EDIT_RECT DB 12,24,12,24,7,0
 FEP_EDIT_DATA DB 56 DUP(0)
@@ -169,12 +169,13 @@ FEP_DRAW_OK3:
         MOV SI,OFFSET FEP_EDIT_HELP
         CMP WORD PTR [SKK_COUNT],0
         JE FEP_DRAW_MISS
+        CALL FEP_DICT_NAME
         MOV AX,[SKK_INDEX]
         INC AX
-        MOV SI,OFFSET FEP_CAND_HELP+6
+        MOV SI,OFFSET FEP_CAND_HELP+21
         CALL FEP_DECIMAL
         MOV AX,[SKK_COUNT]
-        MOV SI,OFFSET FEP_CAND_HELP+12
+        MOV SI,OFFSET FEP_CAND_HELP+27
         CALL FEP_DECIMAL
         MOV SI,OFFSET FEP_CAND_HELP
         JMP SHORT FEP_DRAW_HELP
@@ -315,6 +316,52 @@ FEP_EDIT_DONE:
         POP DI
         RET
 FEP_EDIT_DRAW ENDP
+
+; Format current physical drive and compact 8.3 name, padded to 14
+; columns. The following space and numeric fields remain untouched.
+FEP_DICT_NAME PROC NEAR
+        MOV SI,OFFSET FEP_CAND_HELP+6
+        MOV CX,14
+FEP_DICT_CLEAR:
+        MOV BYTE PTR [SI],' '
+        INC SI
+        LOOP FEP_DICT_CLEAR
+        MOV SI,OFFSET FEP_CAND_HELP+6
+        MOV AL,[SKK_UNIT]
+        ADD AL,'A'
+        MOV [SI],AL
+        MOV BYTE PTR [SI+1],':'
+        ADD SI,2
+        XOR BX,BX
+FEP_DICT_STEM:
+        CMP BX,8
+        JAE FEP_DICT_EXT
+        MOV AL,[SKK_NAME+BX]
+        CMP AL,' '
+        JE FEP_DICT_EXT
+        MOV [SI],AL
+        INC SI
+        INC BX
+        JMP SHORT FEP_DICT_STEM
+FEP_DICT_EXT:
+        CMP BYTE PTR [SKK_NAME+8],' '
+        JE FEP_DICT_DONE
+        MOV BYTE PTR [SI],'.'
+        INC SI
+        MOV BX,8
+FEP_DICT_EXT_LOOP:
+        CMP BX,11
+        JAE FEP_DICT_DONE
+        MOV AL,[SKK_NAME+BX]
+        CMP AL,' '
+        JE FEP_DICT_DONE
+        MOV [SI],AL
+        INC SI
+        INC BX
+        JMP SHORT FEP_DICT_EXT_LOOP
+FEP_DICT_DONE:
+        RET
+FEP_DICT_NAME ENDP
 
 ; Write five unsigned decimal digits right aligned (space padding).
 ; AX=value, DS:SI=destination; preserve DI/ES and all other registers.

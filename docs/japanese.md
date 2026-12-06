@@ -374,11 +374,14 @@ prerequisite, not yet an ordered multi-dictionary list. No guest test.
 FEPDICT accepts one to four explicit root files separated by commas or
 semicolons without spaces, e.g. FEPDICT=A:\\SKK.DIC,I:\\KANJI.DIC.
 Invalid lists leave the previous configuration intact. No FEPDICT still
-means boot-volume SKK.DIC. Single-file navigation retains its fast path.
-Multi-file navigation rescans candidates with fixed-size scratch buffers;
-first occurrence wins, Space and Ctrl-P wrap over the unique list.
-Missing dictionaries are skipped. This implementation prioritizes bounded
-RAM over speed; timed floppy performance is unverified. Test fixture
+means boot-volume SKK.DIC. Duplicates across dictionaries are intentionally retained. Lookup stops
+at the first matching dictionary. Within that dictionary, Space and
+Ctrl-P use the existing streaming cursor; only at a boundary does the
+driver search subsequent/preceding dictionaries, skipping missing or
+nonmatching files and wrapping. The status line shows the current
+physical drive and 8.3 filename and the dictionary-local index/count.
+No up-front global count or repeated candidate scans are performed.
+Floppy media revalidation and the shared sector cache are unchanged. Test fixture
 KANJI.DIC overlaps かんじ (漢字, 監事) and adds こう (工, 校).
 Real and fixture images include KANJI.DIC on HDD and on floppies when
 at least 16 KiB of data area remains. Guest and MASM checks pending.

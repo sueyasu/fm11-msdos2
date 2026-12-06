@@ -13,19 +13,8 @@ SKK_STAGE_N DB 0
 SKK_CFG_LEFT DW 0
 SKK_CFG_NEXT_SI DW 0
 SKK_SLOT DB 0
-SKK_SCAN_SLOT DB 0
-SKK_ORIG_SLOT DB 0
-SKK_ORIG_INDEX DW 0
-SKK_ORIG_LEN DB 0
-SKK_ORIG_VALUE DB 24 DUP(0)
-SKK_DUP DB 0
-SKK_ENUM_SLOT DB 0
-SKK_DISPLAY_INDEX DW 0
-SKK_DISPLAY_COUNT DW 0
-SKK_MULTI_TOTAL DW 0
-SKK_MULTI_TARGET DW 0
-SKK_RESULT_LEN DB 0
-SKK_RESULT DB 24 DUP(0)
+SKK_TRIES DB 0
+SKK_DIRECTION DB 0
 SKK_KEYLEN DB 0
 SKK_KEY DB 12 DUP(0)
 SKK_COUNT DW 0
@@ -1196,235 +1185,75 @@ SKK_LOOKUP_DONE:
         RET
 SKK_LOOKUP_ONE ENDP
 
-; Keep the single dictionary streaming fast path.
+; Open only as many dictionaries as needed to find the first match.
+; Counts and indices are local to the active dictionary.
 SKK_LOOKUP PROC NEAR
-        XOR AL,AL
-        CALL SKK_SELECT_SLOT
+        MOV BYTE PTR [SKK_DIRECTION],0
+        MOV AL,0
+        MOV AH,[SKK_LIST_N]
+        MOV [SKK_TRIES],AH
+        JMP SHORT SKK_TRY_SLOT
+; Within a dictionary retain the original streaming cursor. Only at
+; either boundary search the next/previous configured root file.
+SKK_MOVE LABEL NEAR
         CMP BYTE PTR [SKK_LIST_N],1
-        JNE SKK_LOOKUP_MULTI
+        JNE SKK_MOVE_MULTIPLE
+SKK_MOVE_LOCAL:
+        JMP SKK_MOVE_ONE
+SKK_MOVE_MULTIPLE:
+        MOV [SKK_DIRECTION],AL
+        OR AL,AL
+        JNZ SKK_MOVE_TEST_PREV
+        MOV AX,[SKK_INDEX]
+        INC AX
+        CMP AX,[SKK_COUNT]
+        JB SKK_MOVE_LOCAL
+        JMP SHORT SKK_MOVE_BOUNDARY
+SKK_MOVE_TEST_PREV:
+        CMP WORD PTR [SKK_INDEX],0
+        JNE SKK_MOVE_LOCAL
+SKK_MOVE_BOUNDARY:
+        MOV AL,[SKK_LIST_N]
+        MOV [SKK_TRIES],AL
+        MOV AL,[SKK_SLOT]
+        JMP SHORT SKK_STEP_SLOT
+; AL = slot. Each boundary search visits each slot at most once,
+; including the original slot for wrap when no other dictionary matches.
+SKK_TRY_SLOT:
+        CALL SKK_SELECT_SLOT
         CALL SKK_LOOKUP_ONE
-        RET
-SKK_LOOKUP_MULTI:
-        MOV WORD PTR [SKK_MULTI_TARGET],0
-        CALL SKK_ENUMERATE
+        CMP WORD PTR [SKK_COUNT],0
+        JNE SKK_TRY_FOUND
+        DEC BYTE PTR [SKK_TRIES]
+        JZ SKK_TRY_DONE
+        MOV AL,[SKK_SLOT]
+SKK_STEP_SLOT:
+        CMP BYTE PTR [SKK_DIRECTION],0
+        JNE SKK_STEP_PREV
+        INC AL
+        CMP AL,[SKK_LIST_N]
+        JB SKK_TRY_SLOT
+        XOR AL,AL
+        JMP SHORT SKK_TRY_SLOT
+SKK_STEP_PREV:
+        OR AL,AL
+        JNZ SKK_STEP_DEC
+        MOV AL,[SKK_LIST_N]
+SKK_STEP_DEC:
+        DEC AL
+        JMP SHORT SKK_TRY_SLOT
+SKK_TRY_FOUND:
+        CMP BYTE PTR [SKK_DIRECTION],0
+        JE SKK_TRY_DONE
+        CMP WORD PTR [SKK_COUNT],1
+        JE SKK_TRY_DONE
+        ; First candidate already loaded. Existing reverse wrap
+        ; reads the last candidate directly via its length footer.
+        MOV AL,1
+        JMP SKK_MOVE_ONE
+SKK_TRY_DONE:
         RET
 SKK_LOOKUP ENDP
-
-SKK_MOVE PROC NEAR
-        CMP BYTE PTR [SKK_LIST_N],1
-        JNE SKK_MOVE_MULTI
-        CALL SKK_MOVE_ONE
-        RET
-SKK_MOVE_MULTI:
-        OR AL,AL
-        MOV AX,[SKK_DISPLAY_INDEX]
-        JNZ SKK_MULTI_PREV
-        INC AX
-        CMP AX,[SKK_DISPLAY_COUNT]
-        JB SKK_MULTI_GO
-        XOR AX,AX
-        JMP SHORT SKK_MULTI_GO
-SKK_MULTI_PREV:
-        OR AX,AX
-        JNZ SKK_MULTI_DEC
-        MOV AX,[SKK_DISPLAY_COUNT]
-SKK_MULTI_DEC:
-        DEC AX
-SKK_MULTI_GO:
-        MOV [SKK_MULTI_TARGET],AX
-        CALL SKK_ENUMERATE
-        RET
-SKK_MOVE ENDP
-
-SKK_RAW_NEXT PROC NEAR
-        INC WORD PTR [SKK_INDEX]
-        CALL SKK_LOAD
-        RET
-SKK_RAW_NEXT ENDP
-
-SKK_MATCH_SAVED PROC NEAR
-        MOV AL,[SKK_VALUE_LEN]
-        CMP AL,[SKK_ORIG_LEN]
-        JNE SKK_MATCH_NO
-        XOR CX,CX
-        MOV CL,AL
-        XOR BX,BX
-SKK_MATCH_LOOP:
-        MOV AL,[SKK_VALUE+BX]
-        CMP AL,[SKK_ORIG_VALUE+BX]
-        JNE SKK_MATCH_NO
-        INC BX
-        LOOP SKK_MATCH_LOOP
-        STC
-        RET
-SKK_MATCH_NO:
-        CLC
-        RET
-SKK_MATCH_SAVED ENDP
-
-; First occurrence wins. Save candidate and raw ordinal, then search
-; earlier dictionaries. Restore the original dictionary before continuing.
-SKK_CHECK_DUP PROC NEAR
-        MOV BYTE PTR [SKK_DUP],0
-        MOV AL,[SKK_SLOT]
-        OR AL,AL
-        JNZ SKK_DUP_START
-        CLC
-        RET
-SKK_DUP_START:
-        MOV [SKK_ORIG_SLOT],AL
-        MOV AX,[SKK_INDEX]
-        MOV [SKK_ORIG_INDEX],AX
-        MOV AL,[SKK_VALUE_LEN]
-        MOV [SKK_ORIG_LEN],AL
-        XOR BX,BX
-        XOR CX,CX
-        MOV CL,AL
-SKK_SAVE_ORIG_LOOP:
-        MOV AL,[SKK_VALUE+BX]
-        MOV [SKK_ORIG_VALUE+BX],AL
-        INC BX
-        LOOP SKK_SAVE_ORIG_LOOP
-        MOV BYTE PTR [SKK_SCAN_SLOT],0
-SKK_DUP_DICT:
-        MOV AL,[SKK_SCAN_SLOT]
-        CALL SKK_SELECT_SLOT
-        CALL SKK_LOOKUP_ONE
-        CMP WORD PTR [SKK_COUNT],0
-        JE SKK_DUP_NEXT_DICT
-SKK_DUP_CAND:
-        CALL SKK_MATCH_SAVED
-        JNC SKK_DUP_ADVANCE
-        MOV BYTE PTR [SKK_DUP],1
-        JMP SHORT SKK_DUP_RESTORE
-SKK_DUP_ADVANCE:
-        MOV AX,[SKK_INDEX]
-        INC AX
-        CMP AX,[SKK_COUNT]
-        JAE SKK_DUP_NEXT_DICT
-        CALL SKK_RAW_NEXT
-        JNC SKK_DUP_CAND
-        STC
-        RET
-SKK_DUP_NEXT_DICT:
-        INC BYTE PTR [SKK_SCAN_SLOT]
-        MOV AL,[SKK_SCAN_SLOT]
-        CMP AL,[SKK_ORIG_SLOT]
-        JAE SKK_MJ7
-        JMP NEAR PTR SKK_DUP_DICT
-SKK_MJ7:
-SKK_DUP_RESTORE:
-        MOV AL,[SKK_ORIG_SLOT]
-        CALL SKK_SELECT_SLOT
-        CALL SKK_LOOKUP_ONE
-        CMP WORD PTR [SKK_COUNT],0
-        JE SKK_DUP_FAIL
-        MOV AX,[SKK_ORIG_INDEX]
-        CMP AX,[SKK_COUNT]
-        JAE SKK_DUP_FAIL
-SKK_DUP_SEEK:
-        MOV AX,[SKK_INDEX]
-        CMP AX,[SKK_ORIG_INDEX]
-        JE SKK_DUP_VERIFY
-        CALL SKK_RAW_NEXT
-        JC SKK_DUP_FAIL
-        JMP SHORT SKK_DUP_SEEK
-SKK_DUP_VERIFY:
-        CALL SKK_MATCH_SAVED
-        JNC SKK_DUP_FAIL
-        CLC
-        RET
-SKK_DUP_FAIL:
-        STC
-        RET
-SKK_CHECK_DUP ENDP
-
-; Enumerate unique candidates; retain only the requested candidate.
-; No candidate-count-dependent resident storage.
-SKK_ENUMERATE PROC NEAR
-        PUSH ES
-        MOV WORD PTR [SKK_MULTI_TOTAL],0
-        MOV BYTE PTR [SKK_RESULT_LEN],0
-        MOV BYTE PTR [SKK_ENUM_SLOT],0
-SKK_ENUM_DICT:
-        MOV AL,[SKK_ENUM_SLOT]
-        CALL SKK_SELECT_SLOT
-        CALL SKK_LOOKUP_ONE
-        CMP WORD PTR [SKK_COUNT],0
-        JNE SKK_MJ8
-        JMP NEAR PTR SKK_ENUM_NEXT
-SKK_MJ8:
-SKK_ENUM_CAND:
-        CALL SKK_CHECK_DUP
-        JNC SKK_MJ9
-        JMP NEAR PTR SKK_ENUM_FAIL
-SKK_MJ9:
-        CMP BYTE PTR [SKK_DUP],0
-        JNE SKK_ENUM_ADVANCE
-        MOV AX,[SKK_MULTI_TOTAL]
-        CMP AX,0FFFFH
-        JNE SKK_MJ10
-        JMP NEAR PTR SKK_ENUM_FINISH
-SKK_MJ10:
-        CMP AX,[SKK_MULTI_TARGET]
-        JNE SKK_ENUM_COUNT
-        MOV AL,[SKK_VALUE_LEN]
-        MOV [SKK_RESULT_LEN],AL
-        XOR CX,CX
-        MOV CL,AL
-        XOR BX,BX
-SKK_ENUM_COPY:
-        MOV AL,[SKK_VALUE+BX]
-        MOV [SKK_RESULT+BX],AL
-        INC BX
-        LOOP SKK_ENUM_COPY
-SKK_ENUM_COUNT:
-        INC WORD PTR [SKK_MULTI_TOTAL]
-SKK_ENUM_ADVANCE:
-        MOV AX,[SKK_INDEX]
-        INC AX
-        CMP AX,[SKK_COUNT]
-        JAE SKK_ENUM_NEXT
-        CALL SKK_RAW_NEXT
-        JC SKK_MJ11
-        JMP NEAR PTR SKK_ENUM_CAND
-SKK_MJ11:
-        JMP SKK_ENUM_FAIL
-SKK_ENUM_NEXT:
-        INC BYTE PTR [SKK_ENUM_SLOT]
-        MOV AL,[SKK_ENUM_SLOT]
-        CMP AL,[SKK_LIST_N]
-        JAE SKK_MJ12
-        JMP NEAR PTR SKK_ENUM_DICT
-SKK_MJ12:
-SKK_ENUM_FINISH:
-        MOV AL,[SKK_RESULT_LEN]
-        OR AL,AL
-        JZ SKK_ENUM_FAIL
-        MOV [SKK_VALUE_LEN],AL
-        XOR CX,CX
-        MOV CL,AL
-        XOR BX,BX
-SKK_ENUM_PUBLISH:
-        MOV AL,[SKK_RESULT+BX]
-        MOV [SKK_VALUE+BX],AL
-        INC BX
-        LOOP SKK_ENUM_PUBLISH
-        MOV AX,[SKK_MULTI_TOTAL]
-        MOV [SKK_DISPLAY_COUNT],AX
-        MOV [SKK_COUNT],AX
-        MOV AX,[SKK_MULTI_TARGET]
-        MOV [SKK_DISPLAY_INDEX],AX
-        MOV [SKK_INDEX],AX
-        MOV BYTE PTR [SKK_MISS],0
-        JMP SHORT SKK_ENUM_DONE
-SKK_ENUM_FAIL:
-        CALL SKK_CANCEL
-        MOV BYTE PTR [SKK_MISS],1
-SKK_ENUM_DONE:
-        POP ES
-        RET
-SKK_ENUMERATE ENDP
 
 ; SI=candidate bytes, CX=length. Caller guarantees SKK_COUNT nonzero.
 SKK_SELECTED PROC NEAR
