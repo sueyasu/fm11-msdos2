@@ -1,1 +1,4 @@
 /upstream/** -text
+
+/third_party/elliott-msdos211/*.ASM -text
+/third_party/elliott-msdos211/*.TXT -text

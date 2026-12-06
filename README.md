@@ -70,6 +70,6 @@ DOS標準のディスクバッファは128 KiBで8個、256 KiB以上で16個が
 
 Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレクトリ（コミット 2d04cacc5322951f187bb17e017c12920ac8ebe2）の2.11系ソースを基準とし、上流156ファイルとライセンスを原本のまま保持しています。上流はMIT、FM-11独自コードは LICENSE.FM11 を参照してください。
 
-`upstream-manifest.json` で上流ファイルのSHAとサイズを固定しています。ビルド時の修正は生成作業ディレクトリのみで行います。PCjsから取得するIO.ASM/IO2.ASM再構成ソースとMASMの再配布条件は未確認です。生成バイナリの配布前に確認が必要です。
+`upstream-manifest.json` で上流ファイルのSHAとサイズを固定しています。ビルド時の修正は生成作業ディレクトリのみで行います。欠落していたIO.ASM/IO2.ASMはJohn Elliott氏の [msdos211.zip](https://www.seasip.info/DOS/msdos211.zip) から取得した原本を同梱しています。付属のMITライセンスと著作者のREADMEを保持しています。詳細は [第三者ソースの出典とライセンス](docs/licenses.md) を参照してください。MASMはビルド時のみ取得し、リリースには含めません。
 
 開発経緯は [docs/](docs/) に保存しています。

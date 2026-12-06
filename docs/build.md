@@ -11,10 +11,11 @@ On Ubuntu 24.04:
 The build runs original Microsoft MASM 1.25 (from neozeed/dos211, pinned revision
 07303a0fa9566a9e5dda371925c2bdb040478371), LINK 2.00 and EXE2BIN in DOSBox. Dependencies are downloaded into
 build/deps with pinned Git blob hashes. No DOS installation is required.
-The missing kernel IO.ASM and IO2.ASM are John Elliott reconstructions obtained
-from PCjs at a fixed revision; these are not redistributed in this repository.
-Their redistribution terms have not been established. Review those terms
-before distributing derived binaries.
+The missing kernel IO.ASM and IO2.ASM are John Elliott reconstructions from
+his October 2018 msdos211.zip, vendored unchanged with its COPYING.TXT and
+README.TXT. The archive and original blob hashes are recorded in licenses.md.
+The build verifies the originals and adapts only generated copies; no PCjs
+source download is needed.
 
 Generated sources, logs, objects and map files are under build/core.
 Successful output is build/system/MSDOS.SYS and build/system/COMMAND.COM.

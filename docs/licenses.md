@@ -1,0 +1,55 @@
+# Source provenance and redistribution
+
+The official Microsoft MS-DOS snapshot is MIT-licensed. Its original
+license and the FM-11 project's LICENSE.FM11 must accompany distributed
+source and binary packages.
+
+## John Elliott reconstruction
+
+Source: [John Elliott's DOS page](https://www.seasip.info/DOS/index.html),
+[msdos211.zip](https://www.seasip.info/DOS/msdos211.zip), dated October 2018.
+Archive supplied by the project maintainer. SHA-256:
+`ed47b2725289c78fa32b6c96bc8c3cf7e3d929c6d51e118b581f35aa31a5a049`.
+
+The four original files under third_party/elliott-msdos211 are byte-for-byte
+copies of the archive entries; their Git blob hashes are:
+
+| File | Bytes | Git blob SHA-1 |
+|---|---:|---|
+| IO.ASM | 3380 | `734d2e5707a52c37a47e25b6464db9f1c999c311` |
+| IO2.ASM | 720 | `f104db8cf87bc1f101aa48522efcd3381543d78d` |
+| COPYING.TXT | 1159 | `7b069951b870f693cc2f40c08401fd4ed1394812` |
+| README.TXT | 1253 | `212e435762a1e6e0523cb5e4d8d28616082fbaec` |
+
+Elliott's README identifies the work as a completion of the MIT-licensed
+Microsoft release and identifies his contributions. COPYING.TXT supplies
+the Microsoft MIT notice. Taken together these provide a reasonable
+basis to treat the distributed reconstruction as MIT-licensed; the
+notice does not separately name Elliott as a copyright holder or
+explicitly grant a separate license for his contributions. Preserve both
+documents and attribute the reconstruction to John Elliott. This is a
+documented interpretation, not a legal opinion or a new permission grant.
+
+The earlier PCjs IO2.ASM was byte-identical. Its IO.ASM also contained
+extra key tables and public symbols; these are not carried forward.
+Official upstream DOSMES.ASM already supplies ESCTAB/ESCFUNC and
+OEMFunctionKey, which official STRIN.ASM calls. The Elliott module
+contains its own CODE segment and trailing includes/END; the build
+removes only these structural directives from the generated IO.ASM
+fragment, retaining the existing STDIO wrapper and the FM-11 HLT
+patches. No separate replacement key table is required. A fresh link
+and guest console regression are required before release.
+
+MASM 1.25 is downloaded as a build tool from a pinned neozeed/dos211
+revision. Its redistribution permission has not been established.
+Do not include MASM or the build/deps or build/core directories in
+release archives. Use of an assembler does not by itself impose its
+license on independently assembled output. LINK and EXE2BIN used
+by this build come from Microsoft's MIT snapshot.
+
+For binary distribution, include LICENSE, LICENSE.FM11, the two
+Elliott notices and this provenance document alongside the disk
+images (e.g. in the same release ZIP). Do not ship proprietary FM-11
+ROMs or unrelated historical binaries. Do not claim hardware
+validation or a separate express license from Elliott that has not
+been obtained.

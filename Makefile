@@ -14,7 +14,8 @@ CHKDSK_INPUTS := tools/build_chkdsk.py tools/build_core.py $(addprefix upstream/
 CORE_WORK := $(addprefix build/core/,MASM.EXE LINK.EXE DOSSYM.ASM DOSMAC.ASM DEVSYM.ASM)
 CORE_INPUTS := tools/build_core.py tools/import_upstream.py upstream-manifest.json \
 	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
-	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE
+	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE \
+	$(wildcard third_party/elliott-msdos211/*)
 IO_INPUTS := tools/build_io.py fm11/io/driver.asm fm11/io/hardware.asm fm11/io/mdc.inc \
 	upstream/source/SYSINIT.ASM
 IMAGE_OUTPUTS := $(IMAGES)/fm11_msdos2_2d.d88 $(IMAGES)/fm11_msdos2_2d.raw
@@ -25,6 +26,7 @@ HD_IMAGES := $(IMAGES)/fm11_msdos2_2hd.d88 $(IMAGES)/fm11_msdos2_2hd.raw
 all: boot-2d boot-2hd boot-hdd
 check:
 	$(PYTHON) tools/import_upstream.py --check
+	$(PYTHON) -c 'from tools.build_core import check_elliott; check_elliott()'
 test-build:
 	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_standard_utilities.py
@@ -35,6 +37,7 @@ test-build:
 	$(PYTHON) tests/test_drive_mapping.py
 	$(PYTHON) tests/test_buffer_defaults.py
 	$(PYTHON) tests/test_irq_input.py
+	$(PYTHON) tests/test_elliott_sources.py
 	$(PYTHON) tests/test_link_map.py
 	$(PYTHON) tests/test_source_normalization.py
 	$(PYTHON) tests/test_verify_images.py

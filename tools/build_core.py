@@ -17,7 +17,13 @@ WORK = ROOT / "build" / "core"
 DEPS = ROOT / "build" / "deps"
 OUT = ROOT / "build" / "system"
 DOS211_PIN = "07303a0fa9566a9e5dda371925c2bdb040478371"
-PCJS_PIN = "c0fbf5d1e5e62157f3f4448b6a8acc3cf731049e"
+ELLIOTT = ROOT / "third_party" / "elliott-msdos211"
+ELLIOTT_ORIGINALS = {
+    "IO.ASM": (3380, "734d2e5707a52c37a47e25b6464db9f1c999c311"),
+    "IO2.ASM": (720, "f104db8cf87bc1f101aa48522efcd3381543d78d"),
+    "COPYING.TXT": (1159, "7b069951b870f693cc2f40c08401fd4ed1394812"),
+    "README.TXT": (1253, "212e435762a1e6e0523cb5e4d8d28616082fbaec"),
+}
 
 def blob_sha(data):
     return hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
@@ -91,6 +97,25 @@ FM11_WAIT_INPUT ENDP
     edit(work / "CTRLC.ASM", rb"^PAUSOLP:[ \t]*\n[ \t]*CALL[ \t]+SPOOLINT[^\n]*", b"PAUSOLP:\n        CALL SPOOLINT\n        invoke FM11_WAIT_INPUT")
 
 
+def check_elliott():
+    for name, (size, sha) in ELLIOTT_ORIGINALS.items():
+        data = (ELLIOTT / name).read_bytes()
+        if len(data) != size or blob_sha(data) != sha:
+            raise RuntimeError("Elliott original differs from pinned archive: " + name)
+
+
+def prepare_reconstructed_io(work):
+    check_elliott()
+    for name in ("IO.ASM", "IO2.ASM"):
+        write_text(work / name, clean((ELLIOTT / name).read_bytes()))
+    # Elliott's IO.ASM owns the CODE segment and includes STRIN/IO2.
+    # The FM-11 wait gateway lives in the generated STDIO wrapper;
+    # make IO.ASM a fragment without changing its actual instructions.
+    edit(work / "IO.ASM", rb"^CODE[ \t]+SEGMENT[ \t]+BYTE[ \t]+PUBLIC[ \t]+'CODE'[ \t]*\n", b"")
+    edit(work / "IO.ASM", rb"^[ \t]*include[ \t]+STRIN\.ASM[ \t]*\n[ \t]*include[ \t]+IO2\.ASM[ \t]*\n[ \t\n]*CODE[ \t]+ENDS[ \t]*\n[ \t]*END[ \t]*\n\Z", b"")
+    edit(work / "STDIO.ASM", rb"^INCLUDE IO\.ASM$", b"CODE SEGMENT BYTE PUBLIC 'CODE'\nINCLUDE IO.ASM\nINCLUDE STRIN.ASM\nINCLUDE IO2.ASM\nCODE ENDS\nEND")
+
+
 def prepare():
     subprocess.run([sys.executable, str(ROOT / "tools/import_upstream.py"), "--check"], check=True)
     if WORK.exists():
@@ -116,12 +141,8 @@ def prepare():
         else:
             edit(p, rb"^(IBMVER[ \t]+EQU[ \t]+)true\b", rb"\1FALSE")
     # MS style MSCODE already receives IBM from STDSW; its fallback is guarded.
-    # Reconstructed missing kernel module, obtained separately (not vendored).
-    base = "https://raw.githubusercontent.com/jeffpar/pcjs/" + PCJS_PIN + "/software/pcx86/sys/dos/microsoft/2.11/src/MSDOS/"
-    for name, sha in (("IO.ASM", "176431240a7494f2eabf3957a6e1c3faeca1dfc4"),
-                      ("IO2.ASM", "f104db8cf87bc1f101aa48522efcd3381543d78d")):
-        write_text(WORK / name, clean(dependency(name, base + name, sha).read_bytes()))
-    edit(WORK / "STDIO.ASM", rb"^INCLUDE IO\.ASM$", b"CODE SEGMENT BYTE PUBLIC 'CODE'\nINCLUDE IO.ASM\nINCLUDE STRIN.ASM\nINCLUDE IO2.ASM\nCODE ENDS\nEND")
+    # Direct author's archive; no PCjs reconstruction or key tables.
+    prepare_reconstructed_io(WORK)
     patch_blocking_input(WORK)
     # Hardware IRQs can interrupt any DOS stack, including deep disk calls.
     edit(WORK / "MSDATA.ASM", rb"^([ \t]*DB[ \t]+)0A0H([ \t]+DUP[^\n]*)$", rb"\g<1>100H\2")
