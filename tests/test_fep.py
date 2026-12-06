@@ -57,11 +57,22 @@ class Fep(unittest.TestCase):
                 self.assertEqual(bytes((0x83,trail)).decode("shift_jis"),chr(ord(c)+0x60))
         self.assertIn(b"DB 0,0,0,0,0,0",generate())
     def test_examples(self):
-        for src,dst in [("nihongo","にほんご"),("gakkou","がっこう"),
+        for src,dst in [("ni","に"),("na","な"),("nu","ぬ"),("ne","ね"),("no","の"),("nya","にゃ"),("nihongo","にほんご"),("gakkou","がっこう"),
                         ("kyou","きょう"),("shashin","しゃしん"),
                         ("n'a","んあ"),("kanpai","かんぱい"),
                         ("k\bsa","さ"),("xyz!","xyz!"),("n\n","ん\n")]:
             self.assertEqual(convert(src),dst)
+    def test_fifo_selector_on_every_retry(self):
+        # FEP_FEED may leave SI pointing at any table row. The retry
+        # loop must reselect CON, not index IRQHEAD/IRQTAIL by that SI.
+        source=(ROOT/"fm11/io/fep.inc").read_text()
+        read=source.split("FEP_READ PROC NEAR",1)[1].split("FEP_READ ENDP",1)[0]
+        retry=read.split("FEP_NEXT:",1)[1].split("FEP_POLL:",1)[0]
+        instructions=[line.split(";",1)[0].strip() for line in retry.splitlines()]
+        instructions=[line for line in instructions if line]
+        i=instructions.index("CALL FIFOGET")
+        self.assertEqual(instructions[i-1],"XOR SI,SI")
+        self.assertIn("CALL FEP_FEED\n        JMP FEP_NEXT",read)
     def test_source(self):
         d=(ROOT/"fm11/io/driver.asm").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()

@@ -219,3 +219,11 @@ filter is runtime-disableable but its code remains resident.
 Test COPY CON / ECHO filename input, mode cycling, pending backspace,
 two-byte deletion, IRQ/HLT idle, AUX and JPAPI/JPTEST regression.
 No local MASM/DOSBox or guest execution; IO.SYS size limits unchanged.
+
+### JP-4 FIFO selector correction
+
+Guest report: typing ni produced n-kana, NUL (^@), i-kana. FEP_MATCH
+clobbers SI, which FIFOGET uses as the CON/AUX selector. Reinitialize SI
+before every raw FIFOGET inside FEP_READ, not merely on entry. Add
+source-contract regression and explicit n-row conversion examples.
+Guest retest pending.

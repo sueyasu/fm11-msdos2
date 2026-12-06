@@ -18,7 +18,6 @@ FEP_READ PROC NEAR
         PUSH SI
         PUSH DI
         PUSH BP
-        XOR SI,SI
 FEP_NEXT:
         MOV AL,[FEP_POS]
         CMP AL,[FEP_COUNT]
@@ -27,6 +26,9 @@ FEP_NEXT:
         MOV BYTE PTR [FEP_COUNT],0
         CMP BYTE PTR [IRQEN],0
         JE FEP_POLL
+        ; FEP_FEED/FEP_MATCH use SI for the romaji table. Select CON
+        ; again for EVERY raw FIFO read, including prefix-only retries.
+        XOR SI,SI
         CALL FIFOGET
         JMP SHORT FEP_RAW
 FEP_POLL:
