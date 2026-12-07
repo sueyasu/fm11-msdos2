@@ -86,6 +86,15 @@ class JapaneseCore(unittest.TestCase):
         self.assertIn("mov ax,4c02h",src)
         self.assertIn("95h,5ch,1bh,'[6n'",src)
 
+    def test_portable_probe(self):
+        src=(ROOT/"fm11/utils/jp7.asm").read_text().lower()
+        for api in ("4ah","48h","49h","45h","4200h","4eh","4fh","56h","3800h"):
+            self.assertIn(api,src)
+        self.assertNotIn("int 10h",src)
+        self.assertNotIn("int 16h",src)
+        self.assertIn("jp-7 portable api pass",src)
+        self.assertIn("jp-7 portable api fail stage",src)
+
     def test_batch(self):
         data=batch_fixture()
         self.assertIn(b"\x95\x5c\x83\x5c.TST",data)

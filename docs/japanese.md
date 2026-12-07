@@ -600,3 +600,28 @@ status row ON/OFF, English boot/ANSI smoke, and native-ROM compatibility
 where available. Run JPTOOLS and JPTEST on representative configurations;
 verify-images only before modifying media. CHKDSK /F only on disposable
 copies. This is a test implementation, not a claim of executed matrix.
+
+## JP-7 portable applications and ROM compatibility
+
+Maintainer accepted all 21 JP-6D checks. JP-7A adds a portable DOS 2.11
+COM probe in an optional synthetic 2HD image (make japanese-compat;
+make verify-japanese-compat). Normal 2D/2HD/HDD distribution images and
+resident code are unchanged. JP7 uses standard INT 21h only, checking
+COM resize, allocate/free, create/write, duplicate shared seek position,
+read, DBCS rename/find/delete, country and clock. Run in a writable
+scratch directory with J7*.TMP absent. PASS or a numbered failing stage
+(1 version/resize, 2 allocation, 3 create/write, 4 duplicate/seek/read,
+5 rename/search/delete, 6 country/clock). Never intentionally overwrite
+existing files; clean up only files created by the probe. No guest run
+has been performed by the implementation author.
+
+JP-7B: run independent portable applications using DOS calls/ANSI only;
+record application version, provenance, minimum DOS and RAM, actual
+operations, ROM variant, result and limitations. Do not redistribute
+third-party executables without permission. First use already supplied
+EDLIN, DEBUG, FIND, FC, SORT, MORE and EXE2BIN, then independent software
+selected for MS-DOS 2.x and non-PC-specific I/O. JP-7C: repeat display,
+input, ANSI and portable probes on compatible, late stock and early
+stock subsystem ROMs where available. Early stock ROM is not available
+in the maintainer's previously reported setup; mark untested, do not
+claim compatibility. No foreign BIOS/API expansion.

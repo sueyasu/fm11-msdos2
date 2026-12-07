@@ -181,3 +181,13 @@ verify-japanese-skk:
 .PHONY: compare-kanji
 compare-kanji:
 	$(PYTHON) tools/compare_kanji.py --download
+
+# JP-7 optional compatibility image; normal distribution images unchanged.
+.PHONY: japanese-compat verify-japanese-compat
+$(JP_SYSTEM)/JP7.COM: fm11/utils/jp7.asm
+	mkdir -p $(JP_SYSTEM)
+	$(NASM) -f bin $< -o $@
+japanese-compat: $(JP_COMMON) $(JP_SYSTEM)/JP7.COM build/ipl_2hd.bin
+	$(PYTHON) tools/mk_jp_fixture.py --media 2hd --compat --output build/images/ja-compat
+verify-japanese-compat:
+	$(PYTHON) tools/verify_images.py --japanese --compat

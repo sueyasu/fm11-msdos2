@@ -111,7 +111,10 @@ def main():
     p.add_argument("--build", type=Path, default=ROOT/"build")
     p.add_argument("--japanese", action="store_true")
     p.add_argument("--skk", action="store_true", help="Verify full SKK Japanese images")
+    p.add_argument("--compat",action="store_true",help="Verify optional JP-7 2HD image")
     args = p.parse_args()
+    if args.compat and (not args.japanese or args.skk):
+        p.error("--compat requires --japanese without --skk")
     build = args.build
     system = build/("system-ja" if args.japanese else "system")
     images = build/"images"
@@ -119,9 +122,12 @@ def main():
     if args.japanese:
         images = images/("ja-skk" if args.skk else "ja")
         names = FILES+("JPTEST.TXT","JPTEST.BAT","JPAPI.COM","ANSITEST.TXT","JPTOOLS.BAT")
+    if args.compat:
+        images = build/"images/ja-compat"
+        names += ("JP7.COM",)
     files = {name: (system/name).read_bytes() for name in names}
     try:
-        for media in GEOMETRY:
+        for media in (("2hd",) if args.compat else GEOMETRY):
             stem = images/("fm11_msdos2_"+media)
             rawpath = stem.with_suffix(".img" if media=="hdd" else ".raw")
             raw = rawpath.read_bytes()

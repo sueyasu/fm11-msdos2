@@ -64,7 +64,10 @@ def main():
     p.add_argument("--media", choices=("2d","2hd","hdd"), required=True)
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--skk",action="store_true",help="Use converted pinned SKK dictionary")
+    p.add_argument("--compat",action="store_true",help="Add optional portable application probe")
     a = p.parse_args()
+    if a.compat and (a.media!="2hd" or a.skk):
+        p.error("--compat requires synthetic 2HD media")
     system = ROOT/"build/system-ja"
     (system/"JPTEST.TXT").write_bytes(fixture())
     (system/"ANSITEST.TXT").write_bytes(ansi_fixture())
@@ -77,6 +80,8 @@ def main():
                 formatcom=(system/"FORMAT.COM").read_bytes(),
                 utilities=standard_commands(system)+[("JPTEST.TXT",fixture()),
                     ("JPTEST.BAT",batch_fixture()),("ANSITEST.TXT",ansi_fixture()),("JPTOOLS.BAT",utilities_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
+    if a.compat:
+        opts["utilities"].append(("JP7.COM",(system/"JP7.COM").read_bytes()))
     word = packaged_word_dictionary(a.media, a.skk)
     if a.skk:
         dictionary = (ROOT/"build/skk/SKKL.DIC").read_bytes() if word else None
