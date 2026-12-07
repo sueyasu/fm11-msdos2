@@ -81,7 +81,7 @@ class Fep(unittest.TestCase):
         import re
         source=(ROOT/"fm11/io/fep.inc").read_text()
         data=source.split("FEP_WIDE_TABLE:",1)[1].split("FEP_Z_TABLE:",1)[0]
-        words=[int(x,16) for x in re.findall(r"\\b([0-9A-F]{4})H\\b",data)]
+        words=[int(x,16) for x in re.findall(r"\b([0-9A-F]{4})H\b",data)]
         self.assertEqual(len(words),95)
         decoded=[x.to_bytes(2,"big").decode("shift_jis") for x in words]
         self.assertEqual("".join(decoded[0x30-32:0x39-31]),"０１２３４５６７８９")
