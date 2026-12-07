@@ -77,6 +77,26 @@ class Fep(unittest.TestCase):
             self.assertEqual(bytes((0x83,converted)).decode("shift_jis"),
                              chr(ord(bytes((0x82,trail)).decode("shift_jis"))+0x60))
 
+    def test_fullwidth_and_symbols(self):
+        import re
+        source=(ROOT/"fm11/io/fep.inc").read_text()
+        data=source.split("FEP_WIDE_TABLE:",1)[1].split("FEP_Z_TABLE:",1)[0]
+        words=[int(x,16) for x in re.findall(r"\\b([0-9A-F]{4})H\\b",data)]
+        self.assertEqual(len(words),95)
+        decoded=[x.to_bytes(2,"big").decode("shift_jis") for x in words]
+        self.assertEqual("".join(decoded[0x30-32:0x39-31]),"０１２３４５６７８９")
+        self.assertEqual("".join(decoded[0x41-32:0x5a-31]),"ＡＢＣＤＥＦＧＨＩＪＫＬＭＮＯＰＱＲＳＴＵＶＷＸＹＺ")
+        self.assertEqual("".join(decoded[0x61-32:0x7a-31]),"ａｂｃｄｅｆｇｈｉｊｋｌｍｎｏｐｑｒｓｔｕｖｗｘｙｚ")
+        for ku,ten,char in ((1,1,"　"),(4,2,"あ"),(5,2,"ア"),(16,1,"亜"),(1,33,"〜")):
+            lead=(ku-1)//2+0x81
+            if lead>0x9f: lead+=0x40
+            trail=ten+(0x3f if ku%2 else 0x9e)
+            if ku%2 and trail>=0x7f: trail+=1
+            self.assertEqual(bytes((lead,trail)).decode("shift_jis"),char)
+        self.assertIn("FEP_CODE_KEY PROC NEAR",source)
+        self.assertIn("FEP_Z_COMMAND PROC NEAR",source)
+        self.assertIn("FEP_WIDE_KEY PROC NEAR",source)
+
     def test_skk_reading_state(self):
         source=(ROOT/"fm11/io/fep.inc").read_text()
         screen=(ROOT/"fm11/io/fepscr.inc").read_text()

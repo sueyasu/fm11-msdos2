@@ -447,3 +447,17 @@ edit transient reading state as appropriate. FEPSTATUS=OFF remains direct
 kana input. A second uppercase inside an unconverted reading is folded
 into the reading until JP-5C-5 adds okuri-ari; JP-5C-6 is cache optimization.
 Guest validation pending.
+
+### JP-5C-4 supplemental symbol input
+
+The maintainer accepted uppercase reading and direct kana. Add explicit
+L fullwidth Latin mode (mode 2, never entered by the normal Ctrl-backslash
+toggle), Ctrl-J or Ctrl-backslash to hiragana. Printable ASCII is mapped
+using a 95-word JIS-compatible table; controls pass unchanged except mode
+switch. z prefix recognizes the ten documented symbols before l, punctuation
+or romaji handling. Ctrl-Q starts a four-decimal-digit kuten entry when the
+status row is enabled; Enter emits a complete Shift-JIS pair for rows 1..83,
+cells 1..94. Invalid range stays editable; unassigned cells are not checked.
+Escape cancels; BS edits; console flush clears the transient code state.
+One status row remains; KUTEN plus digits is displayed only during entry.
+No dictionary access, no dictionary format changes. Guest tests pending.

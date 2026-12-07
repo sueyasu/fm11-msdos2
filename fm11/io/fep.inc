@@ -2,6 +2,8 @@
 ; All output bytes for one raw key are staged before publication.
 ; FEP_READ preserves BX/CX/DX/SI/DI/BP/DS/ES; AL byte, CF empty.
 FEP_MODE DB 0
+FEP_CODE_N DB 0           ; 0 inactive; 1..5 entering four decimal digits
+FEP_CODE_DIGITS DB 4 DUP(0)
 FEP_READING DB 0          ; uppercase-started conversion composition
 FEP_LEN DB 0
 FEP_ROM DB 4 DUP(0)
@@ -14,6 +16,27 @@ FEP_RAWKEY DB 0
 FEP_KEY DB 0
 FEP_TABLE:
         INCLUDE ROMAJI.INC
+
+; Printable ASCII 20h..7Eh, JIS-compatible fullwidth equivalents.
+FEP_WIDE_TABLE:
+        DW 8140H,8149H,8168H,8194H,8190H,8193H,8195H,8166H
+        DW 8169H,816AH,8196H,817BH,8143H,817CH,8144H,815EH
+        DW 824FH,8250H,8251H,8252H,8253H,8254H,8255H,8256H
+        DW 8257H,8258H,8146H,8147H,8183H,8181H,8184H,8148H
+        DW 8197H,8260H,8261H,8262H,8263H,8264H,8265H,8266H
+        DW 8267H,8268H,8269H,826AH,826BH,826CH,826DH,826EH
+        DW 826FH,8270H,8271H,8272H,8273H,8274H,8275H,8276H
+        DW 8277H,8278H,8279H,816DH,818FH,816EH,814FH,8151H
+        DW 814DH,8281H,8282H,8283H,8284H,8285H,8286H,8287H
+        DW 8288H,8289H,828AH,828BH,828CH,828DH,828EH,828FH
+        DW 8290H,8291H,8292H,8293H,8294H,8295H,8296H,8297H
+        DW 8298H,8299H,829AH,816FH,8162H,8170H,8160H
+
+; z-prefix commands: key, lead byte, trail byte. Zero terminator.
+FEP_Z_TABLE:
+        DB 'h',81H,0A9H,'j',81H,0ABH,'k',81H,0AAH,'l',81H,0A8H
+        DB '/',81H,45H,',',81H,64H,'.',81H,63H,'-',81H,60H
+        DB '[',81H,77H,']',81H,78H,0
 
 FEP_READ PROC NEAR
         PUSH BX
@@ -73,6 +96,15 @@ FEP_IN_LOCAL1:
         CALL FEP_FEED
         RET
 FEP_INPUT_ACTIVE:
+        CMP BYTE PTR [FEP_CODE_N],0
+        JE FEP_INPUT_NORMAL
+        CMP AL,1CH
+        JE FEP_CODE_SWITCH
+        CALL FEP_CODE_KEY
+        JMP FEP_INPUT_DRAW
+FEP_CODE_SWITCH:
+        MOV BYTE PTR [FEP_CODE_N],0
+FEP_INPUT_NORMAL:
         CMP AL,1CH
         JE FEP_IN_LOCAL2
         JMP FEP_INPUT_MODE
@@ -83,6 +115,11 @@ FEP_IN_LOCAL2:
         CALL FEP_FEED
         JMP FEP_INPUT_DRAW
 FEP_INPUT_MODE:
+        CMP BYTE PTR [FEP_MODE],2
+        JNE FEP_INPUT_NOT_WIDE
+        CALL FEP_FEED
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_NOT_WIDE:
         CMP BYTE PTR [FEP_MODE],0
         JE FEP_IN_LOCAL3
         JMP FEP_INPUT_KANA
@@ -90,6 +127,28 @@ FEP_IN_LOCAL3:
         CALL FEP_FEED
         RET
 FEP_INPUT_KANA:
+        CALL FEP_Z_COMMAND
+        JNC FEP_INPUT_NOT_Z
+        CMP BYTE PTR [FEP_READING],0
+        JE FEP_INPUT_Z_DONE
+        CALL FEP_ABSORB
+FEP_INPUT_Z_DONE:
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_NOT_Z:
+        CMP AL,'L'
+        JNE FEP_INPUT_NOT_WIDE_START
+        CALL FEP_FLUSH_ROM
+        CALL FEP_COMMIT_PREFIX
+        MOV BYTE PTR [FEP_MODE],2
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_NOT_WIDE_START:
+        CMP AL,11H              ; Ctrl-Q: decimal kuten entry
+        JNE FEP_INPUT_NOT_CODE
+        CALL FEP_FLUSH_ROM
+        CALL FEP_COMMIT_PREFIX
+        MOV BYTE PTR [FEP_CODE_N],1
+        JMP FEP_INPUT_DRAW
+FEP_INPUT_NOT_CODE:
         CMP AL,'A'
         JB FEP_INPUT_NOT_UPPER
         CMP AL,'Z'
@@ -363,6 +422,7 @@ FEP_INPUT_DRAW:
 FEP_INPUT ENDP
 
 FEP_DISCARD PROC NEAR
+        MOV BYTE PTR [FEP_CODE_N],0
         MOV BYTE PTR [FEP_READING],0
         CALL SKK_CANCEL
         MOV BYTE PTR [FEP_LEN],0
@@ -408,7 +468,9 @@ FEP_COMMIT_PREFIX PROC NEAR
         XOR BX,BX
         MOV BL,[FEP_COMP_LEN]
         OR BX,BX
-        JZ FEP_COMMIT_DONE
+        JNZ FEP_SYJ1
+        JMP NEAR PTR FEP_COMMIT_DONE
+FEP_SYJ1:
         XOR CX,CX
         MOV CL,[FEP_COUNT]
         MOV SI,CX
@@ -445,6 +507,11 @@ FEP_FEED PROC NEAR
         JMP FEP_LITERAL
 FEP_SWITCH_OK:
         CALL FEP_FLUSH_ROM
+        CMP BYTE PTR [FEP_MODE],2
+        JNE FEP_SWITCH_TOGGLE
+        MOV BYTE PTR [FEP_MODE],1
+        RET
+FEP_SWITCH_TOGGLE:
         INC BYTE PTR [FEP_MODE]
         CMP BYTE PTR [FEP_MODE],2
         JB FEP_FEED_DONE
@@ -452,10 +519,24 @@ FEP_SWITCH_OK:
 FEP_FEED_DONE:
         RET
 FEP_NOT_SWITCH:
+        CMP BYTE PTR [FEP_MODE],2
+        JNE FEP_FEED_NOT_WIDE
+        JMP FEP_WIDE_KEY
+FEP_FEED_NOT_WIDE:
         CMP BYTE PTR [FEP_MODE],0
         JNE FEP_MODE_ON
         JMP FEP_LITERAL
 FEP_MODE_ON:
+        CALL FEP_Z_COMMAND
+        JNC FEP_FEED_NOT_Z
+        RET
+FEP_FEED_NOT_Z:
+        CMP AL,'L'
+        JNE FEP_FEED_NOT_WIDE_START
+        CALL FEP_FLUSH_ROM
+        MOV BYTE PTR [FEP_MODE],2
+        RET
+FEP_FEED_NOT_WIDE_START:
         CMP AL,'l'
         JNE FEP_FEED_NOT_L
         CALL FEP_FLUSH_ROM
@@ -463,15 +544,21 @@ FEP_MODE_ON:
         RET
 FEP_FEED_NOT_L:
         CMP AL,3                ; Ctrl-C cancels pending input
-        JE FEP_CANCEL
+        JNE FEP_SYJ2
+        JMP NEAR PTR FEP_CANCEL
+FEP_SYJ2:
         CMP AL,18H              ; Ctrl-X
         JE FEP_CANCEL
         CMP AL,8
-        JE FEP_BACK
+        JNE FEP_SYJ3
+        JMP NEAR PTR FEP_BACK
+FEP_SYJ3:
         CMP AL,7FH
         JE FEP_BACK
         CMP AL,27H              ; n' explicitly commits n
-        JNE FEP_LETTER
+        JE FEP_SYJ4
+        JMP NEAR PTR FEP_LETTER
+FEP_SYJ4:
         CMP BYTE PTR [FEP_LEN],1
         JE FEP_APOS_LEN
         JMP FEP_OTHER
@@ -513,7 +600,9 @@ FEP_IS_LETTER:
         MOV [FEP_KEY],AL
         ; n + consonant except y/n: commit n then process consonant.
         CMP BYTE PTR [FEP_LEN],1
-        JNE FEP_APPEND
+        JE FEP_SYJ5
+        JMP NEAR PTR FEP_APPEND
+FEP_SYJ5:
         CMP BYTE PTR [FEP_ROM],'n'
         JNE FEP_DOUBLE
         CMP AL,'n'
@@ -572,6 +661,173 @@ FEP_LITERAL:
         RET
 FEP_FEED ENDP
 
+; AL=raw key. CF set when z + symbol was consumed.
+FEP_Z_COMMAND PROC NEAR
+        CMP BYTE PTR [FEP_LEN],1
+        JE FEP_SYJ6
+        JMP NEAR PTR FEP_Z_NO
+FEP_SYJ6:
+        CMP BYTE PTR [FEP_ROM],'z'
+        JNE FEP_Z_NO
+        MOV SI,OFFSET FEP_Z_TABLE
+FEP_Z_SCAN:
+        CMP BYTE PTR [SI],0
+        JE FEP_Z_NO
+        CMP AL,[SI]
+        JE FEP_Z_FOUND
+        ADD SI,3
+        JMP SHORT FEP_Z_SCAN
+FEP_Z_FOUND:
+        MOV BYTE PTR [FEP_LEN],0
+        MOV AL,[SI+1]
+        CALL FEP_PUT
+        MOV AL,[SI+2]
+        CALL FEP_PUT
+        STC
+        RET
+FEP_Z_NO:
+        CLC
+        RET
+FEP_Z_COMMAND ENDP
+
+; Fullwidth Latin input, only printable ASCII is converted.
+; Ctrl-J and Ctrl-backslash return to hiragana, other controls pass.
+FEP_WIDE_KEY PROC NEAR
+        CMP AL,0AH
+        JNE FEP_WIDE_PRINT
+        MOV BYTE PTR [FEP_MODE],1
+        RET
+FEP_WIDE_PRINT:
+        CMP AL,20H
+        JB FEP_WIDE_LITERAL
+        CMP AL,7EH
+        JA FEP_WIDE_LITERAL
+        SUB AL,20H
+        XOR AH,AH
+        MOV BX,AX
+        SHL BX,1
+        MOV AX,[FEP_WIDE_TABLE+BX]
+        XCHG AL,AH
+        CALL FEP_PUT
+        MOV AL,AH
+        CALL FEP_PUT
+        RET
+FEP_WIDE_LITERAL:
+        CALL FEP_PUT
+        RET
+FEP_WIDE_KEY ENDP
+
+; Decimal kuten input: Ctrl-Q then four digits KKTT then Enter.
+; Backspace edits digits; Esc cancels. Reject unsupported rows and
+; invalid cells without emitting a partial DBCS sequence.
+FEP_CODE_KEY PROC NEAR
+        CMP AL,1BH
+        JNE FEP_SYJ7
+        JMP NEAR PTR FEP_CODE_CANCEL
+FEP_SYJ7:
+        CMP AL,3
+        JNE FEP_SYJ8
+        JMP NEAR PTR FEP_CODE_CONTROL
+FEP_SYJ8:
+        CMP AL,18H
+        JNE FEP_SYJ9
+        JMP NEAR PTR FEP_CODE_CONTROL
+FEP_SYJ9:
+        CMP AL,8
+        JE FEP_CODE_BACK
+        CMP AL,7FH
+        JE FEP_CODE_BACK
+        CMP AL,0DH
+        JNE FEP_SYJ10
+        JMP NEAR PTR FEP_CODE_ENTER
+FEP_SYJ10:
+        CMP AL,'0'
+        JB FEP_CODE_DONE
+        CMP AL,'9'
+        JA FEP_CODE_DONE
+        CMP BYTE PTR [FEP_CODE_N],5
+        JAE FEP_CODE_DONE
+        XOR BX,BX
+        MOV BL,[FEP_CODE_N]
+        DEC BX
+        MOV [FEP_CODE_DIGITS+BX],AL
+        INC BYTE PTR [FEP_CODE_N]
+FEP_CODE_DONE:
+        RET
+FEP_CODE_BACK:
+        CMP BYTE PTR [FEP_CODE_N],1
+        JBE FEP_CODE_DONE
+        DEC BYTE PTR [FEP_CODE_N]
+        RET
+FEP_CODE_CONTROL:
+        MOV BYTE PTR [FEP_CODE_N],0
+        CALL FEP_PUT
+        RET
+FEP_CODE_CANCEL:
+        MOV BYTE PTR [FEP_CODE_N],0
+        RET
+FEP_CODE_ENTER:
+        CMP BYTE PTR [FEP_CODE_N],5
+        JNE FEP_CODE_DONE
+        MOV SI,OFFSET FEP_CODE_DIGITS
+        CALL FEP_CODE_DECIMAL
+        CMP AL,1
+        JAE FEP_SYJ11
+        JMP NEAR PTR FEP_CODE_DONE
+FEP_SYJ11:
+        CMP AL,83
+        JBE FEP_SYJ12
+        JMP NEAR PTR FEP_CODE_DONE
+FEP_SYJ12:
+        MOV DL,AL
+        ADD SI,2
+        CALL FEP_CODE_DECIMAL
+        CMP AL,1
+        JAE FEP_SYJ13
+        JMP NEAR PTR FEP_CODE_DONE
+FEP_SYJ13:
+        CMP AL,94
+        JBE FEP_SYJ14
+        JMP NEAR PTR FEP_CODE_DONE
+FEP_SYJ14:
+        ; DL=1-based row, AL=1-based cell. Convert to SJIS.
+        MOV AH,DL
+        DEC AH
+        SHR AH,1
+        ADD AH,81H
+        CMP AH,9FH
+        JBE FEP_CODE_LEAD
+        ADD AH,40H
+FEP_CODE_LEAD:
+        TEST DL,1
+        JZ FEP_CODE_EVEN
+        ADD AL,3FH
+        CMP AL,7FH
+        JB FEP_CODE_EMIT
+        INC AL
+        JMP SHORT FEP_CODE_EMIT
+FEP_CODE_EVEN:
+        ADD AL,9EH
+FEP_CODE_EMIT:
+        MOV BYTE PTR [FEP_CODE_N],0
+        XCHG AL,AH
+        CALL FEP_PUT
+        MOV AL,AH
+        CALL FEP_PUT
+        RET
+FEP_CODE_KEY ENDP
+
+; DS:SI points to two ASCII decimal digits.
+FEP_CODE_DECIMAL PROC NEAR
+        MOV AL,[SI]
+        SUB AL,'0'
+        MOV BL,10
+        MUL BL
+        ADD AL,[SI+1]
+        SUB AL,'0'
+        RET
+FEP_CODE_DECIMAL ENDP
+
 ; ZF if vowel, preserves AL.
 FEP_VOWEL PROC NEAR
         CMP AL,'a'
@@ -594,7 +850,9 @@ FEP_RETRY:
         MOV SI,OFFSET FEP_TABLE
 FEP_ROW:
         CMP BYTE PTR [SI],0
-        JE FEP_UNKNOWN
+        JNE FEP_SYJ15
+        JMP NEAR PTR FEP_UNKNOWN
+FEP_SYJ15:
         XOR BX,BX
         XOR CX,CX
         MOV CL,[FEP_LEN]
@@ -636,7 +894,9 @@ FEP_MATCH ENDP
 
 FEP_FLUSH_ROM PROC NEAR
         CMP BYTE PTR [FEP_LEN],0
-        JE FEP_FLUSH_DONE
+        JNE FEP_SYJ16
+        JMP NEAR PTR FEP_FLUSH_DONE
+FEP_SYJ16:
         CMP BYTE PTR [FEP_LEN],1
         JNE FEP_FLUSH_RAW
         CMP BYTE PTR [FEP_ROM],'n'
@@ -686,16 +946,24 @@ FEP_KATA_QUEUE PROC NEAR
 FEP_KATA_SCAN:
         MOV AL,[FEP_QUEUE+SI]
         CMP AL,81H
-        JB FEP_KATA_SINGLE
+        JAE FEP_SYJ17
+        JMP NEAR PTR FEP_KATA_SINGLE
+FEP_SYJ17:
         CMP AL,9FH
         JBE FEP_KATA_PAIR
         CMP AL,0E0H
-        JB FEP_KATA_SINGLE
+        JAE FEP_SYJ18
+        JMP NEAR PTR FEP_KATA_SINGLE
+FEP_SYJ18:
         CMP AL,0EFH
-        JA FEP_KATA_SINGLE
+        JBE FEP_SYJ19
+        JMP NEAR PTR FEP_KATA_SINGLE
+FEP_SYJ19:
 FEP_KATA_PAIR:
         CMP CX,2
-        JB FEP_KATA_DONE
+        JAE FEP_SYJ20
+        JMP NEAR PTR FEP_KATA_DONE
+FEP_SYJ20:
         CMP AL,82H
         JNE FEP_KATA_SKIP
         MOV AL,[FEP_QUEUE+SI+1]
