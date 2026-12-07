@@ -61,13 +61,18 @@ def main():
     if a.skk:
         dictionary = (ROOT/"build/skk/SKKL.DIC").read_bytes() if word else None
     else:
-        from mk_skk_dictionary import encode, reading, candidate, diagnostic_candidates
+        from mk_skk_dictionary import encode, reading, candidate, diagnostic_candidates, okuri_key
         # Original small fixture, no copied SKK data.
         entries={reading(k):[candidate(v) for v in values] for k,values in
                            {"にほんご":["日本語"],"かんじ":["漢字","感じ","幹事"],
                             "へんかん":["変換"],"じしょ":["辞書"],
                             "きょう":["今日","京"],"がっこう":["学校"]}.items()}
         entries[reading("てすと")]=diagnostic_candidates()
+        entries[okuri_key("かk")]=[candidate("書"),candidate("描")]
+        entries[okuri_key("よm")]=[candidate("読"),candidate("詠")]
+        entries[okuri_key("たb")]=[candidate("食")]
+        entries[okuri_key("おおk")]=[candidate("大")]
+        entries[okuri_key("いk")]=[candidate("行")]
         dictionary=encode(entries)
     word_path = system/(("SKK-real-" if a.skk else "SKK-")+a.media+".DIC")
     if word:

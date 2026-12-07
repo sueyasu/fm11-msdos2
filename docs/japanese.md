@@ -461,3 +461,18 @@ cells 1..94. Invalid range stays editable; unassigned cells are not checked.
 Escape cancels; BS edits; console flush clears the transient code state.
 One status row remains; KUTEN plus digits is displayed only during entry.
 No dictionary access, no dictionary format changes. Guest tests pending.
+
+## JP-5C-5 okuri-ari conversion
+
+Maintainer accepted JP-5C-4 symbol input. Word dictionary conversion now
+includes okuri-ari entries using a final key byte 0x80..0x99 for the
+initial Roman suffix letter; FM11SKK2 layout is unchanged. Single-kanji
+selection still uses only okuri-nasi. Ignore strict suffix-specific blocks
+rather than merging their candidates. A second uppercase marks the suffix
+boundary; automatically search when its first romaji syllable completes.
+Original reading is retained for cancellation or miss. Candidate preview
+and commit append the typed suffix to the selected stem; input remains
+24 bytes, accepted view 48 bytes and queue 64 bytes. Preview shows at
+most 28 cells. A + marker indicates suffix reading. Fix local forward
+navigation direction in multi-dictionary mode. Regenerate dictionaries;
+no new on-disk format version required. Guest build and timing pending.

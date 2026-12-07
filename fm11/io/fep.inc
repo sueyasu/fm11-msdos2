@@ -4,14 +4,16 @@
 FEP_MODE DB 0
 FEP_CODE_N DB 0           ; 0 inactive; 1..5 entering four decimal digits
 FEP_CODE_DIGITS DB 4 DUP(0)
+FEP_OKURI_KEY DB 0
+FEP_OKURI_POS DB 0
 FEP_READING DB 0          ; uppercase-started conversion composition
 FEP_LEN DB 0
 FEP_ROM DB 4 DUP(0)
 FEP_POS DB 0
 FEP_COUNT DB 0
-FEP_QUEUE DB 40 DUP(0)
+FEP_QUEUE DB 64 DUP(0)
 FEP_COMP_LEN DB 0
-FEP_COMP DB 24 DUP(0)
+FEP_COMP DB 48 DUP(0)     ; input limit remains 24; accepted stem + suffix
 FEP_RAWKEY DB 0
 FEP_KEY DB 0
 FEP_TABLE:
@@ -240,12 +242,32 @@ FEP_4J2:
         MOV [FEP_COUNT],AL
         JMP FEP_INPUT_DRAW
 FEP_UPPER_READING:
-        ; A second uppercase letter is still part of the reading
-        ; until the okuri-ari stage. In candidate state it starts
-        ; a new reading after accepting the current candidate.
         CMP WORD PTR [SKK_COUNT],0
-        JNE FEP_4J3
+        JE JP5OKJ1
+        JMP NEAR PTR FEP_4J3
+JP5OKJ1:
+        CMP BYTE PTR [FEP_OKURI_KEY],0
+        JNE FEP_OKURI_FEED
+        CALL FEP_FLUSH_ROM
+        CALL FEP_ABSORB
+        CMP BYTE PTR [FEP_READING],0
+        JE FEP_OKURI_DIRECT
+        MOV AL,[FEP_COMP_LEN]
+        OR AL,AL
+        JZ FEP_OKURI_FEED
+        CMP AL,22
+        JA FEP_OKURI_FEED
+        MOV [FEP_OKURI_POS],AL
+        MOV AL,[FEP_RAWKEY]
+        SUB AL,'A'
+        ADD AL,80H
+        MOV [FEP_OKURI_KEY],AL
+FEP_OKURI_FEED:
         JMP NEAR PTR FEP_INPUT_TEXT
+FEP_OKURI_DIRECT:
+        MOV AL,[FEP_RAWKEY]
+        CALL FEP_FEED
+        JMP FEP_INPUT_DRAW
 FEP_4J3:
         CALL FEP_COMMIT_PREFIX
         MOV BYTE PTR [FEP_READING],1
@@ -285,6 +307,7 @@ FEP_TEXT_FEED:
         CMP BYTE PTR [FEP_READING],0
         JE FEP_TEXT_DONE
         CALL FEP_ABSORB
+        CALL FEP_OKURI_AUTO
 FEP_TEXT_DONE:
         JMP FEP_INPUT_DRAW
 FEP_INPUT_ESC:
@@ -346,9 +369,20 @@ FEP_BS_NEXT:
         JB FEP_BS_SCAN
         MOV AX,DI
         MOV [FEP_COMP_LEN],AL
+        CMP AL,[FEP_OKURI_POS]
+        JA FEP_BS_OKURI_DONE
+        MOV BYTE PTR [FEP_OKURI_KEY],0
+        MOV BYTE PTR [FEP_OKURI_POS],0
+FEP_BS_OKURI_DONE:
         JMP FEP_INPUT_DRAW
 FEP_INPUT_EDIT_ROM:
         DEC BYTE PTR [FEP_LEN]
+        JNZ FEP_BS_OKURI_DONE
+        MOV AL,[FEP_COMP_LEN]
+        CMP AL,[FEP_OKURI_POS]
+        JA FEP_BS_OKURI_DONE
+        MOV BYTE PTR [FEP_OKURI_KEY],0
+        MOV BYTE PTR [FEP_OKURI_POS],0
         JMP FEP_INPUT_DRAW
 FEP_INPUT_CONVERT:
         CMP WORD PTR [SKK_COUNT],0
@@ -421,7 +455,23 @@ FEP_INPUT_DRAW:
         RET
 FEP_INPUT ENDP
 
+; Automatic conversion once the first okuri syllable is complete.
+FEP_OKURI_AUTO PROC NEAR
+        CMP BYTE PTR [FEP_OKURI_KEY],0
+        JE FEP_OKURI_AUTO_DONE
+        CMP BYTE PTR [FEP_LEN],0
+        JNE FEP_OKURI_AUTO_DONE
+        MOV AL,[FEP_COMP_LEN]
+        CMP AL,[FEP_OKURI_POS]
+        JBE FEP_OKURI_AUTO_DONE
+        CALL SKK_LOOKUP
+FEP_OKURI_AUTO_DONE:
+        RET
+FEP_OKURI_AUTO ENDP
+
 FEP_DISCARD PROC NEAR
+        MOV BYTE PTR [FEP_OKURI_KEY],0
+        MOV BYTE PTR [FEP_OKURI_POS],0
         MOV BYTE PTR [FEP_CODE_N],0
         MOV BYTE PTR [FEP_READING],0
         CALL SKK_CANCEL
@@ -461,10 +511,12 @@ FEP_ABSORB_DONE:
 FEP_ABSORB ENDP
 
 ; Prepend composition to existing per-key staging (e.g. trailing n).
-; Maximum 24 + 8 + 1 bytes, within 40-byte queue. Copy backward.
+; Maximum 46 + 8 + 1 bytes, within 64-byte queue. Copy backward.
 FEP_COMMIT_PREFIX PROC NEAR
         MOV BYTE PTR [FEP_READING],0
         CALL SKK_ACCEPT
+        MOV BYTE PTR [FEP_OKURI_KEY],0
+        MOV BYTE PTR [FEP_OKURI_POS],0
         XOR BX,BX
         MOV BL,[FEP_COMP_LEN]
         OR BX,BX
@@ -548,7 +600,9 @@ FEP_FEED_NOT_L:
         JMP NEAR PTR FEP_CANCEL
 FEP_SYJ2:
         CMP AL,18H              ; Ctrl-X
-        JE FEP_CANCEL
+        JNE JP5OKJ2
+        JMP NEAR PTR FEP_CANCEL
+JP5OKJ2:
         CMP AL,8
         JNE FEP_SYJ3
         JMP NEAR PTR FEP_BACK
@@ -734,7 +788,9 @@ FEP_SYJ8:
         JMP NEAR PTR FEP_CODE_CONTROL
 FEP_SYJ9:
         CMP AL,8
-        JE FEP_CODE_BACK
+        JNE JP5OKJ3
+        JMP NEAR PTR FEP_CODE_BACK
+JP5OKJ3:
         CMP AL,7FH
         JE FEP_CODE_BACK
         CMP AL,0DH
@@ -989,7 +1045,7 @@ FEP_KATA_DONE:
 FEP_KATA_QUEUE ENDP
 
 ; Queue starts empty per input key. Maximum 8 bytes (4 prefix bytes,
-; plus at most two kana); 40 bytes reserved for composition commit.
+; plus at most two kana); 64 bytes reserved for composition commit.
 FEP_PUT PROC NEAR
         PUSH BX
         XOR BX,BX

@@ -22,6 +22,24 @@ class SKK(unittest.TestCase):
         self.assertEqual(lookup(data,reading("にほんご")),[candidate("日本語")])
         self.assertEqual(lookup(data,reading("ない")),[])
 
+    def test_okuri_ari(self):
+        from mk_skk_dictionary import okuri_key, skk_single
+        raw=(";; okuri-ari entries.\n"
+             "かk /書/描/[く/書/隠/]/\n"
+             "よm /読/詠/\n"
+             ";; okuri-nasi entries.\n"
+             "か /蚊/\n").encode("euc_jp")
+        entries=parse(raw, include_okuri=True)
+        key=okuri_key("かk")
+        self.assertEqual(key,reading("か")+bytes((0x8a,)))
+        self.assertEqual(entries[key],[candidate("書"),candidate("描")])
+        data=encode(entries)
+        self.assertEqual(decode_entries(data),entries)
+        self.assertEqual(lookup(data,key),[candidate("書"),candidate("描")])
+        self.assertEqual(lookup(data,reading("か")),[candidate("蚊")])
+        self.assertNotIn(key,skk_single(raw))
+        self.assertIsNone(okuri_key("あ"*12+"k"))
+
     def test_multiple_pages(self):
         entries={bytes((a,b)):[candidate("漢字"),candidate("感じ")]
                  for a in range(1,25) for b in range(1,25)}

@@ -30,6 +30,15 @@ def reading(text):
         return None
     return bytes(ord(c)-0x3040 for c in text)
 
+def okuri_key(text):
+    if len(text)<2 or not "a"<=text[-1]<="z":
+        return None
+    stem=reading(text[:-1])
+    if stem is None or len(stem)>=MAX_KEY:
+        return None
+    return stem+bytes((0x80+ord(text[-1])-ord("a"),))
+
+
 def candidate(text):
     # Only plain, displayable JIS X 0208 characters; skip SKK expressions,
     # escaped slash, okuri blocks, and unsupported JIS rows.
@@ -50,21 +59,31 @@ def candidate(text):
         return None
     return sj
 
-def parse(source):
+def parse(source, *, include_okuri=False):
     entries = {}
-    active = False
+    active = None
     for line in source.decode("euc_jp",errors="replace").splitlines():
-        if line.startswith(";; okuri-nasi entries."):
-            active = True
+        if line.startswith(";; okuri-ari entries."):
+            active = "ari" if include_okuri else None
             continue
-        if not active or line.startswith(";") or " /" not in line:
+        if line.startswith(";; okuri-nasi entries."):
+            active = "nasi"
+            continue
+        if active is None or line.startswith(";") or " /" not in line:
             continue
         key, rest = line.split(" /",1)
-        key = reading(key)
+        key = okuri_key(key) if active=="ari" else reading(key)
         if key is None:
             continue
         values = entries.setdefault(key,[])
+        in_block = False
         for item in rest.split("/"):
+            if item.startswith("["):
+                in_block = True
+            if in_block:
+                if item.endswith("]"):
+                    in_block = False
+                continue
             c = candidate(item.split(";",1)[0])
             if c and c not in values:
                 values.append(c)
@@ -224,7 +243,7 @@ def main():
         raw=source.read_bytes()
         if git_blob(raw)!=blob:
             raise SystemExit("SKK source hash mismatch: "+source.name)
-        entries=parse(raw)
+        entries=parse(raw, include_okuri=True)
         data=encode(entries)
         # Verify every record using independent decoding, not binary search
         # for every entry (which would be unnecessarily expensive).
