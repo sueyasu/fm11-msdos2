@@ -478,7 +478,7 @@ JP_DEBUG_DELIM:""")
 JP_DEBUG_RESET_EXT:
         MOV WORD PTR [EXTPTR],0
 JP_DEBUG_DOT:
-        CMP AL,2EH"""))
+        CMP AL,2EH""")
 
 
 PATCHES = {
