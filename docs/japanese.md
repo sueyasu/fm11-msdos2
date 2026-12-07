@@ -560,3 +560,16 @@ separate audit; remain original binaries, document restrictions. EXE2BIN
 unchanged. JPTOOLS.BAT checks non-destructive basic functions. Build and
 guest verification pending; especially validate EDLIN replacement and
 CHKDSK /F on disposable images. No resident driver growth.
+
+### JP-6C SORT allocation correction
+
+SORT allocates its own workspace using DOS AH=48h. A freshly linked MZ
+with unrestricted maximum allocation lets EXEC consume all available
+memory before SORT can request its buffer. Limit the published Japanese
+SORT MZ maximum extra paragraphs to max(minimum,1), preserving the
+minimum, relocation table, code and stack. Zero maximum is avoided
+because DOS 2.11 treats it as load-high. Cap workspace at 0FFFh paragraphs
+rather than 1000h (16-bit byte count overflow), reject tiny workspaces,
+reserve four extra bytes for record termination, and check READ carry.
+Disable unused English table in SORTMES too. Actual linked header and
+guest execution require maintainer verification.

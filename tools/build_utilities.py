@@ -15,6 +15,19 @@ UTILS = {
     "SORT": (("SORT","SORTMES"), "EXE"),
 }
 
+def limit_sort_allocation(data):
+    """Leave free DOS memory for SORT's separate INT 21h/48h buffer."""
+    image=bytearray(data)
+    if len(image)<28 or image[:2]!=b"MZ":
+        raise ValueError("Invalid SORT executable")
+    minimum,maximum=struct.unpack_from("<HH",image,10)
+    if maximum<minimum:
+        raise ValueError("Invalid SORT allocation bounds")
+    # A zero maximum has special load-high semantics in DOS 2.11.
+    struct.pack_into("<H",image,12,max(minimum,1))
+    return bytes(image)
+
+
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--dosbox", default=os.environ.get("DOSBOX","dosbox"))
@@ -73,7 +86,10 @@ def main():
         if not pages or (pages-1)*512+(last or 512)>len(data):
             raise RuntimeError("Truncated utility EXE")
     out.parent.mkdir(parents=True,exist_ok=True)
-    shutil.copyfile(binary,out)
+    if a.name=="SORT":
+        out.write_bytes(limit_sort_allocation(binary.read_bytes()))
+    else:
+        shutil.copyfile(binary,out)
     print(f"{out}: {out.stat().st_size} bytes")
 
 if __name__=="__main__":

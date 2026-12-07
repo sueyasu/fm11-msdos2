@@ -268,7 +268,17 @@ JP_MORE_NORMAL:""")
 def patch_sort(work):
     # Japanese ordering is bytewise Shift-JIS order, not English
     # collation-table order (which modifies trail bytes).
-    edit(work/"SORT.ASM", rb"^(internat[ \t]+equ[ \t]+)true\b", rb"\1false")
+    src=work/"SORT.ASM"
+    edit(src, rb"^(internat[ \t]+equ[ \t]+)true\b", rb"\1false")
+    edit(work/"SORTMES.ASM", rb"^(internat[ \t]+equ[ \t]+)true\b", rb"\1false")
+    # 1000h paragraphs wraps to zero bytes when multiplied by 16.
+    # Leave space for the final record terminator and reject allocations
+    # too small for the temporary record and input buffer.
+    edit(src, rb"^([ \t]*MOV[ \t]+BX,)1000H[^\n]*$", rb"\g<1>0FFFH")
+    edit(src, rb"^[ \t]*OR[ \t]+BX,BX[^\n]*\n[ \t]*JNZ[ \t]+GET_MEM[^\n]*", b"        CMP BX,17H\n        JAE GET_MEM")
+    edit(src, rb"^([ \t]*SUB[ \t]+CX,MAXREC \+ 2)[^\n]*$", b"        SUB CX,MAXREC + 6")
+    # Read errors must not be interpreted as successful byte counts.
+    edit(src, rb"^([ \t]*sys[ \t]+READ[^\n]*\n)([ \t]*ADD[ \t]+DX,AX)", rb"\1        JC SIZERR\n\2")
 
 
 def patch_chkdsk(work):

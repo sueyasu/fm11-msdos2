@@ -35,6 +35,21 @@ class JapaneseCore(unittest.TestCase):
             self.assertRegex(sysinit,rb"(?m)^STORESHELL:[\s\S]*?CMP[ \t]+AL,\" \"[^\n]*\n[ \t]*JB[ \t]+ENDSH\b")
 
             self.assertIn(b"IBMJAPAN        EQU     FALSE",(work/"COMSW.ASM").read_bytes())
+    def test_sort_allocation(self):
+        import struct
+        from build_utilities import limit_sort_allocation
+        for minimum in (0, 8, 32):
+            raw=bytearray(64)
+            raw[:2]=b"MZ"
+            struct.pack_into("<HH",raw,10,minimum,0xffff)
+            fixed=limit_sort_allocation(raw)
+            self.assertEqual(struct.unpack_from("<HH",fixed,10),
+                             (minimum,max(minimum,1)))
+            self.assertEqual(fixed[:12],raw[:12])
+            self.assertEqual(fixed[14:],raw[14:])
+        self.assertEqual(0xfff*16,65520)
+        self.assertGreater(0x17*16-262,0)
+
     def test_utility_patches(self):
         from patch_utilities import PATCHES, patch_chkdsk
         with tempfile.TemporaryDirectory() as tmp:
@@ -44,6 +59,8 @@ class JapaneseCore(unittest.TestCase):
             for patch in PATCHES.values():
                 patch(work)
             patch_chkdsk(work)
+            self.assertIn(b"MOV     BX,0FFFH",(work/"SORT.ASM").read_bytes())
+            self.assertIn(b"SUB CX,MAXREC + 6",(work/"SORT.ASM").read_bytes())
             self.assertIn(b"JP_DIR_SCAN:",(work/"EDLIN.ASM").read_bytes())
             self.assertIn(b"JP_SCAN_ADVANCE:",(work/"EDLPROC.ASM").read_bytes())
             self.assertIn(b"JP_FIND_SCAN:",(work/"FIND.ASM").read_bytes())
