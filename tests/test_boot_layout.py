@@ -27,7 +27,7 @@ class Layout(unittest.TestCase):
         self.assertIn("mov cx,32",sysasm)
         self.assertIn("FM11SYS4",sysasm)
         self.assertIn("FM11SYS4",(ROOT/"fm11/io/hardware.asm").read_text())
-        self.assertIn("JP_CALL DD 07600045H",(ROOT/"fm11/io/jpcon.inc").read_text())
+        self.assertIn("JP_CALL DD 07600045H",(ROOT/"fm11/io/ansi.inc").read_text())
         for name in ("sys.asm","format.inc"):
             src=(ROOT/"fm11/utils"/name).read_text().lower()
             self.assertNotIn("0700h:",src)

@@ -147,7 +147,7 @@ class Fep(unittest.TestCase):
             self.assertIn(f"CMP AL,'{key}'",f)
         self.assertIn("FEP_EDIT_DATA DB 56 DUP(0)",s)
         self.assertIn("MOV AX,0009H",s)
-        self.assertIn("CALL FEP_STATUS_NOTE\n        CALL JP_OUT",d)
+        self.assertIn("CALL FEP_STATUS_NOTE\n        CALL JP_OUT",(ROOT/"fm11/io/ansi.inc").read_text())
         self.assertIn("FEP_EMPTY:\n        STC",f)
     def test_composition_contract(self):
         f=(ROOT/"fm11/io/fep.inc").read_text()

@@ -31,6 +31,20 @@ class JapaneseConsole(unittest.TestCase):
         self.assertIn(bytes((0x95,0x5c)),data)
         self.assertIn("ｶﾀｶﾅ".encode("shift_jis"),data)
         self.assertEqual(len(data.splitlines()[1][:79]),79)
+    def test_ansi_contract(self):
+        ansi=(ROOT/"fm11/io/ansi.inc").read_text()
+        self.assertIn("ANSI_P DB 8 DUP(0)",ansi)
+        self.assertIn("CMP BYTE PTR [JP_LEAD],0",ansi)
+        self.assertIn("ANSI_RECT DB 7,20H,0,0,0,0,0,0,0,0,0EH",ansi)
+        self.assertIn("MOV DX,0FC8AH",ansi)
+        self.assertIn("ANSI_NATIVE DB 0",ansi)
+        self.assertNotIn("INT 21H",ansi.upper())
+        from mk_jp_fixture import ansi_fixture
+        data=ansi_fixture()
+        self.assertIn(b"\x1b[2J",data)
+        self.assertIn("日本語".encode("shift_jis"),data)
+        self.assertIn(b"\x1b[31m",data)
+
     def test_source(self):
         source=(ROOT/"fm11/io/jpcon.inc").read_text()
         self.assertIn("MOV AL,34H",source)
@@ -42,10 +56,12 @@ class JapaneseConsole(unittest.TestCase):
         # Check the Japanese CON branch, not the exact adjacency of
         # conditional assembly and JP_OUT (FEP hooks may precede it).
         branch=driver.split("JLOCAL17:",1)[1].split("CWSERIAL:",1)[0]
-        japanese=branch.split("IF JAPANESE",1)[1].split("ELSE",1)[0]
+        self.assertIn("CALL ANSI_OUT",branch)
+        ansi=(ROOT/"fm11/io/ansi.inc").read_text()
+        japanese=ansi.split("ANSI_RAW:",1)[1].split("ELSE",1)[0]
         self.assertIn("CALL JP_OUT",japanese)
         self.assertNotIn("CALL DWORD PTR CS:[HWOUT]",japanese)
-        self.assertIn("CALL DWORD PTR CS:[HWOUT]",branch.split("ELSE",1)[1])
+        self.assertIn("CALL DWORD PTR CS:[HWOUT]",ansi.split("ANSI_RAW:",1)[1].split("ELSE",1)[1])
         self.assertLess(japanese.index("CALL FEP_STATUS_NOTE"),japanese.index("CALL JP_OUT"))
         self.assertIn("CWSERIAL:\n        CALL DWORD PTR CS:[SOUT]",driver)
 if __name__=="__main__":

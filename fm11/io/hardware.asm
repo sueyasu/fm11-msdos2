@@ -38,12 +38,10 @@ retf
 ; 0041h: display mailbox command for IRQ initialization.
 call near local_subcall
 retf
-%ifdef JAPANESE
 ; 0045h: AL=command, AH=first argument, BL=second argument.
 ; CF=transport or mailbox failure; AX=reply bytes (+3 high,+4 low).
 call near jp_subcall
 retf
-%endif
 boot_side_write:
     ; AX=128-byte IPL slice, DL=2HD DOS unit (4..7), ES:DI=buffer.
     cmp dl,4
@@ -709,7 +707,6 @@ local_subcall:
     mov al,bh
     out dx,al
     inc dx
-%ifdef JAPANESE
     cmp bl,0x01
     je .jp_block
     cmp bl,0x07
@@ -726,7 +723,6 @@ local_subcall:
     je .jp_second
     cmp bl,0x0c
     je .jp_second
-%endif
     cmp bl,0x20
     je .rect
     cmp bl,SUB_STRINGOUT
@@ -758,7 +754,6 @@ local_subcall:
     push si
     mov cx,11
     jmp .copy
-%ifdef JAPANESE
 .jp_block:
     ; SI points to payload (+3); length supplied via JP block wrapper.
     dec dx
@@ -769,7 +764,6 @@ local_subcall:
     mov al,[cs:jp_arg2]
     out dx,al
     jmp short .release
-%endif
 .single:
     xor al,al
     out dx,al
@@ -801,7 +795,6 @@ local_subcall:
     ret
 
 
-%ifdef JAPANESE
 jp_arg2 db 0
 jp_block_count dw 0
 jp_subcall:
@@ -824,7 +817,6 @@ jp_subcall:
     pop ax
 .done:
     ret
-%endif
 
 ; Non-destructive RAM detection, same 8 KiB boundary scheme as CP/M-86.
 ; Returns AX = exclusive RAM end in paragraphs (FF00h for 1 MiB).

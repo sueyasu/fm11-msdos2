@@ -515,3 +515,18 @@ FORMAT far-call segments and signature check. Rebuild all utilities
 with the OS; old/new hardware ABIs must not be mixed. Entry offsets
 remain fixed. ANSI implementation follows; this commit is the layout
 prerequisite. No MASM/link or guest execution here.
+
+## JP-6B ANSI console initial implementation
+
+Maintainer accepted JP-6A. Common CON-only CSI parser in English and
+Japanese builds, state retained across requests, eight byte parameters
+saturated at 255. Preserve native ESC G/=/. sequences and their arguments,
+prioritize pending Shift-JIS lead, discard unsupported/private CSI.
+A/B/C/D, H/f, s/u use 0Ah query and native ESC = position; J/K modes
+0/1/2 use 20h filled rectangle with glyph erasure and current attributes.
+CSI 2J homes (DOS ANSI.SYS convention). Use active console height from
+0Ah, excluding FEP row. SGR 0/30..37/39 only; unsupported attributes,
+background color, device responses and key remapping not implemented.
+ANSI mailbox wrapper is available in all builds with earlier entry offsets
+unchanged. ANSITEST.TXT fixture included in Japanese images. Guest tests
+and MASM size verification pending. Early stock ROM remains unverified.

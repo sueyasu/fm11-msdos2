@@ -13,6 +13,14 @@ def fixture():
     lines += [f"{i:02d}: 日本語表示テスト ABC ｶﾅ" for i in range(1, 32)]
     return ("\r\n".join(lines)+"\r\n").encode("shift_jis")
 
+def ansi_fixture():
+    # TYPE ANSITEST.TXT and inspect the final screen.
+    return ("\x1b[2J\x1b[1;1HANSI / 日本語\r\n"
+            "\x1b[3;5HRED:\x1b[31m赤\x1b[0m"
+            "\x1b[5;5HKEEP\x1b[s\x1b[7;5HDELETE\x1b[7;5H\x1b[K"
+            "\x1b[u\x1b[2COK\x1b[10;1HEND\r\n").encode("shift_jis")
+
+
 def batch_fixture():
     # JPAPI tests direct DOS calls; these commands exercise COMMAND.COM.
     name = "表ソ.TST"
@@ -49,6 +57,7 @@ def main():
     a = p.parse_args()
     system = ROOT/"build/system-ja"
     (system/"JPTEST.TXT").write_bytes(fixture())
+    (system/"ANSITEST.TXT").write_bytes(ansi_fixture())
     (system/"JPTEST.BAT").write_bytes(batch_fixture())
     args = [(ROOT/"build"/("ipl_"+a.media+".bin")).read_bytes()]
     args += [(system/n).read_bytes() for n in ("IO.SYS","MSDOS.SYS","COMMAND.COM")]
@@ -56,7 +65,7 @@ def main():
                 syscom=(system/"SYS.COM").read_bytes(),
                 formatcom=(system/"FORMAT.COM").read_bytes(),
                 utilities=standard_commands(system)+[("JPTEST.TXT",fixture()),
-                    ("JPTEST.BAT",batch_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
+                    ("JPTEST.BAT",batch_fixture()),("ANSITEST.TXT",ansi_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
     word = packaged_word_dictionary(a.media, a.skk)
     if a.skk:
         dictionary = (ROOT/"build/skk/SKKL.DIC").read_bytes() if word else None
