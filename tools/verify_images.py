@@ -118,7 +118,7 @@ def main():
     names = FILES
     if args.japanese:
         images = images/("ja-skk" if args.skk else "ja")
-        names = FILES+("JPTEST.TXT","JPTEST.BAT","JPAPI.COM","ANSITEST.TXT")
+        names = FILES+("JPTEST.TXT","JPTEST.BAT","JPAPI.COM","ANSITEST.TXT","JPTOOLS.BAT")
     files = {name: (system/name).read_bytes() for name in names}
     try:
         for media in GEOMETRY:

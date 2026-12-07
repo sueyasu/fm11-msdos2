@@ -35,6 +35,22 @@ class JapaneseCore(unittest.TestCase):
             self.assertRegex(sysinit,rb"(?m)^STORESHELL:[\s\S]*?CMP[ \t]+AL,\" \"[^\n]*\n[ \t]*JB[ \t]+ENDSH\b")
 
             self.assertIn(b"IBMJAPAN        EQU     FALSE",(work/"COMSW.ASM").read_bytes())
+    def test_utility_patches(self):
+        from patch_utilities import PATCHES, patch_chkdsk
+        with tempfile.TemporaryDirectory() as tmp:
+            work=Path(tmp)
+            for path in (ROOT/"upstream/source").glob("*.ASM"):
+                write_text(work/path.name,clean(path.read_bytes()))
+            for patch in PATCHES.values():
+                patch(work)
+            patch_chkdsk(work)
+            self.assertIn(b"JP_DIR_SCAN:",(work/"EDLIN.ASM").read_bytes())
+            self.assertIn(b"JP_SCAN_ADVANCE:",(work/"EDLPROC.ASM").read_bytes())
+            self.assertIn(b"JP_FIND_SCAN:",(work/"FIND.ASM").read_bytes())
+            self.assertIn(b"JP_MORE_COUNT:",(work/"MORE.ASM").read_bytes())
+            self.assertIn(b"JP_PARENT_SCAN:",(work/"CHKPROC.ASM").read_bytes())
+            self.assertIn(b"JP_FCB_BYTE:",(work/"CHKDSK.ASM").read_bytes())
+
     def test_batch(self):
         data=batch_fixture()
         self.assertIn(b"\x95\x5c\x83\x5c.TST",data)

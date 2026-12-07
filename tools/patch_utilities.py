@@ -1,0 +1,320 @@
+"""Japanese utility patches applied to copies of pinned DOS 2.11 sources."""
+from build_core import edit
+
+
+def patch_edlin(work):
+    for name in ("EDLIN", "EDLPROC"):
+        edit(work/(name+".ASM"), rb"^(KANJI[ \t]+EQU[ \t]+)FALSE\b", rb"\1TRUE")
+    p=work/"EDLPROC.ASM"
+    edit(p, rb"^([ \t]*CMP[ \t]+AL,)0FCH\b", rb"\g<1>0EFH")
+    # The historical conditional search loses BX and has inconsistent
+    # byte order. Search only at complete character boundaries instead.
+    # Preserve the caller's LSTFND = match start + 1 convention.
+    edit(p, rb"^[ \t]*MOV[ \t]+AL,\[TXT1\+1\][^\n]*\n[ \t]*MOV[ \t]+CX,\[SRCHCNT\][^\n]*\n[ \t]*MOV[ \t]+DI,\[LSTFND\][^\n]*\nSCAN:[\s\S]*?^[ \t]*MOV[ \t]+\[SRCHCNT\],CX", b"""
+        MOV     CX,[SRCHCNT]
+        MOV     DI,[LSTFND]
+        ; Continuing after a prior match may start at its trail.
+        ; Walk from NUMPOS to align the initial position.
+        MOV     SI,[NUMPOS]
+JP_ALIGN:
+        CMP     SI,DI
+        JAE     JP_ALIGNED
+        MOV     AL,[SI]
+        INC     SI
+        CALL    TESTKANJ
+        JZ      JP_ALIGN
+        CMP     SI,[ENDTXT]
+        JAE     JP_ALIGN
+        CMP     BYTE PTR [SI],40H
+        JB      JP_ALIGN
+        CMP     BYTE PTR [SI],0FCH
+        JA      JP_ALIGN
+        CMP     BYTE PTR [SI],7FH
+        JE      JP_ALIGN
+        INC     SI
+        JMP     JP_ALIGN
+JP_ALIGNED:
+        MOV     AX,SI
+        SUB     AX,DI
+        CMP     AX,CX
+        JA      JP_NOTFOUND
+        SUB     CX,AX
+        MOV     DI,SI
+JP_SCAN:
+        CMP     CX,[OLDLEN]
+        JB      JP_NOTFOUND
+        CMP     WORD PTR [OLDLEN],0
+        JE      JP_NOTFOUND
+        PUSH    CX
+        PUSH    DI
+        MOV     SI,1+OFFSET DG:TXT1
+        MOV     CX,[OLDLEN]
+        REPE    CMPSB
+        POP     DI
+        POP     CX
+        JE      JP_MATCH
+JP_SCAN_ADVANCE:
+        MOV     AL,[DI]
+        INC     DI
+        DEC     CX
+        CALL    TESTKANJ
+        JZ      JP_SCAN
+        JCXZ    JP_NOTFOUND
+        CMP     BYTE PTR [DI],40H
+        JB      JP_SCAN
+        CMP     BYTE PTR [DI],0FCH
+        JA      JP_SCAN
+        CMP     BYTE PTR [DI],7FH
+        JE      JP_SCAN
+        INC     DI
+        DEC     CX
+        JMP     JP_SCAN
+JP_NOTFOUND:
+        OR      AL,1
+        RET
+JP_MATCH:
+        ; Reject a match ending inside a DBCS character.
+        PUSH    CX
+        PUSH    DI
+        MOV     CX,[OLDLEN]
+JP_MATCH_CHECK:
+        MOV     AL,[DI]
+        INC     DI
+        DEC     CX
+        CALL    TESTKANJ
+        JZ      JP_MATCH_NEXT
+        JCXZ    JP_MATCH_PARTIAL
+        CMP     BYTE PTR [DI],40H
+        JB      JP_MATCH_NEXT
+        CMP     BYTE PTR [DI],0FCH
+        JA      JP_MATCH_NEXT
+        CMP     BYTE PTR [DI],7FH
+        JE      JP_MATCH_NEXT
+        INC     DI
+        DEC     CX
+JP_MATCH_NEXT:
+        JCXZ    JP_MATCH_COMPLETE
+        JMP     JP_MATCH_CHECK
+JP_MATCH_PARTIAL:
+        POP     DI
+        POP     CX
+        JMP     JP_SCAN_ADVANCE
+JP_MATCH_COMPLETE:
+        POP     DI
+        POP     CX
+        INC     DI
+        DEC     CX
+        MOV     [SRCHCNT],CX""")
+    # Replace historical directory search with straightforward forward
+    # scan. BX points to final filename byte (NUL excluded).
+    p=work/"EDLIN.ASM"
+    edit(p, rb"^[ \t]*IF[ \t]+KANJI\n[ \t]*mov[ \t]+dx,offset dg: fname_buffer[\s\S]*?^same_dirj:\n[ \t]*ELSE", b"""
+        IF KANJI
+        MOV     BX,DI
+        INC     BX
+        MOV     DI,OFFSET DG:fname_buffer
+        XOR     DX,DX
+JP_DIR_SCAN:
+        CMP     DI,BX
+        JAE     JP_DIR_END
+        MOV     AL,[DI]
+        INC     DI
+        CALL    TESTKANJ
+        JZ      JP_DIR_SINGLE
+        CMP     DI,BX
+        JAE     JP_DIR_END
+        INC     DI
+        JMP     JP_DIR_SCAN
+JP_DIR_SINGLE:
+        CMP     AL,DG:[dirchar]
+        JNE     JP_DIR_SCAN
+        MOV     DX,DI
+        JMP     JP_DIR_SCAN
+JP_DIR_END:
+        OR      DX,DX
+        JZ      JP_DIR_NONE
+        MOV     DI,DX
+        DEC     DI
+        DEC     DI
+        MOV     CX,DI
+        SUB     CX,OFFSET DG:fname_buffer
+        INC     CX
+        JMP     SHORT sj1
+JP_DIR_NONE:
+        ELSE""")
+
+
+def patch_find(work):
+    p=work/"FIND.ASM"
+    edit(p, rb"^(KANJI[ \t]+equ[ \t]+)FALSE\b", rb"\1TRUE")
+    edit(p, rb"^([ \t]*cmp[ \t]+al,)0fdh\b", rb"\g<1>0f0h")
+    # Replace the original conditional matcher: failed partial matches
+    # must restart from the next character after the original start.
+    # DX is pattern length minus one, BX is the complete line length.
+    edit(p, rb"^IF[ \t]+KANJI\n\n[ \t]*push[ \t]+dx[\s\S]*?^a_matchk:\n[ \t]*pop[ \t]+dx", b"""IF KANJI
+JP_FIND_SCAN:
+        CMP     CX,DX
+        JA      JP_FIND_COMPARE
+        JMP     try_again_opt
+JP_FIND_COMPARE:
+        PUSH    CX
+        PUSH    DI
+        MOV     CX,DX
+        INC     CX
+        MOV     SI,OFFSET st_buffer
+        REPE    CMPSB
+        POP     DI
+        POP     CX
+        JNE     JP_FIND_ADVANCE
+        ; Match must end on a complete character boundary.
+        PUSH    CX
+        PUSH    DI
+        MOV     CX,DX
+        INC     CX
+JP_FIND_END:
+        CALL    next_kchar
+        JC      JP_FIND_SPLIT
+        JCXZ    JP_FIND_MATCH
+        JMP     JP_FIND_END
+JP_FIND_SPLIT:
+        POP     DI
+        POP     CX
+        JMP     SHORT JP_FIND_ADVANCE
+JP_FIND_MATCH:
+        POP     DI
+        POP     CX
+        JMP     SHORT a_matchk
+JP_FIND_ADVANCE:
+        CALL    next_kchar
+        JNC     JP_FIND_SCAN
+        JMP     try_again_opt
+a_matchk:""")
+    # Validate the trail before skipping it; a truncated lead must not
+    # consume the following line's CR/LF or read beyond the given count.
+    edit(p, rb"^[ \t]*call[ \t]+is_prefix[^\n]*\n[ \t]*jnc[ \t]+no_p[^\n]*\n[ \t]*inc[ \t]+di[^\n]*\n[ \t]*dec[ \t]+cx[^\n]*\n[ \t]*jcxz[ \t]+no_kleft[^\n]*", b"""
+        call    is_prefix
+        jnc     no_p
+        cmp     cx,2
+        jb      no_kleft
+        cmp     byte ptr [di+1],40h
+        jb      no_p
+        cmp     byte ptr [di+1],0fch
+        ja      no_p
+        cmp     byte ptr [di+1],7fh
+        je      no_p
+        inc     di
+        dec     cx""")
+
+
+def patch_more(work):
+    p=work/"MORE.ASM"
+    edit(p, rb"^(IBMVER[ \t]+EQU[ \t]+)TRUE\b", rb"\1FALSE")
+    edit(p, rb"^(MSVER[ \t]+EQU[ \t]+)FALSE\b", rb"\1TRUE")
+    edit(p, rb"^(KANJI[ \t]+EQU[ \t]+)FALSE\b", rb"\1TRUE")
+    # Count fullwidth characters as two cells, never display prompt
+    # between lead and trail, even across READ buffer boundaries.
+    edit(p, rb"^TLOOP:\n[ \t]*LODSB", b"""TLOOP:
+        LODSB
+        CMP     BYTE PTR JP_LEAD,0
+        JE      JP_MORE_NEW
+        MOV     BYTE PTR JP_LEAD,0
+        CMP     AL,40H
+        JB      JP_MORE_BAD
+        CMP     AL,0FCH
+        JA      JP_MORE_BAD
+        CMP     AL,7FH
+        JE      JP_MORE_BAD
+        MOV     AH,AL
+        MOV     DL,JP_PENDING
+        PUSH    AX
+        MOV     AH,STD_CON_OUTPUT
+        INT     21H
+        POP     AX
+        MOV     AL,AH
+        INC     BYTE PTR CURCOL
+        JMP     SHORT JP_MORE_COUNT
+JP_MORE_BAD:
+        PUSH    AX
+        MOV     DL,'?'
+        MOV     AH,STD_CON_OUTPUT
+        INT     21H
+        POP     AX
+JP_MORE_NEW:
+        CMP     AL,81H
+        JB      JP_MORE_NORMAL
+        CMP     AL,9FH
+        JBE     JP_MORE_LEAD
+        CMP     AL,0E0H
+        JB      JP_MORE_NORMAL
+        CMP     AL,0EFH
+        JA      JP_MORE_NORMAL
+JP_MORE_LEAD:
+        MOV     JP_PENDING,AL
+        MOV     BYTE PTR JP_LEAD,1
+        MOV     AH,CURCOL
+        CMP     AH,MAXCOL
+        JB      JP_MORE_WAIT
+        INC     BYTE PTR CURROW
+        MOV     BYTE PTR CURCOL,1
+JP_MORE_WAIT:
+        JMP     CHARLOOP
+JP_MORE_NORMAL:""")
+    edit(p, rb"^[ \t]*INC[ \t]+BYTE PTR CURCOL\n[ \t]*MOV[ \t]+AH,CURCOL", b"JP_MORE_COUNT:\n        INC     BYTE PTR CURCOL\n        MOV     AH,CURCOL")
+    # The new lead/trail branches cross the original control parser.
+    edit(p, rb"^[ \t]*JMP[ \t]+SHORT JP_MORE_COUNT", b"        JMP NEAR PTR JP_MORE_COUNT")
+    edit(p, rb"^MAXROW[ \t]+DB[ \t]+24", b"JP_LEAD DB 0\nJP_PENDING DB 0\nMAXROW  DB 24")
+
+
+def patch_sort(work):
+    # Japanese ordering is bytewise Shift-JIS order, not English
+    # collation-table order (which modifies trail bytes).
+    edit(work/"SORT.ASM", rb"^(internat[ \t]+equ[ \t]+)true\b", rb"\1false")
+
+
+def patch_chkdsk(work):
+    p=work/"CHKPROC.ASM"
+    # When repairing a broken parent link, scan forward and remember
+    # true separators, never a Shift-JIS 5Ch trail. DS is DOS's DPB.
+    edit(p, rb"^FINDEND:[\s\S]*?^SETTERM:", b"""        XOR     BX,BX
+JP_PARENT_SCAN:
+        LODSB
+        OR      AL,AL
+        JZ      JP_PARENT_DONE
+        CMP     AL,81H
+        JB      JP_PARENT_SINGLE
+        CMP     AL,9FH
+        JBE     JP_PARENT_LEAD
+        CMP     AL,0E0H
+        JB      JP_PARENT_SINGLE
+        CMP     AL,0EFH
+        JA      JP_PARENT_SINGLE
+JP_PARENT_LEAD:
+        CMP     BYTE PTR [SI],0
+        JE      JP_PARENT_DONE
+        INC     SI
+        JMP     JP_PARENT_SCAN
+JP_PARENT_SINGLE:
+        CMP     AL,'/'
+        JE      JP_PARENT_SEP
+        CMP     AL,5CH
+        JNE     JP_PARENT_SCAN
+JP_PARENT_SEP:
+        MOV     BX,SI
+        DEC     BX
+        JMP     JP_PARENT_SCAN
+JP_PARENT_DONE:
+        OR      BX,BX
+        JZ      SETROOT
+        MOV     SI,BX
+SETTERM:""")
+    # Convert FAT's special first-byte encoding before passing a name
+    # to the pathname API. Other bytes are copied unchanged.
+    edit(work/"CHKDSK.ASM", rb"^(FCB_TO_ASCZ:[^\n]*\n[ \t]*MOV[ \t]+CX,8[^\n]*\nMAINNAME:\n[ \t]*LODSB)", rb"\1\n        CMP     CX,8\n        JNE     JP_FCB_BYTE\n        CMP     AL,05H\n        JNE     JP_FCB_BYTE\n        MOV     AL,0E5H\nJP_FCB_BYTE:")
+
+
+PATCHES = {
+    "EDLIN": patch_edlin,
+    "FIND": patch_find,
+    "MORE": patch_more,
+    "SORT": patch_sort,
+}

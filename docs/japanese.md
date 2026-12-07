@@ -544,3 +544,19 @@ and append atomically if eight bytes remain, otherwise drop whole reply.
 Existing peeked byte keeps priority; replies precede FEP/IRQ input and
 prevent HLT. CON flush clears replies. AUX unaffected. Guest verification
 and resident size pending.
+
+## JP-6C Japanese external utility builds
+
+Maintainer accepted JP-6B. Rebuild EDLIN, FIND, MORE, SORT and CHKDSK
+from pinned sources in isolated Japanese workdirs. EDLIN path scan and
+search advance by DBCS character; preserve original replacement ABI.
+FIND restarts at next character after failed partial match. MORE uses
+OEM console, buffers a lead across read chunks and counts fullwidth cells.
+SORT disables bytewise English collation; /+n remains byte column.
+CHKDSK broken-parent fallback scans separators forward and converts FAT
+05h first-byte escape for pathname use. Original sources unchanged.
+FC case-insensitive comparison and DEBUG pathname uppercase need a
+separate audit; remain original binaries, document restrictions. EXE2BIN
+unchanged. JPTOOLS.BAT checks non-destructive basic functions. Build and
+guest verification pending; especially validate EDLIN replacement and
+CHKDSK /F on disposable images. No resident driver growth.

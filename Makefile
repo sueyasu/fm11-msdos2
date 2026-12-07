@@ -128,6 +128,18 @@ JP_CORE_OUTPUTS := $(JP_SYSTEM)/MSDOS.SYS $(JP_SYSTEM)/COMMAND.COM
 JP_CORE_WORK := $(addprefix build/core-ja/,MASM.EXE LINK.EXE DOSSYM.ASM DOSMAC.ASM DEVSYM.ASM)
 $(JP_CORE_OUTPUTS) $(JP_CORE_WORK) &: $(CORE_INPUTS)
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)" --japanese
+# Japanese utilities are built from original sources, not copied from English.
+JP_UTIL_INPUTS := tools/build_utilities.py tools/patch_utilities.py tools/build_core.py $(JP_CORE_WORK)
+$(JP_SYSTEM)/CHKDSK.COM: $(CHKDSK_INPUTS) tools/patch_utilities.py $(JP_CORE_WORK)
+	$(PYTHON) tools/build_chkdsk.py --dosbox "$(DOSBOX)" --japanese
+$(JP_SYSTEM)/EDLIN.COM: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,EDLIN.ASM EDLPROC.ASM EDLMES.ASM)
+	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" EDLIN
+$(JP_SYSTEM)/MORE.COM: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,MORE.ASM MOREMES.ASM)
+	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" MORE
+$(JP_SYSTEM)/FIND.EXE: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,FIND.ASM FINDMES.ASM)
+	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" FIND
+$(JP_SYSTEM)/SORT.EXE: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,SORT.ASM SORTMES.ASM)
+	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" SORT
 $(JP_SYSTEM)/IO.SYS: $(IO_INPUTS) $(JP_CORE_OUTPUTS) $(JP_CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --japanese
 japanese: $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw $(JP_IMAGES)/fm11_msdos2_2hd.d88 $(JP_IMAGES)/fm11_msdos2_2hd.raw $(JP_IMAGES)/fm11_msdos2_hdd.img
@@ -148,7 +160,7 @@ rebuild-core:
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
 
 clean:
-	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag build/chkdsk build/io-ja build/system-ja build/core-ja
+	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag build/chkdsk build/chkdsk-ja build/utils-ja build/io-ja build/system-ja build/core-ja
 
 # Explicit network acquisition of pinned, separately licensed dictionary data.
 .PHONY: skk-dictionaries japanese-skk
