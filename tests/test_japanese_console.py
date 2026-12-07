@@ -45,6 +45,23 @@ class JapaneseConsole(unittest.TestCase):
         self.assertIn("日本語".encode("shift_jis"),data)
         self.assertIn(b"\x1b[31m",data)
 
+    def test_ansi_extended(self):
+        ansi=(ROOT/"fm11/io/ansi.inc").read_text()
+        driver=(ROOT/"fm11/io/driver.asm").read_text()
+        self.assertIn("ANSI_REPLY DB 16 DUP(0)",ansi)
+        self.assertIn("ANSI_DEC_VALID DB 0",ansi)
+        self.assertIn("ANSI_CURSOR_VIS PROC NEAR",ansi)
+        self.assertIn("OR BYTE PTR [ANSI_ATTR],20H",ansi)
+        self.assertIn("OR BYTE PTR [ANSI_ATTR],8",ansi)
+        peek=driver.split("PEEKKEY PROC NEAR",1)[1].split("PEEKKEY ENDP",1)[0]
+        self.assertLess(peek.index("CALL ANSI_REPLY_GET"),peek.index("CALL FEP_READ"))
+        wait=driver.split("WAITFIFO PROC NEAR",1)[1].split("WAITFIFO ENDP",1)[0]
+        self.assertLess(wait.index("CMP AL,[ANSI_REPLY_N]"),wait.index("HLT"))
+        for row in range(1,26):
+            for col in range(1,81):
+                reply=f"\x1b[{row};{col}R".encode("ascii")
+                self.assertLessEqual(len(reply),8)
+
     def test_source(self):
         source=(ROOT/"fm11/io/jpcon.inc").read_text()
         self.assertIn("MOV AL,34H",source)

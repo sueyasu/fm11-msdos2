@@ -530,3 +530,17 @@ background color, device responses and key remapping not implemented.
 ANSI mailbox wrapper is available in all builds with earlier entry offsets
 unchanged. ANSITEST.TXT fixture included in Japanese images. Guest tests
 and MASM size verification pending. Early stock ROM remains unverified.
+
+### JP-6B remaining ANSI functions
+
+Maintainer confirmed basic ANSI and 707 bytes free in driver. Implement
+SGR 1/22 intensity bit 20h and 7/27 reverse bit 08h, verified against
+emulator text attribute tests. No independent background, underline or
+blink (not supported/verified by this console implementation). DEC ESC 7/8
+save/restore position and native attribute separately from CSI s/u.
+Private CSI ?25h/l uses native flag 0, preserving cursor shape. DSR 5n/6n
+uses a 16-byte dedicated synchronous CON reply buffer; replies compact
+and append atomically if eight bytes remain, otherwise drop whole reply.
+Existing peeked byte keeps priority; replies precede FEP/IRQ input and
+prevent HLT. CON flush clears replies. AUX unaffected. Guest verification
+and resident size pending.

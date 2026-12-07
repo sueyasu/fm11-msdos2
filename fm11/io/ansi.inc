@@ -4,6 +4,13 @@
 JP_CALL DD 07600045H
 ANSI_STATE DB 0             ; 0 normal, 1 ESC, 2 CSI, 3 discard CSI
 ANSI_NATIVE DB 0
+ANSI_PRIVATE DB 0
+ANSI_DEC_POS DW 0
+ANSI_DEC_ATTR DB 7
+ANSI_DEC_VALID DB 0
+ANSI_REPLY_N DB 0
+ANSI_REPLY_POS DB 0
+ANSI_REPLY DB 16 DUP(0)
 ANSI_N DB 0
 ANSI_P DB 8 DUP(0)
 ANSI_SAVED DW 0
@@ -58,8 +65,19 @@ ANSI_J3:
         JMP NEAR PTR ANSI_CSI
 ANSI_J4:
         MOV BYTE PTR [ANSI_STATE],0
+        CMP AL,'7'
+        JNE ANSI_ESC_NOT7
+        CALL ANSI_DEC_SAVE
+        JMP ANSI_RETURN
+ANSI_ESC_NOT7:
+        CMP AL,'8'
+        JNE ANSI_ESC_NOT8
+        CALL ANSI_DEC_RESTORE
+        JMP ANSI_RETURN
+ANSI_ESC_NOT8:
         CMP AL,'['
         JNE ANSI_NATIVE_ESC
+        MOV BYTE PTR [ANSI_PRIVATE],0
         MOV BYTE PTR [ANSI_STATE],2
         MOV BYTE PTR [ANSI_N],0
         XOR BX,BX
@@ -126,9 +144,20 @@ ANSI_CANCEL:
         JMP ANSI_OK
 ANSI_PARAM:
         CMP BYTE PTR [ANSI_STATE],3
-        JE ANSI_OK
+        JNE ANSI_EXTJ1
+        JMP NEAR PTR ANSI_OK
+ANSI_EXTJ1:
         XOR BX,BX
         MOV BL,[ANSI_N]
+        CMP AL,'?'
+        JNE ANSI_PARAM_NORMAL
+        OR BL,[ANSI_P]
+        JNZ ANSI_DISCARD
+        CMP BYTE PTR [ANSI_PRIVATE],0
+        JNE ANSI_DISCARD
+        MOV BYTE PTR [ANSI_PRIVATE],1
+        JMP ANSI_OK
+ANSI_PARAM_NORMAL:
         CMP AL,';'
         JNE ANSI_DIGIT
         CMP BL,7
@@ -236,6 +265,14 @@ ANSI_EXEC PROC NEAR
         RET
 ANSI_EXEC_READY:
         MOV AL,DL
+        CMP BYTE PTR [ANSI_PRIVATE],0
+        JE ANSI_EXEC_PUBLIC
+        JMP ANSI_CURSOR_VIS
+ANSI_EXEC_PUBLIC:
+        CMP AL,'n'
+        JNE ANSI_EXEC_NOT_DSR
+        JMP ANSI_DSR
+ANSI_EXEC_NOT_DSR:
         CMP AL,'m'
         JNE ANSI_J6
         JMP NEAR PTR ANSI_SGR_JUMP
@@ -331,9 +368,8 @@ ANSI_ERASE_JUMP:
         JMP ANSI_ERASE
 ANSI_EXEC ENDP
 
-; FM-11 foreground color bits 0..2 (B,R,G). Native attributes provide
-; other native attribute bits are preserved. Unsupported SGR values
-; are ignored; only foreground and reset are implemented.
+; FM-11 foreground bits 0..2 (B,R,G), reverse 08h, intensity 20h.
+; Independent background, underline and blink are unsupported.
 ANSI_SGR PROC NEAR
         XOR SI,SI
         XOR CX,CX
@@ -344,8 +380,28 @@ ANSI_SGR_LOOP:
         OR AL,AL
         JNZ ANSI_SGR_COLOR
         MOV BYTE PTR [ANSI_ATTR],7
-        JMP SHORT ANSI_SGR_NEXT
+        JMP ANSI_SGR_NEXT
 ANSI_SGR_COLOR:
+        CMP AL,1
+        JNE ANSI_SGR_NOT_BRIGHT
+        OR BYTE PTR [ANSI_ATTR],20H
+        JMP ANSI_SGR_NEXT
+ANSI_SGR_NOT_BRIGHT:
+        CMP AL,22
+        JNE ANSI_SGR_NOT_NORMAL
+        AND BYTE PTR [ANSI_ATTR],0DFH
+        JMP ANSI_SGR_NEXT
+ANSI_SGR_NOT_NORMAL:
+        CMP AL,7
+        JNE ANSI_SGR_NOT_REVERSE
+        OR BYTE PTR [ANSI_ATTR],8
+        JMP ANSI_SGR_NEXT
+ANSI_SGR_NOT_REVERSE:
+        CMP AL,27
+        JNE ANSI_SGR_NOT_FORWARD
+        AND BYTE PTR [ANSI_ATTR],0F7H
+        JMP ANSI_SGR_NEXT
+ANSI_SGR_NOT_FORWARD:
         CMP AL,39
         JNE ANSI_SGR_RANGE
         MOV AL,37
@@ -360,7 +416,12 @@ ANSI_SGR_RANGE:
         OR [ANSI_ATTR],AL
 ANSI_SGR_NEXT:
         INC SI
-        LOOP ANSI_SGR_LOOP
+        DEC CX
+        JZ ANSI_EXTJ2
+        JMP NEAR PTR ANSI_SGR_LOOP
+ANSI_EXTJ2:
+ANSI_SGR ENDP
+ANSI_SET_ATTR PROC NEAR
         MOV AL,1BH
         CALL DWORD PTR CS:[HWOUT]
         JC ANSI_SGR_DONE
@@ -371,7 +432,7 @@ ANSI_SGR_NEXT:
         CALL DWORD PTR CS:[HWOUT]
 ANSI_SGR_DONE:
         RET
-ANSI_SGR ENDP
+ANSI_SET_ATTR ENDP
 
 ; 20h filled character rectangle with attribute and glyph erase.
 ; BX=start col:row, DX=end col:row. No cursor movement.
@@ -411,7 +472,9 @@ ANSI_LINE_FILL:
         JMP ANSI_FILL
 ANSI_ERASE_SCREEN:
         CMP CL,2
-        JE ANSI_ERASE_ALL
+        JNE ANSI_EXTJ5
+        JMP NEAR PTR ANSI_ERASE_ALL
+ANSI_EXTJ5:
         MOV BX,[ANSI_POS]
         MOV DX,BX
         CMP CL,1
@@ -419,7 +482,9 @@ ANSI_ERASE_SCREEN:
         MOV DH,[ANSI_COLS]
         DEC DH
         CALL ANSI_FILL
-        JC ANSI_ERASE_DONE
+        JNC ANSI_EXTJ3
+        JMP NEAR PTR ANSI_ERASE_DONE
+ANSI_EXTJ3:
         MOV BX,[ANSI_POS]
         INC BL
         CMP BL,[ANSI_ROWS]
@@ -457,3 +522,148 @@ ANSI_ERASE_OK:
 ANSI_ERASE_DONE:
         RET
 ANSI_ERASE ENDP
+
+; DEC save/restore distinct from CSI s/u, which save position only.
+ANSI_DEC_SAVE PROC NEAR
+        CALL ANSI_QUERY
+        JC ANSI_DEC_DONE
+        MOV AX,[ANSI_POS]
+        MOV [ANSI_DEC_POS],AX
+        MOV AL,[ANSI_ATTR]
+        MOV [ANSI_DEC_ATTR],AL
+        MOV BYTE PTR [ANSI_DEC_VALID],1
+ANSI_DEC_DONE:
+        RET
+ANSI_DEC_SAVE ENDP
+
+ANSI_DEC_RESTORE PROC NEAR
+        CMP BYTE PTR [ANSI_DEC_VALID],0
+        JNE ANSI_DEC_HAVE
+        CLC
+        RET
+ANSI_DEC_HAVE:
+        CALL ANSI_QUERY
+        JC ANSI_DEC_REST_DONE
+        MOV AX,[ANSI_DEC_POS]
+        CALL ANSI_CURSOR
+        JC ANSI_DEC_REST_DONE
+        MOV AL,[ANSI_DEC_ATTR]
+        MOV [ANSI_ATTR],AL
+        JMP ANSI_SET_ATTR
+ANSI_DEC_REST_DONE:
+        RET
+ANSI_DEC_RESTORE ENDP
+
+; Native flag 0 controls visibility while preserving cursor shape.
+ANSI_CURSOR_VIS PROC NEAR
+        CMP BYTE PTR [ANSI_N],0
+        JNE ANSI_VIS_DONE
+        CMP BYTE PTR [ANSI_P],25
+        JNE ANSI_VIS_DONE
+        CMP AL,'h'
+        JE ANSI_VIS_SHOW
+        CMP AL,'l'
+        JNE ANSI_VIS_DONE
+        MOV AX,000EH
+        JMP SHORT ANSI_VIS_CALL
+ANSI_VIS_SHOW:
+        MOV AX,000FH
+ANSI_VIS_CALL:
+        CALL DWORD PTR CS:[JP_CALL]
+        RET
+ANSI_VIS_DONE:
+        CLC
+        RET
+ANSI_CURSOR_VIS ENDP
+
+; Reserve worst-case eight bytes. Compact consumed bytes first. Replies
+; generated only synchronously by CON writes, consumed before FEP.
+ANSI_DSR PROC NEAR
+        CMP BYTE PTR [ANSI_P],5
+        JE ANSI_DSR_RESERVE
+        CMP BYTE PTR [ANSI_P],6
+        JE ANSI_EXTJ4
+        JMP NEAR PTR ANSI_DSR_DONE
+ANSI_EXTJ4:
+ANSI_DSR_RESERVE:
+        XOR SI,SI
+        MOV AL,[ANSI_REPLY_POS]
+        XOR AH,AH
+        MOV BX,AX
+        XOR CX,CX
+        MOV CL,[ANSI_REPLY_N]
+        SUB CX,BX
+        JCXZ ANSI_DSR_SPACE
+ANSI_DSR_COMPACT:
+        MOV AL,[ANSI_REPLY+BX]
+        MOV [ANSI_REPLY+SI],AL
+        INC BX
+        INC SI
+        LOOP ANSI_DSR_COMPACT
+ANSI_DSR_SPACE:
+        MOV AX,SI
+        MOV [ANSI_REPLY_N],AL
+        MOV BYTE PTR [ANSI_REPLY_POS],0
+        CMP SI,8
+        JA ANSI_DSR_DONE
+        MOV BYTE PTR [ANSI_REPLY+SI],1BH
+        INC SI
+        MOV BYTE PTR [ANSI_REPLY+SI],'['
+        INC SI
+        CMP BYTE PTR [ANSI_P],5
+        JNE ANSI_DSR_POSITION
+        MOV BYTE PTR [ANSI_REPLY+SI],'0'
+        INC SI
+        MOV AL,'n'
+        JMP SHORT ANSI_DSR_FINAL
+ANSI_DSR_POSITION:
+        MOV AL,BYTE PTR [ANSI_POS]
+        INC AL
+        CALL ANSI_DSR_DECIMAL
+        MOV BYTE PTR [ANSI_REPLY+SI],';'
+        INC SI
+        MOV AL,BYTE PTR [ANSI_POS+1]
+        INC AL
+        CALL ANSI_DSR_DECIMAL
+        MOV AL,'R'
+ANSI_DSR_FINAL:
+        MOV [ANSI_REPLY+SI],AL
+        INC SI
+        MOV AX,SI
+        MOV [ANSI_REPLY_N],AL
+ANSI_DSR_DONE:
+        CLC
+        RET
+ANSI_DSR ENDP
+
+; AL=1..80, append decimal without leading zero.
+ANSI_DSR_DECIMAL PROC NEAR
+        AAM
+        OR AH,AH
+        JZ ANSI_DSR_ONES
+        ADD AH,'0'
+        MOV [ANSI_REPLY+SI],AH
+        INC SI
+ANSI_DSR_ONES:
+        ADD AL,'0'
+        MOV [ANSI_REPLY+SI],AL
+        INC SI
+        RET
+ANSI_DSR_DECIMAL ENDP
+
+ANSI_REPLY_GET PROC NEAR
+        PUSH BX
+        XOR BX,BX
+        MOV BL,[ANSI_REPLY_POS]
+        CMP BL,[ANSI_REPLY_N]
+        JAE ANSI_REPLY_EMPTY
+        MOV AL,[ANSI_REPLY+BX]
+        INC BYTE PTR [ANSI_REPLY_POS]
+        POP BX
+        CLC
+        RET
+ANSI_REPLY_EMPTY:
+        POP BX
+        STC
+        RET
+ANSI_REPLY_GET ENDP
