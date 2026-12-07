@@ -143,3 +143,7 @@ ANSI拡張：SGR 1/22（高輝度/通常）、7/27（反転/解除）、ESC 7/8�
 ### 日本語版外部ユーティリティ（JP-6C）
 
 日本語版のEDLIN、FIND、MORE、SORT、CHKDSKは元ソースから個別にビルドします。EDLIN/FINDはShift-JISの文字境界を意識した検索、EDLIN/CHKDSKはパス区切りと5Chの後続バイトの区別、MOREは全角文字の途中でページ停止しない処理、SORTはShift-JISバイト順の比較を行います。SORT /+nは従来どおりバイト位置指定です。FC /C・/WはShift-JIS文字単位で比較し、DEBUGはファイル名の後続バイトを変更しません。FCのバイナリ比較とEXE2BINの通常のファイル操作は従来どおりです。JPTOOLS.BATは基本確認用です。CHKDSK /Fの検証は必ず作業用コピーで行ってください。
+
+### 統合テスト（JP-6D）
+
+`JPAPI` は従来のファイルAPI確認に加え、分割出力されたANSIシーケンス、端末状態・カーソル位置応答、全角文字によるカーソル移動、カーソル保存・復帰を自動検査します。ローカルCONでリダイレクトせず、キーを押さずに実行してください。成功時は `JP-6D ANSI PASS`、失敗時は `JP-6D ANSI FAIL`（終了コード2）、CON以外はSKIPと表示します。`TYPE ANSITEST.TXT` は属性などの目視確認用です。テスト用コピーで `JPTEST` と `JPTOOLS` も実行してください。

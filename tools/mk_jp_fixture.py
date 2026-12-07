@@ -18,7 +18,10 @@ def ansi_fixture():
     return ("\x1b[2J\x1b[1;1HANSI / 日本語\r\n"
             "\x1b[3;5HRED:\x1b[31m赤\x1b[0m"
             "\x1b[5;5HKEEP\x1b[s\x1b[7;5HDELETE\x1b[7;5H\x1b[K"
-            "\x1b[u\x1b[2COK\x1b[10;1HEND\r\n").encode("shift_jis")
+            "\x1b[u\x1b[2COK\x1b[10;1H"
+            "\x1b[1mBRIGHT \x1b[22mNORMAL \x1b[7m反転\x1b[27m"
+            "\x1b[12;5H\x1b7\x1b[31m\x1b[14;5HMOVED\x1b8RESTORED"
+            "\x1b[16;1H\x1b[?25l\x1b[?25h\x1b[0mEND\r\n").encode("shift_jis")
 
 
 def batch_fixture():

@@ -70,6 +70,22 @@ class JapaneseCore(unittest.TestCase):
             self.assertIn(b"JP_PARENT_SCAN:",(work/"CHKPROC.ASM").read_bytes())
             self.assertIn(b"JP_FCB_BYTE:",(work/"CHKDSK.ASM").read_bytes())
 
+    def test_integration_fixture(self):
+        from mk_jp_fixture import ansi_fixture
+        data=ansi_fixture()
+        for seq in (b"\x1b[1m",b"\x1b[22m",b"\x1b[7m",b"\x1b[27m",
+                    b"\x1b7",b"\x1b8",b"\x1b[?25l",b"\x1b[?25h"):
+            self.assertIn(seq,data)
+        self.assertNotIn(b"\x1b[6n",data) # TYPE cannot consume a report
+        src=(ROOT/"fm11/utils/jptest.asm").read_text()
+        self.assertIn("call ansi_test",src)
+        self.assertIn("JP-6D ANSI PASS",src)
+        self.assertIn("JP-6D ANSI FAIL",src)
+        self.assertIn("mov cx,0ffffh",src)
+        self.assertIn("mov ah,06h",src)
+        self.assertIn("mov ax,4c02h",src)
+        self.assertIn("95h,5ch,1bh,'[6n'",src)
+
     def test_batch(self):
         data=batch_fixture()
         self.assertIn(b"\x95\x5c\x83\x5c.TST",data)

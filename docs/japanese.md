@@ -583,3 +583,20 @@ valid DBCS trails without folding them, saves the true first-byte pointer,
 and resets extension tracking at real directory separators. Japanese DEBUG
 uses OEM DOS I/O switches. Rebuild both from pinned sources; original
 English binaries unchanged. Guest build and behavior pending.
+
+## JP-6D integration regression
+
+Maintainer confirmed FC and DEBUG, completing JP-6C. Extend existing
+JPAPI.COM with bounded, local-CON DOS API tests for split-write CSI,
+queued DSR 5n and 6n, fullwidth cursor advance, DEC and CSI cursor
+save/restore. Output is JP-6D ANSI PASS or FAIL (exit 2); non-CON handles
+SKIP. Run with no redirected handles and no keyboard input during test.
+ANSITEST.TXT adds visible intensity/reverse/DEC/cursor visibility checks;
+never embeds DSR in TYPE fixtures. No resident code or new image files.
+Run on copies of fresh 2D/2HD/HDD images, 128/256/1024 KiB, 8088 and
+V20. For ja synthetic images verify Tesuto 300 candidates and okuri;
+for ja-skk real FD single-kanji, real HDD both dictionaries. Check FEP
+status row ON/OFF, English boot/ANSI smoke, and native-ROM compatibility
+where available. Run JPTOOLS and JPTEST on representative configurations;
+verify-images only before modifying media. CHKDSK /F only on disposable
+copies. This is a test implementation, not a claim of executed matrix.
