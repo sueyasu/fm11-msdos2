@@ -40,7 +40,7 @@ format_volume:
     mov dl,[target]
     mov cx,[track_length]
     mov di,[track_ptr]
-    call 0700h:002dh
+    call 0760h:002dh
     jnc .track_ok
     jmp track_failure
 .track_ok:
@@ -116,7 +116,7 @@ format_volume:
     xor ax,ax
 .boot_side:
     mov dl,[target]
-    call 0700h:0024h
+    call 0760h:0024h
     jnc .side_ok
     jmp bad
 .side_ok:

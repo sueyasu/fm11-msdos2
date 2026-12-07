@@ -503,3 +503,15 @@ trail bytes instead of 95 words; derive the lead from the ASCII range.
 All existing characters, cache capacity and lookup behavior are retained.
 The branch displacement check uses conservative instruction-size upper
 bounds; actual MASM link size must be verified on the maintainer's host.
+
+## JP-6A resident layout preparation
+
+Maintainer accepted JP-5C-6. Last linked driver 12205/12288 bytes,
+hardware 1873/4096 bytes. Move hardware segment to 0760h, allocating
+13824 bytes to driver/SYSINIT and 2560 bytes to hardware. Keep 0400h
+IO load, 0800h DOS load, 16 KiB IO.SYS and 73-sector disk layout.
+Change resident hardware ABI signature to FM11SYS4 and update SYS and
+FORMAT far-call segments and signature check. Rebuild all utilities
+with the OS; old/new hardware ABIs must not be mixed. Entry offsets
+remain fixed. ANSI implementation follows; this commit is the layout
+prerequisite. No MASM/link or guest execution here.

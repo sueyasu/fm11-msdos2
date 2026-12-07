@@ -1,6 +1,6 @@
 """Common FM-11 system layout v3 (English, Japanese, diagnostics)."""
 DRIVER_SEG = 0x0400
-HW_SEG = 0x0700
+HW_SEG = 0x0760
 DOS_SEG = 0x0800
 DRIVER_LIMIT = (HW_SEG-DRIVER_SEG)*16
 HARDWARE_LIMIT = (DOS_SEG-HW_SEG)*16

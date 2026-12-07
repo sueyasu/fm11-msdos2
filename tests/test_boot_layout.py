@@ -11,10 +11,10 @@ from build_io import relocate
 class Layout(unittest.TestCase):
     def test_layout(self):
         self.assertEqual((DRIVER_LIMIT,HARDWARE_LIMIT,IO_SIZE,RESERVED,LOAD_END),
-                         (12288,4096,16384,73,0xd000))
+                         (13824,2560,16384,73,0xd000))
         driver=(ROOT/"fm11/io/driver.asm").read_text()
         self.assertEqual(driver.count("DW 73"),3)
-        self.assertIn("HWSEG EQU 0700H",driver)
+        self.assertIn("HWSEG EQU 0760H",driver)
         self.assertIn("MOV WORD PTR [CURRENT_DOS_LOCATION],0800H",driver)
         self.assertIn("MOV WORD PTR [FINAL_DOS_LOCATION],0800H",driver)
         self.assertIn("MOV WORD PTR ES:[BX+16],0800H",driver)
@@ -25,8 +25,14 @@ class Layout(unittest.TestCase):
         sysasm=(ROOT/"fm11/utils/sys.asm").read_text()
         self.assertIn("limits dw 16384,20480,20480",sysasm)
         self.assertIn("mov cx,32",sysasm)
-        self.assertIn("FM11SYS3",sysasm)
-        self.assertIn("FM11SYS3",(ROOT/"fm11/io/hardware.asm").read_text())
+        self.assertIn("FM11SYS4",sysasm)
+        self.assertIn("FM11SYS4",(ROOT/"fm11/io/hardware.asm").read_text())
+        self.assertIn("JP_CALL DD 07600045H",(ROOT/"fm11/io/jpcon.inc").read_text())
+        for name in ("sys.asm","format.inc"):
+            src=(ROOT/"fm11/utils"/name).read_text().lower()
+            self.assertNotIn("0700h:",src)
+            self.assertIn("0760h:0024h",src)
+        self.assertIn("0760h:002dh",(ROOT/"fm11/utils/format.inc").read_text().lower())
 
     def test_cache(self):
         for end,paras in ((0x2000,0x40),(0x4000,0x200),(0x8000,0x400),(0xff00,0x800)):

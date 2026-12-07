@@ -14,7 +14,7 @@ start:
     je .version_ok
     jmp bad
 .version_ok:
-    mov ax,0700h
+    mov ax,0760h
     mov es,ax
     mov si,signature
     mov di,1ch
@@ -260,7 +260,7 @@ start:
     push ax
     push di
     mov dl,[target]
-    call 0700h:0024h
+    call 0760h:0024h
     pop di
     pop ax
     jnc .physical_ok
@@ -421,7 +421,7 @@ error:
     int 21h
     mov ax,4c01h
     int 21h
-signature db 'FM11SYS3'
+signature db 'FM11SYS4'
 target db 0
 ipl dw 0
 length dw 0
