@@ -476,3 +476,20 @@ and commit append the typed suffix to the selected stem; input remains
 most 28 cells. A + marker indicates suffix reading. Fix local forward
 navigation direction in multi-dictionary mode. Regenerate dictionaries;
 no new on-disk format version required. Guest build and timing pending.
+
+## JP-5C-6 dictionary lookup optimization
+
+Maintainer accepted okuri-ari conversion. Sector tags encode physical
+unit and LBA without increasing the top-of-RAM cache allocation. HDD
+entries survive FD opens and other-unit DOS writes. FD opens invalidate
+only the selected unit because no reliable hardware media-change
+notification is available. Candidate navigation still revalidates FD
+BPB/root/header each user action; the immediately preceding successful
+lookup is sufficient for an internal reverse-wrap action. DOS writes
+invalidate their physical unit, including inactive configured dictionaries.
+A verified contiguous FAT run accelerates backward seeks and forward
+seeks beyond a previously visited run; no unverified FAT link is skipped.
+A stream byte cursor reuses the mapped sector during each candidate load,
+including cross-sector records; it is reset before a new load or footer.
+Cache sizes, disk format, dictionary format and ordering are unchanged.
+Host reference checks added; MASM size and guest performance remain pending.

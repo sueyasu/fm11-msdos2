@@ -136,6 +136,31 @@ class SKK(unittest.TestCase):
         with self.assertRaises(ValueError):
             dictionary_config("2d", False, word=False)
 
+    def test_cache_unit_tags(self):
+        def tag(unit,lba):
+            return lba if unit==8 else 0x8000 | (unit<<11) | lba
+        tags={tag(unit,lba) for unit in range(9)
+              for lba in range(20160 if unit==8 else 1989 if unit>=4 else 640)}
+        self.assertEqual(len(tags),20160+4*1989+4*640)
+        self.assertNotIn(0xffff,tags)
+        for unit in range(8):
+            self.assertEqual(tag(unit,0)&0xf800,0x8000|(unit<<11))
+            self.assertEqual(tag(unit,1988)&0xf800,0x8000|(unit<<11))
+        self.assertLess(tag(8,20159),0x8000)
+
+    def test_verified_contiguous_run(self):
+        # Model the guest's run extension and backward direct mapping.
+        chain=[2,3,4,9,10,11,12,20,21]
+        start=last=0
+        first=chain[0]
+        for i in range(1,len(chain)):
+            if chain[i]!=chain[i-1]+1:
+                start=i
+                first=chain[i]
+            last=i
+            for j in range(start,last+1):
+                self.assertEqual(first+j-start,chain[j])
+
     def test_guest_contract(self):
         s=(ROOT/"fm11/io/skk.inc").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()
@@ -147,8 +172,12 @@ class SKK(unittest.TestCase):
         self.assertIn("CALL SKK_MOVE",f)
         self.assertIn("CALL DWORD PTR CS:[HWREADRUN]",s)
         self.assertIn("CALL SKK_FAT_NEXT",s)
-        self.assertIn("CALL SKK_CACHE_RESET",d)
-        self.assertIn("CMP DL,[SKK_UNIT]",d)
+        self.assertIn("CALL SKK_CACHE_UNIT",d)
+        self.assertIn("CMP DL,[SKK_UNIT]",s)
+        self.assertIn("OR DX,8000H",s)
+        self.assertIn("CMP SI,[SKK_TAGS+BX]",s)
+        self.assertIn("SKK_RUN_LAST DW 0",s)
+        self.assertIn("SKK_BYTE_PAGE DW 0FFFFH",s)
         self.assertIn("MOV DL,[SKK_UNIT]",s)
         self.assertIn("MOV BL,[SKK_UNIT]",s)
         self.assertIn("FEP_SET_DICT PROC FAR",s)

@@ -1,6 +1,7 @@
 ; JP-5B read-only dictionary lookup. DS=resident CODE; no DOS reentry.
 ; Cache data is in FEP_CACHE_SEG, tags in this segment, 2..64 sectors.
-; FDD cache is reset per conversion; HDD cache is invalidated before writes.
+; Unit-qualified sector tags; floppy entries invalidated on each open.
+; HDD entries survive floppy opens; DOS writes invalidate their unit.
 SKK_TAGS DW 64 DUP(0FFFFH)
 SKK_NAME DB 'SKK     DIC'
 SKK_UNIT DB 0FFH
@@ -44,6 +45,11 @@ SKK_MAXCLUS DW 0
 SKK_FIRST DW 0
 SKK_CLUSTER DW 0
 SKK_CLUSTER_INDEX DW 0
+SKK_RUN_FIRST DW 0
+SKK_RUN_INDEX DW 0
+SKK_RUN_LAST DW 0
+SKK_BYTE_PAGE DW 0FFFFH
+SKK_BYTE_OFF DW 0
 SKK_FILE_PAGES DW 0
 SKK_WANT DW 0
 SKK_WITHIN DW 0
@@ -265,6 +271,7 @@ SKK_SELECT_SLOT ENDP
 
 SKK_CACHE_RESET PROC NEAR
         MOV BYTE PTR [SKK_DIRTY],1
+        MOV WORD PTR [SKK_BYTE_PAGE],0FFFFH
         PUSH AX
         PUSH CX
         PUSH DI
@@ -283,6 +290,55 @@ SKK_CACHE_RESET PROC NEAR
         RET
 SKK_CACHE_RESET ENDP
 
+; DL=physical unit. Invalidate only that unit, preserving all registers.
+; Mark current dictionary dirty even if no matching sector is cached.
+SKK_CACHE_UNIT PROC NEAR
+        PUSH AX
+        PUSH BX
+        PUSH CX
+        PUSH DX
+        CMP DL,[SKK_UNIT]
+        JNE SKK_UNIT_TAG
+        MOV BYTE PTR [SKK_DIRTY],1
+        MOV WORD PTR [SKK_BYTE_PAGE],0FFFFH
+SKK_UNIT_TAG:
+        CMP DL,8
+        JE SKK_UNIT_HDD
+        XOR DH,DH
+        MOV CL,11
+        SHL DX,CL
+        OR DX,8000H
+        JMP SHORT SKK_UNIT_SCAN
+SKK_UNIT_HDD:
+        XOR DX,DX
+SKK_UNIT_SCAN:
+        XOR BX,BX
+        MOV CX,64
+SKK_UNIT_LOOP:
+        MOV AX,[SKK_TAGS+BX]
+        CMP AX,0FFFFH
+        JE SKK_UNIT_NEXT
+        TEST DX,8000H
+        JNZ SKK_UNIT_FLOPPY
+        TEST AX,8000H
+        JZ SKK_UNIT_DROP
+        JMP SHORT SKK_UNIT_NEXT
+SKK_UNIT_FLOPPY:
+        AND AX,0F800H
+        CMP AX,DX
+        JNE SKK_UNIT_NEXT
+SKK_UNIT_DROP:
+        MOV WORD PTR [SKK_TAGS+BX],0FFFFH
+SKK_UNIT_NEXT:
+        ADD BX,2
+        LOOP SKK_UNIT_LOOP
+        POP DX
+        POP CX
+        POP BX
+        POP AX
+        RET
+SKK_CACHE_UNIT ENDP
+
 ; AX=logical dictionary-volume LBA. Return ES:DI cached sector, CF on error.
 ; Preserve all other registers. Never call DOS from this path.
 SKK_SECTOR PROC NEAR
@@ -295,17 +351,30 @@ SKK_SECTOR PROC NEAR
         MOV CL,5
         SHR BX,CL
         DEC BX
-        AND BX,AX
+        XOR DX,DX
+        MOV DL,[SKK_UNIT]
+        MOV SI,AX
+        XOR SI,DX
+        AND BX,SI
         MOV DI,BX
         MOV CL,9
         SHL DI,CL
         SHL BX,1
         MOV DX,[FEP_CACHE_SEG]
         MOV ES,DX
-        CMP AX,[SKK_TAGS+BX]
+        MOV SI,AX
+        CMP BYTE PTR [SKK_UNIT],8
+        JE SKK_SECTOR_TAG
+        XOR DX,DX
+        MOV DL,[SKK_UNIT]
+        MOV CL,11
+        SHL DX,CL
+        OR DX,8000H
+        OR SI,DX
+SKK_SECTOR_TAG:
+        CMP SI,[SKK_TAGS+BX]
         JE SKK_SECTOR_OK
         MOV WORD PTR [SKK_TAGS+BX],0FFFFH
-        MOV SI,AX
         SHL AX,1
         XOR DX,DX
         MOV DL,[SKK_UNIT]
@@ -333,14 +402,12 @@ SKK_OPEN PROC NEAR
         JNE SKK_OPEN_UNIT
         MOV AL,[BOOTUNIT]
 SKK_OPEN_UNIT:
-        CMP AL,[SKK_UNIT]
-        JE SKK_OPEN_SAME
         MOV [SKK_UNIT],AL
-        CALL SKK_CACHE_RESET
-SKK_OPEN_SAME:
-        CMP BYTE PTR [SKK_UNIT],8
+        MOV WORD PTR [SKK_BYTE_PAGE],0FFFFH
+        CMP AL,8
         JE SKK_OPEN_HDD
-        CALL SKK_CACHE_RESET
+        MOV DL,AL
+        CALL SKK_CACHE_UNIT
 SKK_OPEN_HDD:
         XOR AX,AX
         CALL SKK_SECTOR
@@ -429,6 +496,9 @@ SKK_ERR_J1:
 SKK_ERR_J2:
         MOV [SKK_FIRST],AX
         MOV [SKK_CLUSTER],AX
+        MOV [SKK_RUN_FIRST],AX
+        MOV WORD PTR [SKK_RUN_INDEX],0
+        MOV WORD PTR [SKK_RUN_LAST],0
         MOV WORD PTR [SKK_CLUSTER_INDEX],0
         MOV AX,ES:[DI+28]
         MOV DX,ES:[DI+30]
@@ -586,20 +656,57 @@ SKK_J20:
         DIV WORD PTR [SKK_SPC]
         MOV [SKK_WANT],AX
         MOV [SKK_WITHIN],DX
+        CMP AX,[SKK_RUN_INDEX]
+        JB SKK_PAGE_CURSOR
+        CMP AX,[SKK_RUN_LAST]
+        JA SKK_PAGE_CURSOR
+        MOV [SKK_CLUSTER_INDEX],AX
+        SUB AX,[SKK_RUN_INDEX]
+        ADD AX,[SKK_RUN_FIRST]
+        MOV [SKK_CLUSTER],AX
+        JMP NEAR PTR SKK_PAGE_MAP
+SKK_PAGE_CURSOR:
+        CMP AX,[SKK_RUN_LAST]
+        JBE SKK_PAGE_CURSOR_TEST
+        MOV DX,[SKK_RUN_LAST]
+        CMP DX,[SKK_CLUSTER_INDEX]
+        JBE SKK_PAGE_CURSOR_TEST
+        MOV [SKK_CLUSTER_INDEX],DX
+        SUB DX,[SKK_RUN_INDEX]
+        ADD DX,[SKK_RUN_FIRST]
+        MOV [SKK_CLUSTER],DX
+SKK_PAGE_CURSOR_TEST:
         CMP AX,[SKK_CLUSTER_INDEX]
         JAE SKK_PAGE_SEEK
         MOV AX,[SKK_FIRST]
         MOV [SKK_CLUSTER],AX
+        MOV [SKK_RUN_FIRST],AX
+        MOV WORD PTR [SKK_RUN_INDEX],0
+        MOV WORD PTR [SKK_RUN_LAST],0
         MOV WORD PTR [SKK_CLUSTER_INDEX],0
 SKK_PAGE_SEEK:
         MOV AX,[SKK_CLUSTER_INDEX]
         CMP AX,[SKK_WANT]
-        JE SKK_PAGE_MAP
+        JNE JP6J2
+        JMP NEAR PTR SKK_PAGE_MAP
+JP6J2:
         MOV AX,[SKK_CLUSTER]
         CALL SKK_FAT_NEXT
-        JC SKK_PAGE_BAD
+        JNC JP6J1
+        JMP NEAR PTR SKK_PAGE_BAD
+JP6J1:
+        MOV DX,[SKK_CLUSTER]
+        INC DX
         MOV [SKK_CLUSTER],AX
         INC WORD PTR [SKK_CLUSTER_INDEX]
+        CMP AX,DX
+        JE SKK_PAGE_EXTEND
+        MOV [SKK_RUN_FIRST],AX
+        MOV AX,[SKK_CLUSTER_INDEX]
+        MOV [SKK_RUN_INDEX],AX
+SKK_PAGE_EXTEND:
+        MOV AX,[SKK_CLUSTER_INDEX]
+        MOV [SKK_RUN_LAST],AX
         JMP NEAR PTR SKK_PAGE_SEEK
 SKK_PAGE_MAP:
         MOV AX,[SKK_CLUSTER]
@@ -859,11 +966,23 @@ SKK_BYTE PROC NEAR
         PUSH DI
         PUSH ES
         CALL SKK_PTR_LIMIT
-        JC SKK_BYTE_DONE
+        JNC JP6J3
+        JMP NEAR PTR SKK_BYTE_DONE
+JP6J3:
         MOV AX,[SKK_PTR_PAGE]
+        CMP AX,[SKK_BYTE_PAGE]
+        JNE SKK_BYTE_MAP
+        MOV ES,[FEP_CACHE_SEG]
+        MOV DI,[SKK_BYTE_OFF]
+        JMP SHORT SKK_BYTE_READ
+SKK_BYTE_MAP:
         ADD AX,[SKK_STREAM_BASE]
         CALL SKK_FILE_PAGE
         JC SKK_BYTE_DONE
+        MOV AX,[SKK_PTR_PAGE]
+        MOV [SKK_BYTE_PAGE],AX
+        MOV [SKK_BYTE_OFF],DI
+SKK_BYTE_READ:
         ADD DI,[SKK_PTR_OFF]
         MOV AL,ES:[DI]
         INC WORD PTR [SKK_PTR_OFF]
@@ -926,6 +1045,7 @@ SKK_SIZE ENDP
 ; Load one candidate at pointer and advance to its successor.
 ; Validate fullwidth Shift-JIS, footer and list end before publication.
 SKK_LOAD PROC NEAR
+        MOV WORD PTR [SKK_BYTE_PAGE],0FFFFH
         MOV AX,[SKK_PTR_PAGE]
         MOV [SKK_CUR_PAGE],AX
         MOV AX,[SKK_PTR_OFF]
@@ -1058,6 +1178,7 @@ SKK_MOVE_ONE PROC NEAR
         JNC SKK_C1_J24
         JMP NEAR PTR SKK_MOVE_BAD
 SKK_C1_J24:
+SKK_MOVE_READY:
         OR AL,AL
         JNZ SKK_MOVE_PREV
         INC WORD PTR [SKK_INDEX]
@@ -1087,6 +1208,7 @@ SKK_MOVE_BACK:
         MOV AX,[SKK_CUR_OFF]
         MOV [SKK_PTR_OFF],AX
 SKK_MOVE_FOOTER:
+        MOV WORD PTR [SKK_BYTE_PAGE],0FFFFH
         MOV AX,1
         CALL SKK_PTR_SUB
         JC SKK_MOVE_BAD
@@ -1269,8 +1391,9 @@ SKK_TRY_FOUND:
         JE SKK_TRY_DONE
         ; First candidate already loaded. Existing reverse wrap
         ; reads the last candidate directly via its length footer.
+        PUSH ES
         MOV AL,1
-        JMP SKK_MOVE_ONE
+        JMP SKK_MOVE_READY
 SKK_TRY_DONE:
         RET
 SKK_LOOKUP ENDP
