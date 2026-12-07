@@ -13,6 +13,8 @@ UTILS = {
     "MORE": (("MORE","MOREMES"), "COM"),
     "FIND": (("FIND","FINDMES"), "EXE"),
     "SORT": (("SORT","SORTMES"), "EXE"),
+    "FC": (("FC","FCMES"), "EXE"),
+    "DEBUG": (("DEBUG","DEBCOM1","DEBCOM2","DEBASM","DEBUASM","DEBCONST","DEBMES","DEBDATA"), "COM"),
 }
 
 def limit_sort_allocation(data):
@@ -45,13 +47,17 @@ def main():
     shutil.copyfile(UP/"bin"/"EXE2BIN.EXE",dest/"EXE2BIN.EXE")
     for name in modules:
         write_text(dest/(name+".ASM"),clean((UP/"source"/(name+".ASM")).read_bytes()))
+    if a.name=="DEBUG":
+        write_text(dest/"DEBEQU.ASM",clean((UP/"source"/"DEBEQU.ASM").read_bytes()))
     PATCHES[a.name](dest)
     commands=["@echo off"]
     for name in modules:
         commands.extend([f"MASM {name}.ASM,{name}.OBJ,{name}.LST,NUL > {name}.LOG",
                          "if errorlevel 1 goto fail"])
     name=a.name
-    commands.extend([f"LINK {'+'.join(modules)},{name}.EXE,{name}.MAP; > LINK.LOG",
+    response=" +\n".join(" ".join(x+".OBJ" for x in modules[i:i+5]) for i in range(0,len(modules),5))
+    write_text(dest/"UTIL.LRF",(response+"\n"+name+".EXE\n"+name+".MAP\n;\n").encode("ascii"))
+    commands.extend(["LINK @UTIL.LRF > LINK.LOG",
                      "if errorlevel 1 goto fail",
                      f"if not exist {name}.EXE goto fail",
                      f"if not exist {name}.MAP goto fail"])

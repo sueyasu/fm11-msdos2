@@ -140,6 +140,10 @@ $(JP_SYSTEM)/FIND.EXE: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,FIND.ASM F
 	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" FIND
 $(JP_SYSTEM)/SORT.EXE: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,SORT.ASM SORTMES.ASM)
 	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" SORT
+$(JP_SYSTEM)/FC.EXE: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,FC.ASM FCMES.ASM)
+	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" FC
+$(JP_SYSTEM)/DEBUG.COM: $(JP_UTIL_INPUTS) $(addprefix upstream/source/,DEBUG.ASM DEBCOM1.ASM DEBCOM2.ASM DEBASM.ASM DEBUASM.ASM DEBCONST.ASM DEBMES.ASM DEBDATA.ASM DEBEQU.ASM)
+	$(PYTHON) tools/build_utilities.py --dosbox "$(DOSBOX)" DEBUG
 $(JP_SYSTEM)/IO.SYS: $(IO_INPUTS) $(JP_CORE_OUTPUTS) $(JP_CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --japanese
 japanese: $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw $(JP_IMAGES)/fm11_msdos2_2hd.d88 $(JP_IMAGES)/fm11_msdos2_2hd.raw $(JP_IMAGES)/fm11_msdos2_hdd.img

@@ -61,6 +61,8 @@ class JapaneseCore(unittest.TestCase):
             patch_chkdsk(work)
             self.assertIn(b"MOV     BX,0FFFH",(work/"SORT.ASM").read_bytes())
             self.assertIn(b"SUB CX,MAXREC + 6",(work/"SORT.ASM").read_bytes())
+            self.assertIn(b"JP_FC_TOKEN:",(work/"FC.ASM").read_bytes())
+            self.assertIn(b"JP_DEBUG_LEAD:",(work/"DEBCOM2.ASM").read_bytes())
             self.assertIn(b"JP_DIR_SCAN:",(work/"EDLIN.ASM").read_bytes())
             self.assertIn(b"JP_SCAN_ADVANCE:",(work/"EDLPROC.ASM").read_bytes())
             self.assertIn(b"JP_FIND_SCAN:",(work/"FIND.ASM").read_bytes())

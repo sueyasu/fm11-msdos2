@@ -142,4 +142,4 @@ ANSI拡張：SGR 1/22（高輝度/通常）、7/27（反転/解除）、ESC 7/8�
 
 ### 日本語版外部ユーティリティ（JP-6C）
 
-日本語版のEDLIN、FIND、MORE、SORT、CHKDSKは元ソースから個別にビルドします。EDLIN/FINDはShift-JISの文字境界を意識した検索、EDLIN/CHKDSKはパス区切りと5Chの後続バイトの区別、MOREは全角文字の途中でページ停止しない処理、SORTはShift-JISバイト順の比較を行います。SORT /+nは従来どおりバイト位置指定です。FC /C（英字大小無視）とDEBUGのファイル名大文字化は未対応で、日本語文字を含む場合は使用しないでください。FCのバイナリ比較とEXE2BINの通常のファイル操作は従来版を維持します。JPTOOLS.BATは基本確認用です。CHKDSK /Fの検証は必ず作業用コピーで行ってください。
+日本語版のEDLIN、FIND、MORE、SORT、CHKDSKは元ソースから個別にビルドします。EDLIN/FINDはShift-JISの文字境界を意識した検索、EDLIN/CHKDSKはパス区切りと5Chの後続バイトの区別、MOREは全角文字の途中でページ停止しない処理、SORTはShift-JISバイト順の比較を行います。SORT /+nは従来どおりバイト位置指定です。FC /C・/WはShift-JIS文字単位で比較し、DEBUGはファイル名の後続バイトを変更しません。FCのバイナリ比較とEXE2BINの通常のファイル操作は従来どおりです。JPTOOLS.BATは基本確認用です。CHKDSK /Fの検証は必ず作業用コピーで行ってください。

@@ -573,3 +573,13 @@ rather than 1000h (16-bit byte count overflow), reject tiny workspaces,
 reserve four extra bytes for record termination, and check READ carry.
 Disable unused English table in SORTMES too. Actual linked header and
 guest execution require maintainer verification.
+
+### JP-6C remaining utilities
+
+Maintainer confirmed SORT, JPTOOLS and EDLIN editing/saving. FC /C and /W
+use a shared character-token comparator preserving DBCS byte pairs and
+normalizing ASCII whitespace/case only. DEBUG pathname scanning skips
+valid DBCS trails without folding them, saves the true first-byte pointer,
+and resets extension tracking at real directory separators. Japanese DEBUG
+uses OEM DOS I/O switches. Rebuild both from pinned sources; original
+English binaries unchanged. Guest build and behavior pending.

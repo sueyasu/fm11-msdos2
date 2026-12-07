@@ -322,9 +322,170 @@ SETTERM:""")
     edit(work/"CHKDSK.ASM", rb"^(FCB_TO_ASCZ:[^\n]*\n[ \t]*MOV[ \t]+CX,8[^\n]*\nMAINNAME:\n[ \t]*LODSB)", rb"\1\n        CMP     CX,8\n        JNE     JP_FCB_BYTE\n        CMP     AL,05H\n        JNE     JP_FCB_BYTE\n        MOV     AL,0E5H\nJP_FCB_BYTE:")
 
 
+def patch_fc(work):
+    edit(work/"FC.ASM", rb"^ic_compare:[\s\S]*?^isa_white:", b"""ic_compare:
+ib_compare:
+        POP     DI
+        POP     SI
+        PUSH    SI
+        PUSH    DI
+        MOV     BYTE PTR [ib_first1],TRUE
+        MOV     BYTE PTR [ib_first2],TRUE
+JP_FC_COMPARE:
+        LEA     BX,[ib_first1]
+        CALL    JP_FC_TOKEN
+        PUSHF
+        PUSH    AX
+        XCHG    SI,DI
+        LEA     BX,[ib_first2]
+        CALL    JP_FC_TOKEN
+        XCHG    SI,DI
+        POP     DX
+        JC      JP_FC_SECOND_END
+        POPF
+        JC      JP_FC_DIFFER
+        CMP     AX,DX
+        JE      JP_FC_COMPARE
+JP_FC_DIFFER:
+        JMP     sd3
+JP_FC_SECOND_END:
+        POPF
+        JNC     JP_FC_DIFFER
+        JMP     sd4
+
+; DS:SI input, BX points to first-token flag. CF=end of line.
+JP_FC_TOKEN:
+        LODSB
+        CMP     AL,CR
+        JE      JP_FC_END
+        CMP     [flg_w],TRUE
+        JNE     JP_FC_NONSPACE
+        CALL    isa_white
+        JNC     JP_FC_NONSPACE
+JP_FC_WHITES:
+        MOV     AL,[SI]
+        CALL    isa_white
+        JNC     JP_FC_WHITE_END
+        INC     SI
+        JMP     SHORT JP_FC_WHITES
+JP_FC_WHITE_END:
+        CMP     AL,CR
+        JE      JP_FC_TOKEN
+        CMP     BYTE PTR [BX],TRUE
+        JE      JP_FC_TOKEN
+        MOV     AX,20H
+        CLC
+        RET
+JP_FC_NONSPACE:
+        MOV     BYTE PTR [BX],FALSE
+        XOR     AH,AH
+        CMP     AL,81H
+        JB      JP_FC_SINGLE
+        CMP     AL,9FH
+        JBE     JP_FC_LEAD
+        CMP     AL,0E0H
+        JB      JP_FC_SINGLE
+        CMP     AL,0EFH
+        JA      JP_FC_SINGLE
+JP_FC_LEAD:
+        MOV     AH,[SI]
+        CMP     AH,40H
+        JB      JP_FC_BAD
+        CMP     AH,0FCH
+        JA      JP_FC_BAD
+        CMP     AH,7FH
+        JE      JP_FC_BAD
+        INC     SI
+        CLC
+        RET
+JP_FC_BAD:
+        XOR     AH,AH
+JP_FC_SINGLE:
+        CMP     [flg_c],TRUE
+        JNE     JP_FC_DONE
+        CALL    make_caps
+JP_FC_DONE:
+        CLC
+        RET
+JP_FC_END:
+        STC
+        RET
+
+isa_white:""")
+    # Longer comparator makes the original conditional jumps distant.
+    edit(work/"FC.ASM", rb"^[ \t]*je[ \t]+ib_compare[^\n]*$", b"        JNE JP_FC_NO_W\n        JMP ib_compare\nJP_FC_NO_W:")
+    edit(work/"FC.ASM", rb"^[ \t]*je[ \t]+ic_compare[^\n]*$", b"        JNE JP_FC_NO_C\n        JMP ic_compare\nJP_FC_NO_C:")
+
+
+def patch_debug(work):
+    # Use DOS I/O, not PC BIOS video/parity handling.
+    edit(work/"DEBEQU.ASM", rb"^(IBMVER[ \t]+EQU[ \t]+)true\b", rb"\1false")
+    edit(work/"DEBEQU.ASM", rb"^(MSVER[ \t]+EQU[ \t]+)false\b", rb"\1true")
+    p=work/"DEBCOM2.ASM"
+    # GETCHRUP returns the lead and consumes the valid trail without
+    # modifying it. The pathname parser sees only character starts.
+    edit(p, rb"^GETCHRUP:\n[ \t]*LODSB", b"""GETCHRUP:
+        LODSB
+        CMP     AL,81H
+        JB      JP_DEBUG_ASCII
+        CMP     AL,9FH
+        JBE     JP_DEBUG_LEAD
+        CMP     AL,0E0H
+        JB      JP_DEBUG_ASCII
+        CMP     AL,0EFH
+        JA      JP_DEBUG_ASCII
+JP_DEBUG_LEAD:
+        CMP     BYTE PTR [SI],40H
+        JB      GCUR
+        CMP     BYTE PTR [SI],0FCH
+        JA      GCUR
+        CMP     BYTE PTR [SI],7FH
+        JE      GCUR
+        INC     SI
+        RET
+JP_DEBUG_ASCII:""")
+    # SKIP_FILE must also skip whole pairs, without uppercasing.
+    edit(p, rb"^FIND_DELIM:\n[ \t]*LODSB", b"""FIND_DELIM:
+        LODSB
+        CMP     AL,81H
+        JB      JP_DEBUG_DELIM
+        CMP     AL,9FH
+        JBE     JP_DEBUG_SKIP
+        CMP     AL,0E0H
+        JB      JP_DEBUG_DELIM
+        CMP     AL,0EFH
+        JA      JP_DEBUG_DELIM
+JP_DEBUG_SKIP:
+        CMP     BYTE PTR [SI],40H
+        JB      JP_DEBUG_DELIM
+        CMP     BYTE PTR [SI],0FCH
+        JA      JP_DEBUG_DELIM
+        CMP     BYTE PTR [SI],7FH
+        JE      JP_DEBUG_DELIM
+        INC     SI
+        JMP     SHORT FIND_DELIM
+JP_DEBUG_DELIM:""")
+    # DX must point at the first byte, not the last byte of the first
+    # DBCS character. GETCHRUP can advance SI by two.
+    edit(p, rb"^OPEN1:[ \t]*CALL[ \t]+GETCHRUP", b"OPEN1:  MOV DX,SI\n        CALL GETCHRUP")
+    edit(p, rb"^[ \t]*MOV[ \t]+DX,SI[^\n]*; SAVE POINTER TO BEGINNING\n[ \t]*DEC[ \t]+DX[^\n]*\n", b"")
+    # Clear stale extension pointer on true path separators (including
+    # directory names containing dots). A 5Ch trail never reaches here.
+    edit(p, rb'^OPEN2:[ \t]*CMP[ \t]+AL,"\."', b"""OPEN2:  CMP AL,5CH
+        JE JP_DEBUG_RESET_EXT
+        CMP AL,'/'
+        JNE JP_DEBUG_DOT
+JP_DEBUG_RESET_EXT:
+        MOV WORD PTR [EXTPTR],0
+JP_DEBUG_DOT:
+        CMP AL,2EH"""))
+
+
 PATCHES = {
     "EDLIN": patch_edlin,
     "FIND": patch_find,
     "MORE": patch_more,
     "SORT": patch_sort,
+    "FC": patch_fc,
+    "DEBUG": patch_debug,
 }
