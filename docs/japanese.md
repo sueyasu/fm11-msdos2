@@ -493,3 +493,13 @@ A stream byte cursor reuses the mapped sector during each candidate load,
 including cross-sector records; it is reset before a new load or footer.
 Cache sizes, disk format, dictionary format and ordering are unchanged.
 Host reference checks added; MASM size and guest performance remain pending.
+
+### JP-5C-6 resident size correction
+
+The first optimized driver linked at 12461 bytes (173 over the 12288-byte
+limit). Shorten branch islands whose target fits the 8086 short range,
+retaining target labels, and encode the fullwidth Latin table as 95
+trail bytes instead of 95 words; derive the lead from the ASCII range.
+All existing characters, cache capacity and lookup behavior are retained.
+The branch displacement check uses conservative instruction-size upper
+bounds; actual MASM link size must be verified on the maintainer's host.
