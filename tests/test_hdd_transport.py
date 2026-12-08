@@ -40,6 +40,12 @@ class Transport(unittest.TestCase):
         src = (ROOT/'fm11/utils/hddtest.asm').read_text()
         rows = re.findall(r'db (\d+)\s+dd (\d+)\*(\d+)\*32', src)
         self.assertEqual({int(m):(int(c),int(h)) for m,c,h in rows}, MODELS)
+        for label in ('model','capacity','models','buf1','buf2','usage','confirm',
+                      'cancelmsg','rwpass','magic','rw','writing','invert','stage'):
+            self.assertEqual(len(re.findall(r'^'+label+r'\b',src,re.M)),1,label)
+        for line in src.splitlines():
+            if not line.lstrip().startswith(';'):
+                self.assertEqual(line.count("'") % 2,0,line)
         self.assertIn('call 0760h:0049h', src)
         self.assertIn('call 0760h:0051h', src)
         self.assertEqual(len(re.findall(r'(?i)call\s+0760h:004dh',src)),1)

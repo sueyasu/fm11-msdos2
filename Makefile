@@ -28,7 +28,7 @@ check:
 	$(PYTHON) tools/import_upstream.py --check
 	$(PYTHON) -c 'from tools.build_core import check_elliott; check_elliott()'
 	$(PYTHON) tools/vendor_skk.py
-test-build:
+test-build: $(SYSTEM)/HDDTEST.COM
 	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_standard_utilities.py
 	$(PYTHON) tests/test_hdd_image.py

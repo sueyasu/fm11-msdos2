@@ -5,6 +5,7 @@ org 100h
 start:
     push cs
     pop ds
+    cld
     ; Exact optional /RW switch, otherwise remain read-only.
     mov si,81h
 .skip:
@@ -240,7 +241,7 @@ fixture_test:
     mov cx,1
     call pattern_read
     mov byte [stage],9
-    ; Read all targets and adjacent guard records before any writes.
+    ; Read all targets before any writes.
     mov byte [writing],0
     call target_pass
     mov dx,confirm
@@ -451,110 +452,10 @@ msg_capacity db '  physical records: $'
 crlf db 13,10,'$'
 passmsg db 'HDD-1 RAW READ PASS',13,10,'$'
 failmsg db 'HDD-1 RAW READ FAIL stage $'
-usage db 'Usage: HDDTEST [/RW]',13,10,'
-model db 0
-capacity dd 0
-models:
-    db 4
-    dd 157*4*32
-    db 5
-    dd 157*6*32
-    db 8
-    dd 315*2*32
-    db 9
-    dd 315*4*32
-    db 10
-    dd 315*6*32
-    db 12
-    dd 315*8*32
-    db 20
-    dd 747*4*32
-    db 21
-    dd 747*7*32
-    db 22
-    dd 747*11*32
-    db 0
-buf1 times 4098 db 0
-buf2 times 4098 db 0
-
-confirm db 'Dedicated test image only. Overwrite test sectors (Y/N)? 
-model db 0
-capacity dd 0
-models:
-    db 4
-    dd 157*4*32
-    db 5
-    dd 157*6*32
-    db 8
-    dd 315*2*32
-    db 9
-    dd 315*4*32
-    db 10
-    dd 315*6*32
-    db 12
-    dd 315*8*32
-    db 20
-    dd 747*4*32
-    db 21
-    dd 747*7*32
-    db 22
-    dd 747*11*32
-    db 0
-buf1 times 4098 db 0
-buf2 times 4098 db 0
-
-cancelmsg db 13,10,'Cancelled.',13,10,'
-model db 0
-capacity dd 0
-models:
-    db 4
-    dd 157*4*32
-    db 5
-    dd 157*6*32
-    db 8
-    dd 315*2*32
-    db 9
-    dd 315*4*32
-    db 10
-    dd 315*6*32
-    db 12
-    dd 315*8*32
-    db 20
-    dd 747*4*32
-    db 21
-    dd 747*7*32
-    db 22
-    dd 747*11*32
-    db 0
-buf1 times 4098 db 0
-buf2 times 4098 db 0
-
-rwpass db 'HDD-1 PATTERN READ/WRITE PASS',13,10,'
-model db 0
-capacity dd 0
-models:
-    db 4
-    dd 157*4*32
-    db 5
-    dd 157*6*32
-    db 8
-    dd 315*2*32
-    db 9
-    dd 315*4*32
-    db 10
-    dd 315*6*32
-    db 12
-    dd 315*8*32
-    db 20
-    dd 747*4*32
-    db 21
-    dd 747*7*32
-    db 22
-    dd 747*11*32
-    db 0
-buf1 times 4098 db 0
-buf2 times 4098 db 0
-
+usage db 'Usage: HDDTEST [/RW]',13,10,24h
+confirm db 'Dedicated test image only. Overwrite test sectors (Y/N)? ',24h
+cancelmsg db 13,10,'Cancelled.',13,10,24h
+rwpass db 'HDD-1 PATTERN READ/WRITE PASS',13,10,24h
 magic db 'FM11-HDD1-TEST!!'
 rw db 0
 writing db 0
