@@ -669,3 +669,22 @@ The original bundled MASM reports APRUN.OBJ.OBJ, Create failed when an
 explicit OBJ suffix is passed. Supply output basenames APRUN for object
 and listing so MASM appends its own extensions. Keep LINK's established
 explicit filenames and the APRUN.EXE existence check. Guest retest pending.
+
+### JP-7B acceptance
+
+Maintainer confirmed MASM 1.10 interactive assembly (source APTEST,
+object APRUN, listing/cross-reference NUL), LINK 2.00 APRUN.OBJ; and
+APRUN.EXE output `MASM/LINK 表ヂ` (95 5C 83 61). Earlier invalid-object
+errors are not evidence of a demonstrated DOS defect; exact cause not
+established. At maintainer direction JP-7B is complete. Kermit and
+Small-C are optional, not tested. APTEST.BAT now invokes MASM without
+arguments and displays the successful interactive inputs; this revised
+batch itself has not been executed. Use a fresh writable image copy.
+
+### JP-7C ROM verification
+
+See [JP-7C ROM validation](jp7-rom-validation.md). Reuse JPAPI, ANSI,
+JPTEST, JP7 and FEP fixtures on the identical build with compatible
+and late stock subsystem ROMs. Early stock ROM is unavailable in the
+previously reported setup; no claim of tested compatibility. No
+resident changes are justified without a reproduced difference.

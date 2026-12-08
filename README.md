@@ -152,4 +152,4 @@ ANSI拡張：SGR 1/22（高輝度/通常）、7/27（反転/解除）、ESC 7/8�
 
 `make japanese-compat` で専用の2HDテストイメージを作成できます（`build/images/ja-compat/`）。`make verify-japanese-compat` は新規生成直後のイメージを検査します。書き込み可能なコピーから起動し、`JP7` を実行すると標準DOS APIの互換性を検査します。通常の配布イメージにはJP7.COMを追加しません。
 
-`make japanese-apps` は開発用の別イメージに元のMASM/LINKとアセンブル・リンク・実行テスト `APTEST.BAT` を格納します。`make verify-japanese-apps` で検証後、書き込み可能なコピーから起動して `APTEST` を実行してください。任意の外部アプリケーションは `APP_DIR=/path/to/files` を両コマンドに指定すると追加できます（平坦な8.3ファイル名のみ）。通常の配布イメージには追加しません。
+`make japanese-apps` は開発用の別イメージに元のMASM/LINKとアセンブル・リンク・実行テスト `APTEST.BAT` を格納します。`make verify-japanese-apps` で検証後、書き込み可能な新規コピーから起動して `APTEST` を実行してください。MASM 1.10は対話形式でソース名 APTEST、OBJ名 APRUN、リストとクロスリファレンス NUL（拡張子なし）を指定します。手動なら `MASM`、`LINK APRUN.OBJ;`、`APRUN.EXE` の順で実行します。期待表示は `MASM/LINK 表ヂ` です。任意の外部アプリケーションは `APP_DIR=/path/to/files` を両コマンドに指定すると追加できます（平坦な8.3ファイル名のみ）。通常の配布イメージには追加しません。
