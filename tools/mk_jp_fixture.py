@@ -65,7 +65,13 @@ def main():
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--skk",action="store_true",help="Use converted pinned SKK dictionary")
     p.add_argument("--compat",action="store_true",help="Add optional portable application probe")
+    p.add_argument("--apps",action="store_true",help="Include JP-7B development tools")
+    p.add_argument("--app-dir",type=Path,help="Optional user-supplied DOS applications")
     a = p.parse_args()
+    if a.apps and not a.compat:
+        p.error("--apps requires --compat")
+    if a.app_dir and not a.apps:
+        p.error("--app-dir requires --apps")
     if a.compat and (a.media!="2hd" or a.skk):
         p.error("--compat requires synthetic 2HD media")
     system = ROOT/"build/system-ja"
@@ -82,6 +88,9 @@ def main():
                     ("JPTEST.BAT",batch_fixture()),("ANSITEST.TXT",ansi_fixture()),("JPTOOLS.BAT",utilities_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
     if a.compat:
         opts["utilities"].append(("JP7.COM",(system/"JP7.COM").read_bytes()))
+    if a.apps:
+        from jp7_apps import app_files
+        opts["utilities"].extend(app_files(a.app_dir))
     word = packaged_word_dictionary(a.media, a.skk)
     if a.skk:
         dictionary = (ROOT/"build/skk/SKKL.DIC").read_bytes() if word else None

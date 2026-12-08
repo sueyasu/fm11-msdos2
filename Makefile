@@ -191,3 +191,12 @@ japanese-compat: $(JP_COMMON) $(JP_SYSTEM)/JP7.COM build/ipl_2hd.bin
 	$(PYTHON) tools/mk_jp_fixture.py --media 2hd --compat --output build/images/ja-compat
 verify-japanese-compat:
 	$(PYTHON) tools/verify_images.py --japanese --compat
+
+# JP-7B separate application image; optional local flat 8.3 input directory.
+.PHONY: japanese-apps verify-japanese-apps
+APP_DIR ?=
+APP_ARG = $(if $(strip $(APP_DIR)),--app-dir "$(APP_DIR)")
+japanese-apps: $(JP_COMMON) $(JP_SYSTEM)/JP7.COM build/ipl_2hd.bin tools/jp7_apps.py upstream/bin/MASM.EXE upstream/bin/LINK.EXE
+	$(PYTHON) tools/mk_jp_fixture.py --media 2hd --compat --apps $(APP_ARG) --output build/images/ja-apps
+verify-japanese-apps:
+	$(PYTHON) tools/verify_images.py --japanese --compat --apps $(APP_ARG)

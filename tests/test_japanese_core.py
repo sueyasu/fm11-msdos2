@@ -95,6 +95,21 @@ class JapaneseCore(unittest.TestCase):
         self.assertIn("jp-7 portable api pass",src)
         self.assertIn("jp-7 portable api fail stage",src)
 
+    def test_application_fixture(self):
+        from jp7_apps import app_files, app_source, app_batch
+        self.assertIn(b"95H,5CH,83H,61H",app_source())
+        self.assertIn(b"MOV AX,DATA",app_source())
+        self.assertIn(b"JP-7B MASM/LINK PASS",app_batch())
+        self.assertEqual([name for name,_ in app_files()],
+                         ["MASM.EXE","LINK.EXE","APTEST.ASM","APTEST.BAT"])
+        with tempfile.TemporaryDirectory() as tmp:
+            p=Path(tmp)/"msvgen.exe"
+            p.write_bytes(b"MZ")
+            self.assertEqual(app_files(Path(tmp))[-1],("MSVGEN.EXE",b"MZ"))
+            (Path(tmp)/"too-long-name.exe").write_bytes(b"MZ")
+            with self.assertRaises(ValueError):
+                app_files(Path(tmp))
+
     def test_batch(self):
         data=batch_fixture()
         self.assertIn(b"\x95\x5c\x83\x5c.TST",data)

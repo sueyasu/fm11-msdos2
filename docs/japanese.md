@@ -625,3 +625,30 @@ input, ANSI and portable probes on compatible, late stock and early
 stock subsystem ROMs where available. Early stock ROM is not available
 in the maintainer's previously reported setup; mark untested, do not
 claim compatibility. No foreign BIOS/API expansion.
+
+### JP-7B independent application tests
+
+JP-7A accepted by maintainer. `make japanese-apps` builds a separate
+synthetic 2HD image under build/images/ja-apps, with unmodified MIT
+MASM.EXE and LINK.EXE already present in upstream/bin, and APTEST.ASM/BAT.
+Boot a writable copy at 256 KiB or more initially, run APTEST; verify
+actual assembly, linking, execution, Japanese text and PASS. Retry at
+128 KiB if memory allows. Original release images are unchanged.
+Optional `APP_DIR=/absolute/path` includes locally supplied flat 8.3
+files, with matching argument for verification. No automatic download
+or redistribution of third-party applications. Use a clean scratch
+copy (APTEST.* outputs can be overwritten on repeated runs).
+
+Independent candidate: Generic MS-DOS Kermit MSVGEN.EXE (105352 bytes,
+1993-07-12 archive listing, version to be recorded from startup).
+Official listing https://www.kermitproject.org/archivefiles/bin-mskermit.html
+and license https://kermitproject.org/mskermit.html (BSD 3-clause since
+2011). Start with SHOW/HELP, EXIT; then test binary file transfer using
+AUX if supported, with a matching serial peer and settings. Generic
+DOS version uses DOS device calls; do not substitute IBM PC binary.
+Small-C candidate https://github.com/ZaneDubya/Small-C : source and
+binaries with author notices; minimum DOS version and actual BIOS
+usage unverified, so evaluate separately before claiming support.
+Use a simple ASCII hello program and file I/O test, then SJIS literal
+output. No need to port foreign BIOS calls. Record exact version,
+SHA256, RAM, ROM, operation and PASS/FAIL. No guest results yet.

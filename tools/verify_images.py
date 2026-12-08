@@ -112,7 +112,13 @@ def main():
     p.add_argument("--japanese", action="store_true")
     p.add_argument("--skk", action="store_true", help="Verify full SKK Japanese images")
     p.add_argument("--compat",action="store_true",help="Verify optional JP-7 2HD image")
+    p.add_argument("--apps",action="store_true")
+    p.add_argument("--app-dir",type=Path)
     args = p.parse_args()
+    if args.apps and not args.compat:
+        p.error("--apps requires --compat")
+    if args.app_dir and not args.apps:
+        p.error("--app-dir requires --apps")
     if args.compat and (not args.japanese or args.skk):
         p.error("--compat requires --japanese without --skk")
     build = args.build
@@ -126,6 +132,12 @@ def main():
         images = build/"images/ja-compat"
         names += ("JP7.COM",)
     files = {name: (system/name).read_bytes() for name in names}
+    if args.apps:
+        from jp7_apps import app_files
+        images=build/"images/ja-apps"
+        for name,data in app_files(args.app_dir):
+            require(name not in files,"Duplicate application file: "+name)
+            files[name]=data
     try:
         for media in (("2hd",) if args.compat else GEOMETRY):
             stem = images/("fm11_msdos2_"+media)
