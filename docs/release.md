@@ -24,11 +24,13 @@ GitHub ReleasesにFDのD88ファイルを直接掲載する。ZIPへの
 切り離して再配布する場合にも通知を添えるよう案内する。
 GPL v2第3条の同じ配布場所からの対応ソース提供を利用する。
 ライセンス文書と固定版SKK原本をリポジトリ内で管理し、タグの
-ソースアーカイブに収録する。タグ付与前に make vendor-skk で原本を
-取得しgit add/commitした上で make check-vendored-skk を実行する。
+ソースアーカイブに収録する。S/M/L原本は登録済み。タグ付与前に make check-vendored-skk を実行し、
+対応する原本・変換ソースがタグに含まれることを確認する。
 単なる上流URLや最新ブランチへのリンクに依存しない。
 ソースやライセンスをD88内に格納する必要はない。
-正確な通知・原本の取得と公開は最終準備で行う。
+公開時はリリース説明に辞書のGPL-2.0-or-laterと、同じリリースの
+Source code (zip / tar.gz) が対応ソースであることを明記する。
+MIT等の著作権・ライセンス通知も同じリリースで提供する。
 
 試験辞書版、診断・アプリケーション試験用イメージ、任意のAPP_DIR
 ファイル、MASM、作業ディレクトリ、ROMは通常配布に含めない。
@@ -41,6 +43,7 @@ make japanese / japanese-compat / japanese-apps は開発用のまま維持す�
 使用中のディスクを退避してから実行する。
 
 ```sh
+make check-vendored-skk
 make check
 make test-build
 make

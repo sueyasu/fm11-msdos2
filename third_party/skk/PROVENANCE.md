@@ -8,12 +8,13 @@ committers.md. README.md, committers.md and unicode-license.txt are
 unchanged upstream documents. COPYING is GPL version 2 in full.
 The Unicode notice relates to upstream dictionaries not used here.
 
-Acquire the original EUC-JP files with `make vendor-skk`; then track
-SKK-JISYO.S, SKK-JISYO.M and SKK-JISYO.L in Git without modification.
+The original EUC-JP files SKK-JISYO.S, SKK-JISYO.M and SKK-JISYO.L
+are tracked in Git without modification. Use `make vendor-skk` to
+acquire missing originals.
 The acquisition verifies their pinned Git blob hashes. Do not transcode.
 Before tagging run `make check-vendored-skk` and ensure all three
 files are committed. The corresponding conversion sources are
 tools/mk_skk_dictionary.py and tools/mk_skk_floppy.py.
 
-Originals are not yet committed at the time this document is added;
-the existing build cache/downloader remains available.
+All three originals are included in the repository and its tagged
+source archives. The build cache/downloader remains available for recovery.

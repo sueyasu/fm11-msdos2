@@ -71,9 +71,9 @@ conversion source (or otherwise meet the GPL source requirements).
 GPLv2 section 3 permits equivalent access to corresponding source
 from the same download location. The intended source delivery is the tagged repository archive, including
 exact dictionary originals under third_party/skk/ and converter sources.
-Run make vendor-skk and commit the three original files before tagging;
-make check-vendored-skk verifies their exact hashes. Until then the
-repository archive does not contain complete corresponding dictionary source. The default small test
+All three original dictionaries are now tracked in Git. Before tagging,
+run make check-vendored-skk to verify their exact hashes and ensure the
+release tag includes the original files and conversion sources. The default small test
 fixture is independently authored; make japanese-skk is opt-in.
 
 ## JP-5C-2 single-kanji dictionary candidates
