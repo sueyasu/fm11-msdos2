@@ -1,12 +1,14 @@
-# Core build (Linux)
+# ビルド手順（Linux）
 
-The first target is the Microsoft-style DOS 2.11 kernel and command interpreter,
-not a bootable FM-11 image. The original snapshot is immutable.
+The DOS 2.11 kernel and command interpreter are rebuilt from the immutable
+upstream snapshot; FM-11-specific code and image generation are separate.
 
 On Ubuntu 24.04:
 
-    sudo apt install python3 make dosbox xvfb xauth
-    make core
+    sudo apt install python3 make dosbox xvfb xauth nasm
+    make check
+    make test-build
+    make
 
 The build runs original Microsoft MASM 1.25 (from neozeed/dos211, pinned revision
 07303a0fa9566a9e5dda371925c2bdb040478371), LINK 2.00 and EXE2BIN in DOSBox. Dependencies are downloaded into
@@ -31,8 +33,9 @@ References:
 - https://www.pcjs.org/blog/2018/11/21/
 - https://www.seasip.info/DOS/index.html
 
-The original 2.0 binaries under upstream/bin are not substituted for the
-rebuilt 2.11 binaries. Runtime testing and FM-11 IO.SYS/IPL remain separate.
+The original 2.x binaries under upstream/bin are not substituted for the
+rebuilt 2.11 kernel and shell. Some external commands use the original
+binaries; Japanese variants are rebuilt separately.
 
 ## Incremental builds
 
@@ -88,28 +91,48 @@ and prints SHA256 for all five image files. It does not rebuild images
 or substitute for guest execution. A modified guest disk is not expected
 to pass this fresh-image check.
 
-## System layout v3 (JP-5 prerequisite)
+## 現行システム配置
 
-All builds share the same uncompressed 16 KiB IO.SYS and 20 KiB
-MSDOS.SYS slot. IPL loads physical 04000h..0CFFFh.
-The linked driver and transient SYSINIT occupy 04000h..06FFFh
-(12 KiB); hardware occupies 07000h..07FFFh (4 KiB), and the kernel
-08000h..0CFFFh (20 KiB). SYSINIT still relocates itself in the normal
-DOS initialization path. The CON wait gateway remains 0400:0003.
-The hardware ABI segment is now 0700h, signature FM11SYS3; entry
-offsets are unchanged. Reserved logical sectors: 73 (IPL + 32 IO +
-40 DOS), with FAT and root following; physical media unchanged.
-All old v0.1/57-sector images are incompatible with the new hardcoded
-BPBs: do not mount them in v3, and do not use old SYS/FORMAT utilities.
-Back up/export files on the old version, then build fresh images or
-FORMAT fresh blank media on v3 and restore. SYS rejects old target
-BPBs. FORMAT /S uses the new layout. Use matching tools and system files.
+IO.SYSは16 KiB、MSDOS.SYSの予約領域は20 KiB。
+IPLは物理04000h～0CFFFhをロードします。
+ドライバ/SYSINITは04000h～075FFh（13.5 KiB）、
+ハードウェア処理は07600h～07FFFh（2.5 KiB）、
+DOSカーネルは08000h～0CFFFh（20 KiB）です。
+ハードウェアABIは0760h、署名FM11SYS4。予約論理セクタ数は73。
+57セクタ形式の旧版イメージは互換性がありません。データを退避し
+新しいイメージに復元してください。SYS/FORMATは同一ビルドのものを使用します。
 
-Japanese HWINIT reserves the future SKK disk cache at the top of
-detected RAM before SYSINIT uses memory, outside the DOS arena:
-1 KiB at 128 KiB, 8 KiB at 256 KiB, 16 KiB at 512 KiB, 32 KiB near
-1 MiB. The driver stores FEP_RAM_END, FEP_CACHE_SEG, FEP_CACHE_PARAS.
-DOS sees the reduced memory end (CHKDSK total therefore excludes
-this cache); DOS BUFFERS defaults still use physical RAM size.
-English builds reserve no dictionary cache. Cache storage is reserved,
-not yet used for dictionary lookup. No compression or scratch unpacker.
+日本語版では辞書キャッシュをRAM末尾から確保します。
+128/256/512/1024 KiB構成で1/8/16/32 KiB。
+英語版にはこの確保はありません。
+
+## 日本語版・辞書の生成と検査
+
+```sh
+make japanese
+make verify-japanese
+make japanese-skk
+make verify-japanese-skk
+make skk-floppy
+make verify-skk-floppy
+```
+
+make japanese は試験辞書、make japanese-skk は実用辞書を生成します。
+skk-floppy はPythonのみで動作し、2D/2HD辞書専用FDと辞書単体を
+生成します。SKK原本はbuild/skk/source/に固定ハッシュで保持します。
+個別に skk-floppy-2d / skk-floppy-2hd も指定できます。
+各検査は生成直後のイメージに対して行ってください。
+
+## 開発用イメージ
+
+- make boot-2d-diag：COPY診断用の英語版2D。
+- make japanese-compat / verify-japanese-compat：JP7.COMを含む2HD。
+- make japanese-apps / verify-japanese-apps：MASM 1.10、LINK 2.00と
+  アプリケーション試験用2HD。APTEST.BATではMASMの対話プロンプトに
+  APTEST、APRUN、NUL、NUL（拡張子なし）を入力します。
+  手動の場合もMASM、LINK APRUN.OBJ;、APRUN.EXEの順です。
+  期待表示は MASM/LINK 表ヂ。
+  APP_DIR=/path/to/files を両ターゲットに指定すると任意の8.3ファイルを追加可能です。
+
+通常の配布物に開発用イメージやMASMを含めないでください。
+これらは利用者が明示的に生成するためのものです。

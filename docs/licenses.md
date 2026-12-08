@@ -90,11 +90,16 @@ KANJI.DIC is independently authored.
 
 The standard real dictionary build now acquires SKK-JISYO.L only; S/M
 are optional manual or comparison inputs, not packaged word dictionaries.
-Both real FD images contain the full L-derived KANJI.DIC, and the HDD
+Both real boot FD images contain the full L-derived KANJI.DIC, and the HDD
 also contains the L-derived SKK.DIC. Preserve the pinned L source and
 license notices for both derivatives.
 
 Standalone SKK floppy images (`make skk-floppy`) derive their word
- dictionaries from the pinned S, M and L source files. Preserve all three
- exact source dictionaries, their original notices, GPL-2.0-or-later
- terms and conversion source when distributing these dictionary images.
+dictionaries from the pinned S, M and L source files. Preserve all three
+exact source dictionaries, their original notices, GPL-2.0-or-later
+terms and conversion source when distributing these dictionary images.
+
+The MASM 1.10 and LINK 2.00 application-test image is a separate development
+artifact using the original vendored upstream tools. Exclude that image,
+all optional APP_DIR inputs, and the separately acquired MASM 1.25 from
+normal release archives. See release.md for the release packaging checklist.

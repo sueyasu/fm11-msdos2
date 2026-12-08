@@ -54,3 +54,12 @@ D88の物理セクタとRAWの一致を検査しSHA256を表示する。
 See [clock.md](clock.md) for timer, midnight, leap day, FAT timestamps,
 media transfers and idle CPU checks. JP-3 guest API and shell tests
 accepted by the maintainer; CLOCK-1 guest verification pending.
+
+## 日本語化の確認結果
+
+利用者による日本語表示・入力、辞書変換、ANSI・外部コマンド・統合検証、
+JP7標準API、MASM 1.10/LINK 2.00の対話式アセンブル・リンク・EXE実行が完了。
+辞書専用2D/2HD FDについても利用者が動作を確認した。
+JP-7Cの追加ROM比較は利用者の判断で省略した。
+前期標準ROM・実機、Kermit/Small-Cは未検証。過去の個別テストを全構成での
+実測と解釈しない。最終ビルドのホスト検証と配布準備は release.md を参照。
