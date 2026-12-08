@@ -139,3 +139,11 @@ skk-floppy はPythonのみで動作し、2D/2HD辞書専用FDと辞書単体を
 
 通常の配布物に開発用イメージやMASMを含めないでください。
 これらは利用者が明示的に生成するためのものです。
+
+## SKK原本の管理
+
+ライセンス文書は third_party/skk/ に収録。make vendor-skk は
+固定S/M/L原本を同ディレクトリに取得し、SHAを検証します。
+取得後に3ファイルをgit add/commitしてください。タグ付与前に
+make check-vendored-skk を実行します。通常ビルドでは登録済み原本を
+優先し、未登録時は従来のbuild/skk/source/を使用します。

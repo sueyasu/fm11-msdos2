@@ -155,6 +155,7 @@ Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレ
 
 実用SKK辞書と辞書専用FDに収録する辞書データはGPL-2.0-or-laterです。
 配布時には対応する原本、ライセンス、変換ソースを保持してください。
+SKKのライセンス文書は [third_party/skk/](third_party/skk/) で管理します。
 詳細は [第三者ソースの出典とライセンス](docs/licenses.md) を参照してください。
 
 ## 開発者向け

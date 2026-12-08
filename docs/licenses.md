@@ -60,18 +60,20 @@ been obtained.
 
 SKK-JISYO.S/M/L from https://github.com/skk-dev/dict, pinned at
 0a164e6b990c5eb5b59eb7d8789f08865dc2f644, are GPL-2.0-or-later per
-committers.md and their original headers. The conversion tool verifies
-Git blob hashes and preserves original files under build/skk/source.
+committers.md and their original headers. The conversion tool verifies Git blob hashes. Original upstream notices
+are tracked under third_party/skk/; the build prefers verified vendored
+sources there and falls back to build/skk/source/ when absent.
 Converted SKK.DIC is GPL-2.0-or-later dictionary data, not covered by
 LICENSE.FM11. The independent converter and FEP code remain under the
 project license. When distributing SKK-enabled images, accompany them
 with the exact original dictionaries, their notices, GPL v2 text and
 conversion source (or otherwise meet the GPL source requirements).
 GPLv2 section 3 permits equivalent access to corresponding source
-from the same download location. Publish exact dictionary originals
-as separate release assets alongside the D88 files, and link the
-matching tagged converter source; do not rely solely on upstream URLs.
-No SKK data is included in the repository. The default small test
+from the same download location. The intended source delivery is the tagged repository archive, including
+exact dictionary originals under third_party/skk/ and converter sources.
+Run make vendor-skk and commit the three original files before tagging;
+make check-vendored-skk verifies their exact hashes. Until then the
+repository archive does not contain complete corresponding dictionary source. The default small test
 fixture is independently authored; make japanese-skk is opt-in.
 
 ## JP-5C-2 single-kanji dictionary candidates
@@ -109,3 +111,23 @@ The MASM 1.10 and LINK 2.00 application-test image is a separate development
 artifact using the original vendored upstream tools. Exclude that image,
 all optional APP_DIR inputs, and the separately acquired MASM 1.25 from
 normal release archives. See release.md for the release packaging checklist.
+
+## Repository license inventory
+
+| Component | License / status | Local notices |
+|---|---|---|
+| Microsoft DOS snapshot, including bundled tools | MIT | ../LICENSE, ../upstream/LICENSE |
+| FM-11 code and converters | Project license | ../LICENSE.FM11 |
+| John Elliott reconstruction | MIT interpretation; caveat above | ../third_party/elliott-msdos211/COPYING.TXT, README.TXT |
+| SKK-JISYO.S/M/L and derived dictionary data | GPL-2.0-or-later | ../third_party/skk/committers.md, COPYING, original dictionary headers |
+| MASM 1.25 | Redistribution permission unestablished; build-only, not vendored | provenance above |
+| Mozc/KANJIDIC2 | Comparison-only, not used in shipped data | provenance above |
+
+SKK notices are preserved verbatim from the pinned revision. The upstream
+unicode-license.txt is retained for context; Unicode-licensed emoji/ivd
+dictionaries are not used. COPYING contains the full GPL v2 license text
+from Linux LICENSES/preferred/GPL-2.0 (blob ea8e93dc44bc462a2be34e484432cf2b9ec88527),
+excluding the Linux-specific SPDX metadata. Original dictionary headers
+must be retained unchanged. External host tools (Python, make, DOSBox,
+NASM, Xvfb, xauth) are independently installed, not bundled. ROMs are
+not bundled. Keep this inventory current when adding dependencies or data.

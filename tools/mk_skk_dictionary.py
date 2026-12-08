@@ -16,6 +16,7 @@ BLOBS = {
     "M": "cb99d3ddb9eaac006685dea6ffc18d6a99d64380",
     "L": "87f846bd57174ed0968475c7015c520abf32558f",
 }
+VENDORED_SOURCE = Path(__file__).resolve().parents[1]/"third_party/skk"
 PAGE = 512
 MAGIC = b"FM11SKK2"
 MAX_KEY = 12
@@ -223,6 +224,9 @@ def diagnostic_candidates():
 def load_source(source_dir, size, *, download=False):
     source_dir=Path(source_dir)
     source=source_dir/("SKK-JISYO."+size)
+    vendored=VENDORED_SOURCE/source.name
+    if source_dir==Path("build/skk/source") and vendored.exists():
+        source=vendored
     blob=BLOBS[size]
     if not source.exists() and download:
         source_dir.mkdir(parents=True,exist_ok=True)

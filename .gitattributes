@@ -2,3 +2,6 @@
 
 /third_party/elliott-msdos211/*.ASM -text
 /third_party/elliott-msdos211/*.TXT -text
+
+# Preserve exact EUC-JP bytes of pinned SKK dictionaries.
+third_party/skk/SKK-JISYO.* -text -diff

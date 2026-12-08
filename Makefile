@@ -27,6 +27,7 @@ all: boot-2d boot-2hd boot-hdd
 check:
 	$(PYTHON) tools/import_upstream.py --check
 	$(PYTHON) -c 'from tools.build_core import check_elliott; check_elliott()'
+	$(PYTHON) tools/vendor_skk.py
 test-build:
 	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_standard_utilities.py
@@ -212,3 +213,10 @@ skk-floppy-2hd:
 	$(PYTHON) tools/mk_skk_floppy.py --download --media 2hd
 verify-skk-floppy:
 	$(PYTHON) tools/mk_skk_floppy.py --verify
+
+# Acquire original source bytes for repository license/source management.
+.PHONY: vendor-skk check-vendored-skk
+vendor-skk:
+	$(PYTHON) tools/vendor_skk.py --download --require-sources
+check-vendored-skk:
+	$(PYTHON) tools/vendor_skk.py --require-sources
