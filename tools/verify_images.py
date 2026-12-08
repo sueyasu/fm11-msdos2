@@ -17,6 +17,15 @@ FILES = ("IO.SYS", "MSDOS.SYS", "COMMAND.COM", "CHKDSK.COM",
          "MORE.COM", "FC.EXE", "FIND.EXE", "SORT.EXE", "EXE2BIN.EXE")
 
 
+def japanese_file_names(*, skk=False, compat=False):
+    names = FILES
+    if not skk:
+        names += ("JPTEST.TXT","JPTEST.BAT","JPAPI.COM","ANSITEST.TXT","JPTOOLS.BAT")
+    if compat:
+        names += ("JP7.COM",)
+    return names
+
+
 def require(condition, reason):
     if not condition:
         raise ValueError(reason)
@@ -127,10 +136,9 @@ def main():
     names = FILES
     if args.japanese:
         images = images/("ja-skk" if args.skk else "ja")
-        names = FILES+("JPTEST.TXT","JPTEST.BAT","JPAPI.COM","ANSITEST.TXT","JPTOOLS.BAT")
+        names = japanese_file_names(skk=args.skk,compat=args.compat)
     if args.compat:
         images = build/"images/ja-compat"
-        names += ("JP7.COM",)
     files = {name: (system/name).read_bytes() for name in names}
     if args.apps:
         from jp7_apps import app_files

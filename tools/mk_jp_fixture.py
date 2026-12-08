@@ -43,6 +43,14 @@ def utilities_fixture():
             "CHKDSK\r\n").encode("shift_jis")
 
 
+def development_files(system, *, release):
+    if release:
+        return []
+    return [("JPTEST.TXT",fixture()),("JPTEST.BAT",batch_fixture()),
+            ("ANSITEST.TXT",ansi_fixture()),("JPTOOLS.BAT",utilities_fixture()),
+            ("JPAPI.COM",(system/"JPAPI.COM").read_bytes())]
+
+
 def dictionary_config(media, include, *, word=True):
     drive = {"2d":"A","2hd":"E","hdd":"I"}[media]
     names = ([drive + ":SKK.DIC"] if word else [])
@@ -75,17 +83,19 @@ def main():
     if a.compat and (a.media!="2hd" or a.skk):
         p.error("--compat requires synthetic 2HD media")
     system = ROOT/"build/system-ja"
-    (system/"JPTEST.TXT").write_bytes(fixture())
-    (system/"ANSITEST.TXT").write_bytes(ansi_fixture())
-    (system/"JPTEST.BAT").write_bytes(batch_fixture())
-    (system/"JPTOOLS.BAT").write_bytes(utilities_fixture())
+    development = not a.skk
+    if development:
+        (system/"JPTEST.TXT").write_bytes(fixture())
+        (system/"ANSITEST.TXT").write_bytes(ansi_fixture())
+        (system/"JPTEST.BAT").write_bytes(batch_fixture())
+        (system/"JPTOOLS.BAT").write_bytes(utilities_fixture())
     args = [(ROOT/"build"/("ipl_"+a.media+".bin")).read_bytes()]
     args += [(system/n).read_bytes() for n in ("IO.SYS","MSDOS.SYS","COMMAND.COM")]
     opts = dict(chkdsk=(system/"CHKDSK.COM").read_bytes(),
                 syscom=(system/"SYS.COM").read_bytes(),
                 formatcom=(system/"FORMAT.COM").read_bytes(),
-                utilities=standard_commands(system)+[("JPTEST.TXT",fixture()),
-                    ("JPTEST.BAT",batch_fixture()),("ANSITEST.TXT",ansi_fixture()),("JPTOOLS.BAT",utilities_fixture()),("JPAPI.COM",(system/"JPAPI.COM").read_bytes())])
+                utilities=standard_commands(system))
+    opts["utilities"].extend(development_files(system,release=a.skk))
     if a.compat:
         opts["utilities"].append(("JP7.COM",(system/"JP7.COM").read_bytes()))
     if a.apps:

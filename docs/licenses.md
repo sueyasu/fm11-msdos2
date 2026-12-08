@@ -47,9 +47,11 @@ release archives. Use of an assembler does not by itself impose its
 license on independently assembled output. LINK and EXE2BIN used
 by this build come from Microsoft's MIT snapshot.
 
-For binary distribution, include LICENSE, LICENSE.FM11, the two
-Elliott notices and this provenance document alongside the disk
-images (e.g. in the same release ZIP). Do not ship proprietary FM-11
+For binary distribution, provide LICENSE, LICENSE.FM11, the two
+Elliott notices and this provenance document with the disk images.
+A ZIP is not required: D88 assets and accompanying notices can be
+published together in the same GitHub Release. Preserve the notices
+when redistributing individual images. Do not ship proprietary FM-11
 ROMs or unrelated historical binaries. Do not claim hardware
 validation or a separate express license from Elliott that has not
 been obtained.
@@ -65,6 +67,10 @@ LICENSE.FM11. The independent converter and FEP code remain under the
 project license. When distributing SKK-enabled images, accompany them
 with the exact original dictionaries, their notices, GPL v2 text and
 conversion source (or otherwise meet the GPL source requirements).
+GPLv2 section 3 permits equivalent access to corresponding source
+from the same download location. Publish exact dictionary originals
+as separate release assets alongside the D88 files, and link the
+matching tagged converter source; do not rely solely on upstream URLs.
 No SKK data is included in the repository. The default small test
 fixture is independently authored; make japanese-skk is opt-in.
 

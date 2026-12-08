@@ -90,7 +90,8 @@ SORTはShift-JISバイト順（/+nはバイト位置）、FC /C・/WはASCIIの
 ## 確認用ファイル
 
 TYPE JPTEST.TXT、TYPE ANSITEST.TXT、JPAPI、JPTEST、JPTOOLSは
-日本語イメージに含まれる確認用ファイルです。JPTESTは一時ファイルを
+make japanese で生成する開発用イメージに含まれる確認用ファイルです。
+実用版（make japanese-skk）には含まれません。JPTESTは一時ファイルを
 作成・削除します。書き込み可能な作業用コピーで実行してください。
 JPAPIのANSI応答検査はローカルCONでリダイレクトせず、キーを押さずに実行します。
 

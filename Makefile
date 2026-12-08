@@ -150,7 +150,8 @@ japanese: $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw $(JP_I
 $(JP_SYSTEM)/JPAPI.COM: fm11/utils/jptest.asm
 	mkdir -p $(JP_SYSTEM)
 	$(NASM) -f bin $< -o $@
-JP_COMMON := tools/mk_skk_dictionary.py $(JP_SYSTEM)/IO.SYS $(JP_FILES) $(JP_SYSTEM)/JPAPI.COM tools/mk_boot_floppy.py tools/boot_layout.py tools/mk_jp_fixture.py
+JP_RELEASE_COMMON := tools/mk_skk_dictionary.py $(JP_SYSTEM)/IO.SYS $(JP_FILES) tools/mk_boot_floppy.py tools/boot_layout.py tools/mk_jp_fixture.py
+JP_COMMON := $(JP_RELEASE_COMMON) $(JP_SYSTEM)/JPAPI.COM
 $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw &: build/ipl_2d.bin $(JP_COMMON)
 	$(PYTHON) tools/mk_jp_fixture.py --media 2d --output $(JP_IMAGES)
 $(JP_IMAGES)/fm11_msdos2_2hd.d88 $(JP_IMAGES)/fm11_msdos2_2hd.raw &: build/ipl_2hd.bin $(JP_COMMON)
@@ -170,7 +171,7 @@ clean:
 .PHONY: skk-dictionaries japanese-skk
 skk-dictionaries:
 	$(PYTHON) tools/mk_skk_dictionary.py --download
-japanese-skk: skk-dictionaries $(JP_COMMON) build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin
+japanese-skk: skk-dictionaries $(JP_RELEASE_COMMON) build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin
 	$(PYTHON) tools/mk_jp_fixture.py --skk --media 2d --output build/images/ja-skk
 	$(PYTHON) tools/mk_jp_fixture.py --skk --media 2hd --output build/images/ja-skk
 	$(PYTHON) tools/mk_jp_fixture.py --skk --media hdd --output build/images/ja-skk

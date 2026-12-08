@@ -170,6 +170,22 @@ class SKK(unittest.TestCase):
         self.assertLess(count,len(many))
         self.assertEqual(decode_entries(data),dict(many[:count]))
 
+    def test_release_excludes_development_files(self):
+        import tempfile
+        from mk_jp_fixture import development_files
+        from verify_images import FILES, japanese_file_names
+        with tempfile.TemporaryDirectory() as tmp:
+            system=Path(tmp)
+            # Release cannot depend on JPAPI or old fixture files.
+            self.assertEqual(development_files(system,release=True),[])
+            self.assertEqual(japanese_file_names(skk=True),FILES)
+            (system/"JPAPI.COM").write_bytes(b"test")
+            names={name for name,_ in development_files(system,release=False)}
+            self.assertEqual(names,set(japanese_file_names())-set(FILES))
+            self.assertEqual(set(japanese_file_names(compat=True))-set(FILES),
+                             names|{"JP7.COM"})
+            self.assertEqual(development_files(system,release=True),[])
+
     def test_cache_unit_tags(self):
         def tag(unit,lba):
             return lba if unit==8 else 0x8000 | (unit<<11) | lba

@@ -33,12 +33,14 @@ MS-DOSを別途インストールする必要はありません。
 | ビルド対象 | コマンド | 生成先 |
 |---|---|---|
 | 英語版 | `make` | `build/images/` |
-| 日本語版（試験辞書） | `make japanese` | `build/images/ja/` |
-| 日本語版（実用SKK辞書） | `make japanese-skk` | `build/images/ja-skk/` |
+| 日本語版（開発・試験辞書） | `make japanese` | `build/images/ja/` |
+| 日本語版（配布用・実用SKK辞書） | `make japanese-skk` | `build/images/ja-skk/` |
 | 辞書専用FD | `make skk-floppy` | `build/images/skk/` |
 
 各OSビルドは2D・2HD（D88/RAW）、HDD（IMG）を生成します。
-日本語版を実用する場合は `make japanese-skk` を推奨します。
+日本語版を実用する場合は `make japanese-skk` を使用してください。
+配布用イメージに確認用のJPAPI、JPTEST、JPTOOLS、ANSITEST等は含めません。
+これらは `make japanese` で生成する開発用イメージに収録します。
 FDDのみの環境では、併せて `make skk-floppy` を実行してください。
 
 英語版は `make boot-2d`、`make boot-2hd`、`make boot-hdd` で媒体別にも生成できます。
