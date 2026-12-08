@@ -662,3 +662,10 @@ later-DOS @ command prefix and print MASM/LINK/EXEC progress markers.
 This removes potential batch re-entry if executable lookup fails; exact
 cause of the reported hang is not yet established. Test from a fresh
 writable copy, and if stalled report last STEP marker and registers.
+
+### JP-7B MASM output filename correction
+
+The original bundled MASM reports APRUN.OBJ.OBJ, Create failed when an
+explicit OBJ suffix is passed. Supply output basenames APRUN for object
+and listing so MASM appends its own extensions. Keep LINK's established
+explicit filenames and the APRUN.EXE existence check. Guest retest pending.

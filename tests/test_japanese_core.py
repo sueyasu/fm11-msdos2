@@ -100,6 +100,8 @@ class JapaneseCore(unittest.TestCase):
         self.assertIn(b"95H,5CH,83H,61H",app_source())
         self.assertIn(b"MOV AX,DATA",app_source())
         self.assertIn(b"JP-7B MASM/LINK PASS",app_batch())
+        self.assertIn(b"MASM APTEST.ASM,APRUN,APRUN,NUL;",app_batch())
+        self.assertNotIn(b"MASM APTEST.ASM,APRUN.OBJ",app_batch())
         self.assertIn(b"\r\nAPRUN.EXE\r\n",app_batch())
         self.assertNotIn(b"\r\nAPTEST\r\n",app_batch())
         self.assertNotIn(b"@ECHO",app_batch())
