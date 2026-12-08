@@ -652,3 +652,13 @@ usage unverified, so evaluate separately before claiming support.
 Use a simple ASCII hello program and file I/O test, then SJIS literal
 output. No need to port foreign BIOS calls. Record exact version,
 SHA256, RAM, ROM, operation and PASS/FAIL. No guest results yet.
+
+### JP-7B application batch correction
+
+Maintainer reported APTEST not terminating. Remove ambiguous invocation
+of APTEST from APTEST.BAT: use distinct APRUN.OBJ/EXE/LST/MAP names,
+explicit APRUN.EXE, and check output existence before executing. Avoid
+later-DOS @ command prefix and print MASM/LINK/EXEC progress markers.
+This removes potential batch re-entry if executable lookup fails; exact
+cause of the reported hang is not yet established. Test from a fresh
+writable copy, and if stalled report last STEP marker and registers.
