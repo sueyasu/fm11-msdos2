@@ -688,3 +688,12 @@ JPTEST, JP7 and FEP fixtures on the identical build with compatible
 and late stock subsystem ROMs. Early stock ROM is unavailable in the
 previously reported setup; no claim of tested compatibility. No
 resident changes are justified without a reproduced difference.
+
+### Japanese support development completion
+
+At the maintainer's direction, JP-7C is skipped. Prior successful Japanese
+display checks with compatible and late stock subsystem ROMs stand; the
+proposed repeated same-build comparison was not performed. Early stock
+ROM and real hardware remain unverified. JP-1 through JP-7B are accepted;
+planned Japanese support development is complete. Documentation cleanup
+and release preparation are separate follow-up tasks.
