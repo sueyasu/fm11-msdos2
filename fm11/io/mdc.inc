@@ -1,4 +1,4 @@
-; FM-11 MDC single-sector transport (M2233B, 256-byte physical sectors).
+; FM-11 MDC transport (256-byte physical sectors).
 ; AX = physical LBA, BX = DMA bank-0 address, CL = DMA mode 46h/4Ah.
 ; All general registers preserved by hdd_sector. CF set on failure.
 ; Based on the FM-11 CP/M-86 MDC protocol (MIT), independently structured.
@@ -30,9 +30,37 @@ hdd_check_model:
     out dx,al
     call hdd_wait
     jc .done
+%ifdef MDC_RUN
+    push ax
+    push bx
+    mov al,[cs:hdd_model]
+    mov bx,hdd_models
+.scan:
+    cmp byte [cs:bx],0
+    je .unknown
+    cmp al,[cs:bx]
+    je .found
+    add bx,5
+    jmp short .scan
+.found:
+    mov [cs:hdd_detected],al
+    mov ax,[cs:bx+1]
+    mov [cs:hdd_capacity],ax
+    mov ax,[cs:bx+3]
+    mov [cs:hdd_capacity+2],ax
+    clc
+    jmp short .restore
+.unknown:
+    stc
+.restore:
+    pop bx
+    pop ax
+%else
+    ; Legacy whole-disk IPL remains M2233B-only until HDD-2.
     cmp byte [cs:hdd_model],9
     je .done
     stc
+%endif
 .done:
     ret
 
@@ -101,8 +129,16 @@ hdd_run:
     xor al,al
     out dx,al
     out dx,al
+%ifdef MDC_RUN
+    mov ax,[cs:disk_lba_hi]
+    xchg al,ah
+    out dx,al
+    mov al,ah
+    out dx,al
+%else
     out dx,al
     out dx,al
+%endif
     mov ax,si
     mov al,ah
     out dx,al
@@ -184,3 +220,29 @@ hdd_wait:
     pop bx
     ret
 hdd_model db 0
+
+%ifdef MDC_RUN
+; Model, total physical records (little-endian dword).
+hdd_models:
+    db 0x04
+    dd 157*4*32
+    db 0x05
+    dd 157*6*32
+    db 0x08
+    dd 315*2*32
+    db 0x09
+    dd 315*4*32
+    db 0x0a
+    dd 315*6*32
+    db 0x0c
+    dd 315*8*32
+    db 0x14
+    dd 747*4*32
+    db 0x15
+    dd 747*7*32
+    db 0x16
+    dd 747*11*32
+    db 0
+hdd_detected db 0
+hdd_capacity dd 0
+%endif

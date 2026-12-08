@@ -42,6 +42,49 @@ retf
 ; CF=transport or mailbox failure; AX=reply bytes (+3 high,+4 low).
 call near jp_subcall
 retf
+; HDD-1 raw physical API (independent of DOS volume mapping).
+; 0049h/004Dh: SI:AX physical LBA, CX=512-byte blocks (1..8), ES:DI buffer.
+; 0051h: query AL=model, DX:BX=physical sector count; CF on failure.
+call near hdd_raw_read
+retf
+call near hdd_raw_write
+retf
+call near hdd_query
+retf
+hdd_raw_read:
+    mov byte [cs:mode],0x44
+    jmp short hdd_raw_run
+hdd_raw_write:
+    mov byte [cs:mode],0x48
+hdd_raw_run:
+    cmp cx,1
+    jb .bad
+    cmp cx,8
+    ja .bad
+    mov [cs:run_count],cl
+    mov [cs:disk_lba_hi],si
+    mov byte [cs:hdd_raw],1
+    push dx
+    mov dx,2
+    call disk_io
+    pop dx
+    ret
+.bad:
+    stc
+    ret
+hdd_query:
+    push ds
+    push cs
+    pop ds
+    call hdd_prepare
+    jc .done
+    xor ax,ax
+    mov al,[hdd_detected]
+    mov bx,[hdd_capacity]
+    mov dx,[hdd_capacity+2]
+.done:
+    pop ds
+    ret
 boot_side_write:
     ; AX=128-byte IPL slice, DL=2HD DOS unit (4..7), ES:DI=buffer.
     cmp dl,4
@@ -71,6 +114,8 @@ disk_write:
     mov byte [cs:mode],0x48
     mov byte [cs:run_count],0
 legacy_disk:
+    mov word [cs:disk_lba_hi],0
+    mov byte [cs:hdd_raw],0
     push dx
     xor dh,dh
     call disk_io
@@ -110,6 +155,8 @@ disk_run:
     mov [cs:run_count],cl
     push dx
     call decode_unit
+    mov word [cs:disk_lba_hi],0
+    mov byte [cs:hdd_raw],0
     call disk_io
     pop dx
     ret
@@ -169,22 +216,6 @@ disk_io:
 .normal:
     cmp dl,2
     jne .floppy
-    cmp ax,40320
-    jb .hdd_valid
-    jmp .bad
-.hdd_valid:
-    xor cx,cx
-    mov cl,[run_count]
-    shl cx,1
-    or cx,cx
-    jnz .hdd_span
-    inc cx
-.hdd_span:
-    add cx,ax
-    cmp cx,40320
-    jbe .hdd_span_ok
-    jmp .bad
-.hdd_span_ok:
     mov [disk_lba],ax
     jmp .geometry
 .floppy:
@@ -311,7 +342,7 @@ disk_io:
     pop bx
     pop ax
     ret
-transfer_hdd:
+hdd_prepare:
     cmp byte [hdd_ready],0
     jne .ready
     call hdd_check_model
@@ -320,6 +351,34 @@ transfer_hdd:
     jc .done
     mov byte [hdd_ready],1
 .ready:
+    clc
+.done:
+    ret
+transfer_hdd:
+    call hdd_prepare
+    jc .done
+    ; Until partition mapping is installed, expose only the old M2233B
+    ; volume to DOS. Other models are accessible via the new raw API.
+    cmp byte [hdd_raw],0
+    jne .bounds
+    cmp byte [hdd_detected],9
+    jne .bad
+.bounds:
+    ; Exclusive end = start + physical sector count. Compare full 32 bits.
+    mov ax,[dma_count]
+    mov cl,8
+    shr ax,cl
+    inc ax
+    add ax,[disk_lba]
+    mov dx,[disk_lba_hi]
+    adc dx,0
+    jc .bad
+    cmp dx,[hdd_capacity+2]
+    ja .bad
+    jb .valid
+    cmp ax,[hdd_capacity]
+    ja .bad
+.valid:
     mov ax,[disk_lba]
     mov bx,0x2000
     mov cl,[mode]
@@ -328,8 +387,13 @@ transfer_hdd:
     call hdd_run
 .done:
     ret
+.bad:
+    stc
+    ret
 
 disk_lba dw 0
+disk_lba_hi dw 0
+hdd_raw db 0
 hdd_ready db 0
 
 ; AX=C/H (AL cylinder, AH head), DL=DOS unit 0..7, CX=stream bytes,

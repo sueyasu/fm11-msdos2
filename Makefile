@@ -32,6 +32,7 @@ test-build:
 	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_standard_utilities.py
 	$(PYTHON) tests/test_hdd_image.py
+	$(PYTHON) tests/test_hdd_transport.py
 	$(PYTHON) tests/test_floppy_images.py
 	$(PYTHON) tests/test_floppy_pair_geometry.py
 	$(PYTHON) tests/test_disk_runs.py
