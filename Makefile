@@ -221,3 +221,10 @@ vendor-skk:
 	$(PYTHON) tools/vendor_skk.py --download --require-sources
 check-vendored-skk:
 	$(PYTHON) tools/vendor_skk.py --require-sources
+
+# HDD-1 raw diagnostic, deliberately excluded from distribution images.
+.PHONY: hdd-test
+hdd-test: $(SYSTEM)/HDDTEST.COM $(SYSTEM)/IO.SYS
+$(SYSTEM)/HDDTEST.COM: fm11/utils/hddtest.asm
+	mkdir -p $(SYSTEM)
+	$(NASM) -f bin $< -o $@

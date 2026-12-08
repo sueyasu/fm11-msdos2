@@ -32,6 +32,16 @@ class Transport(unittest.TestCase):
                 self.assertTrue(valid(65536,1,n))
                 self.assertEqual((65536).to_bytes(4,'big'),b'\x00\x01\x00\x00')
 
+    def test_diagnostic_contract(self):
+        src = (ROOT/'fm11/utils/hddtest.asm').read_text()
+        rows = re.findall(r'db (\d+)\s+dd (\d+)\*(\d+)\*32', src)
+        self.assertEqual({int(m):(int(c),int(h)) for m,c,h in rows}, MODELS)
+        self.assertIn('call 0760h:0049h', src)
+        self.assertIn('call 0760h:0051h', src)
+        self.assertNotIn('call 0760h:004Dh', src.upper().replace('CALL','call').replace('H:', 'h:'))
+        self.assertNotRegex(src, r'(?i)call\s+0760h:004dh')
+        self.assertIn("db 'HDD1'", (ROOT/'fm11/io/hardware.asm').read_text())
+
     def test_source_contract(self):
         hw = (ROOT/'fm11/io/hardware.asm').read_text()
         mdc = (ROOT/'fm11/io/mdc.inc').read_text()

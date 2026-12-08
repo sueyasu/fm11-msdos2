@@ -51,6 +51,8 @@ call near hdd_raw_write
 retf
 call near hdd_query
 retf
+; Raw HDD ABI identification at 0055h.
+db 'HDD1'
 hdd_raw_read:
     mov byte [cs:mode],0x44
     jmp short hdd_raw_run

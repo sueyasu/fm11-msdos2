@@ -164,3 +164,7 @@ SKKの固定版原本（S/M/L）とライセンス文書は [third_party/skk/](t
 
 開発経緯・検証手順は [docs/](docs/) に保存しています。
 アプリケーションテスト用イメージや診断ビルドは [ビルド手順](docs/build.md) を参照してください。
+
+### HDD下位ドライバの開発用テスト
+
+`make hdd-test` で `build/system/HDDTEST.COM` を生成します。通常配布イメージには含めません。詳細は [HDD-1検証手順](docs/hdd1.md) を参照してください。DOSドライブとして利用可能なHDDは引き続きM2233Bのみです。
