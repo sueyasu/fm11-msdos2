@@ -697,3 +697,18 @@ proposed repeated same-build comparison was not performed. Early stock
 ROM and real hardware remain unverified. JP-1 through JP-7B are accepted;
 planned Japanese support development is complete. Documentation cleanup
 and release preparation are separate follow-up tasks.
+
+## Standalone SKK floppy dictionaries
+
+Maintainer requested word dictionaries for floppy-only systems. Keep native
+fixed 73-reserved-sector BPB so DOS FORMAT and SKK_OPEN need no change.
+Nonbootable dictionary media contain only SKK.DIC, contiguous FAT12 chain;
+2HD physical boot side is blank. Data capacities are 559 and 1900 logical
+512-byte sectors. S/M membership ranks readings before L-only readings;
+shorter readings then byte order break ties, L candidate order retained,
+whole reading lists included until capacity. This is a deterministic
+coverage heuristic, not a corpus-frequency ranking. Retain pinned S/M/L
+source hashes. Build standalone dictionaries plus D88/RAW; independently
+verify FAT chain, sole root entry, BPB, dictionary digest and D88 round-trip.
+No change to boot images, guest driver or dictionary ABI. Actual generated
+counts and guest verification pending on maintainer host.

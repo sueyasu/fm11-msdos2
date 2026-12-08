@@ -220,6 +220,23 @@ def diagnostic_candidates():
     return [(b"\x1b$B"+bytes((0x30+i//94,0x21+i%94))+b"\x1b(B").decode("iso2022_jp").encode("shift_jis")
             for i in range(300)]
 
+def load_source(source_dir, size, *, download=False):
+    source_dir=Path(source_dir)
+    source=source_dir/("SKK-JISYO."+size)
+    blob=BLOBS[size]
+    if not source.exists() and download:
+        source_dir.mkdir(parents=True,exist_ok=True)
+        with urlopen("https://raw.githubusercontent.com/skk-dev/dict/"+REVISION+"/"+source.name,timeout=60) as response:
+            raw=response.read()
+        if git_blob(raw)!=blob:
+            raise ValueError("SKK source hash mismatch: "+source.name)
+        source.write_bytes(raw)
+    raw=source.read_bytes()
+    if git_blob(raw)!=blob:
+        raise ValueError("SKK source hash mismatch: "+source.name)
+    return raw
+
+
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--output",type=Path,default=Path("build/skk"))
@@ -233,16 +250,7 @@ def main():
     for size,blob in BLOBS.items():
         if size != "L" and not args.all_sizes:
             continue
-        source=args.source_dir/("SKK-JISYO."+size)
-        if not source.exists() and args.download:
-            with urlopen("https://raw.githubusercontent.com/skk-dev/dict/"+REVISION+"/"+source.name,timeout=60) as response:
-                raw=response.read()
-            if git_blob(raw)!=blob:
-                raise SystemExit("SKK source hash mismatch: "+source.name)
-            source.write_bytes(raw)
-        raw=source.read_bytes()
-        if git_blob(raw)!=blob:
-            raise SystemExit("SKK source hash mismatch: "+source.name)
+        raw=load_source(args.source_dir,size,download=args.download)
         entries=parse(raw, include_okuri=True)
         data=encode(entries)
         # Verify every record using independent decoding, not binary search

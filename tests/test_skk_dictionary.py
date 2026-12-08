@@ -136,6 +136,40 @@ class SKK(unittest.TestCase):
         with self.assertRaises(ValueError):
             dictionary_config("2d", False, word=False)
 
+    def test_dictionary_floppies(self):
+        from mk_skk_floppy import (capacity, make_floppy, verify_floppy,
+                                   ranked_entries, fit_dictionary, layout)
+        from mk_boot_floppy import d88
+        from verify_images import decode_d88
+        from mk_skk_dictionary import okuri_key
+        s={reading("かんじ"):[candidate("漢字")]}
+        m={reading("にほんご"):[candidate("日本語")]}
+        l={**s,**m,okuri_key("かk"):[candidate("書")]}
+        ranked=ranked_entries(s,m,l)
+        self.assertEqual(ranked[0][0],reading("かんじ"))
+        self.assertEqual(ranked[1][0],reading("にほんご"))
+        data,count=fit_dictionary(ranked,1536)
+        self.assertEqual(count,3)
+        self.assertEqual(decode_entries(data),l)
+        for media,expected in (("2d",286208),("2hd",972800)):
+            self.assertEqual(capacity(media),expected)
+            raw=make_floppy(media,data)
+            verify_floppy(media,raw,data)
+            self.assertEqual(decode_d88(d88(raw,media=="2hd"),media=="2hd"),raw)
+            broken=bytearray(raw)
+            prefix=layout(media)[4]
+            root=layout(media)[5]
+            broken[prefix+root*512+32]=ord("X")
+            with self.assertRaises(ValueError):
+                verify_floppy(media,broken,data)
+        many=ranked_entries({}, {}, {
+            bytes((a,b)):[candidate("漢字"),candidate("感じ")]
+            for a in range(1,25) for b in range(1,25)})
+        data,count=fit_dictionary(many,4096)
+        self.assertLessEqual(len(data),4096)
+        self.assertLess(count,len(many))
+        self.assertEqual(decode_entries(data),dict(many[:count]))
+
     def test_cache_unit_tags(self):
         def tag(unit,lba):
             return lba if unit==8 else 0x8000 | (unit<<11) | lba

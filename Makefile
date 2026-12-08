@@ -200,3 +200,14 @@ japanese-apps: $(JP_COMMON) $(JP_SYSTEM)/JP7.COM build/ipl_2hd.bin tools/jp7_app
 	$(PYTHON) tools/mk_jp_fixture.py --media 2hd --compat --apps $(APP_ARG) --output build/images/ja-apps
 verify-japanese-apps:
 	$(PYTHON) tools/verify_images.py --japanese --compat --apps $(APP_ARG)
+
+# Standalone word dictionaries and nonbootable FAT12 dictionary media.
+.PHONY: skk-floppy skk-floppy-2d skk-floppy-2hd verify-skk-floppy
+skk-floppy:
+	$(PYTHON) tools/mk_skk_floppy.py --download
+skk-floppy-2d:
+	$(PYTHON) tools/mk_skk_floppy.py --download --media 2d
+skk-floppy-2hd:
+	$(PYTHON) tools/mk_skk_floppy.py --download --media 2hd
+verify-skk-floppy:
+	$(PYTHON) tools/mk_skk_floppy.py --verify

@@ -153,3 +153,18 @@ ANSI拡張：SGR 1/22（高輝度/通常）、7/27（反転/解除）、ESC 7/8�
 `make japanese-compat` で専用の2HDテストイメージを作成できます（`build/images/ja-compat/`）。`make verify-japanese-compat` は新規生成直後のイメージを検査します。書き込み可能なコピーから起動し、`JP7` を実行すると標準DOS APIの互換性を検査します。通常の配布イメージにはJP7.COMを追加しません。
 
 `make japanese-apps` は開発用の別イメージに元のMASM/LINKとアセンブル・リンク・実行テスト `APTEST.BAT` を格納します。`make verify-japanese-apps` で検証後、書き込み可能な新規コピーから起動して `APTEST` を実行してください。MASM 1.10は対話形式でソース名 APTEST、OBJ名 APRUN、リストとクロスリファレンス NUL（拡張子なし）を指定します。手動なら `MASM`、`LINK APRUN.OBJ;`、`APRUN.EXE` の順で実行します。期待表示は `MASM/LINK 表ヂ` です。任意の外部アプリケーションは `APP_DIR=/path/to/files` を両コマンドに指定すると追加できます（平坦な8.3ファイル名のみ）。通常の配布イメージには追加しません。
+
+### 辞書専用フロッピーディスク
+
+HDDのない環境向けに、SKK.DICのみを収録した非起動2D/2HDディスクを生成できます。
+
+```sh
+make skk-floppy             # 両方を生成
+make skk-floppy-2d          # 2Dのみ
+make skk-floppy-2hd         # 2HDのみ
+make verify-skk-floppy      # 両方の生成済みイメージを検査
+```
+
+辞書単体は `build/skk/SKK-2d.DIC` と `build/skk/SKK-2hd.DIC`、イメージは `build/images/skk/fm11_skk_2d.{d88,raw}` と `fm11_skk_2hd.{d88,raw}` です。固定リビジョンのSKK-S/M/Lを読みの優先順位に利用し、候補はLの順序を優先して完全な読み単位で収録します。送り仮名あり・なしを含みます。辞書上限は2D 286208バイト、2HD 972800バイト（既存73予約セクタ形式）。全容量を必ず使用するわけではありません。起動イメージは変更しません。
+
+2D起動ディスクA:と辞書ディスクB:の場合、起動側CONFIG.SYSに `FEPDICT=B:SKK.DIC,A:KANJI.DIC` を設定します。2HD起動ディスクE:と辞書ディスクF:の場合は `FEPDICT=F:SKK.DIC,E:KANJI.DIC` です。辞書ディスクは非起動・読み取り専用マウント推奨。元SKK辞書とライセンスを配布時に保持してください。
