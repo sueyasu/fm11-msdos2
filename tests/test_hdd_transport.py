@@ -2,9 +2,13 @@
 """HDD-1 model table and 32-bit physical range regression checks."""
 import re
 import unittest
+import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'tools'))
+import mk_hdd_test as fixture
 MODELS = {4: (157,4), 5: (157,6), 8: (315,2), 9: (315,4),
           10: (315,6), 12: (315,8), 20: (747,4),
           21: (747,7), 22: (747,11)}
@@ -38,9 +42,40 @@ class Transport(unittest.TestCase):
         self.assertEqual({int(m):(int(c),int(h)) for m,c,h in rows}, MODELS)
         self.assertIn('call 0760h:0049h', src)
         self.assertIn('call 0760h:0051h', src)
-        self.assertNotIn('call 0760h:004Dh', src.upper().replace('CALL','call').replace('H:', 'h:'))
-        self.assertNotRegex(src, r'(?i)call\s+0760h:004dh')
+        self.assertEqual(len(re.findall(r'(?i)call\s+0760h:004dh',src)),1)
+        self.assertIn('cmp byte [rw],0',src)
+        self.assertIn("magic db 'FM11-HDD1-TEST!!'",src)
         self.assertIn("db 'HDD1'", (ROOT/'fm11/io/hardware.asm').read_text())
+
+    def test_fixture(self):
+        self.assertEqual(fixture.MODELS,MODELS)
+        self.assertEqual(len(fixture.MAGIC),16)
+        self.assertEqual(fixture.record(65536)[:4],b'\x00\x00\x01\x00')
+        self.assertEqual(fixture.record(65536,True)[:4],b'\xff\xff\xfe\xff')
+        for m in MODELS:
+            n=fixture.capacity(m)
+            t=fixture.targets(n)
+            self.assertNotIn(0,t)
+            self.assertEqual(len(t),28 if n>65536 else 18)
+            self.assertLess(max(t),n)
+        with tempfile.TemporaryDirectory() as d:
+            path=Path(d)/'test.img'
+            fixture.create(path,4)
+            fixture.verify(path,4,False)
+            with self.assertRaises(FileExistsError):
+                fixture.create(path,4)
+            with path.open('r+b') as f:
+                for i in fixture.targets(fixture.capacity(4)):
+                    f.seek(i*256)
+                    f.write(fixture.record(i,True))
+            fixture.verify(path,4,True)
+            with self.assertRaises(ValueError):
+                fixture.verify(path,4,False)
+            with path.open('r+b') as f:
+                f.seek(256)
+                f.write(b'X')
+            with self.assertRaises(ValueError):
+                fixture.verify(path,4,True)
 
     def test_source_contract(self):
         hw = (ROOT/'fm11/io/hardware.asm').read_text()
