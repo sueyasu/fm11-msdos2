@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from mk_hdd_partitioned import layout, vbr, make_partitioned, MODELS, capacity
+from mk_hdd_partitioned import layout, vbr, make_partitioned, verify_partitioned, MODELS, capacity
 
 class Partitions(unittest.TestCase):
     def test_layout(self):
@@ -31,6 +31,13 @@ class Partitions(unittest.TestCase):
         io=b"I"*17408
         dos=b"D"*17051
         image=make_partitioned(0x16,mbr,stage,io,dos,b"C"*15957,active=3)
+        files={"IO.SYS":io,"MSDOS.SYS":dos,"COMMAND.COM":b"C"*15957}
+        verify_partitioned(image,0x16,mbr,stage,files,active=3)
+        for off in (446,512,16*512+512,16*512+73*512):
+            image[off]^=1
+            with self.assertRaises(ValueError):
+                verify_partitioned(image,0x16,mbr,stage,files,active=3)
+            image[off]^=1
         self.assertEqual(len(image),capacity(0x16)*256)
         self.assertEqual(image[512:1024],stage)
         for i,(start,n) in enumerate(layout(0x16)):

@@ -123,6 +123,7 @@ def main():
     p.add_argument("--chkdsk",type=Path,help="Optional CHKDSK.COM to include in root directory")
     p.add_argument("--sys",type=Path,help="Optional SYS.COM")
     p.add_argument("--format",type=Path,help="Optional FORMAT.COM")
+    p.add_argument("--fdisk",type=Path,help="Optional FDISK.COM")
     p.add_argument("--utilities-dir", type=Path, help="Directory containing the original Microsoft standard commands")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--media", choices=("2d","2hd","hdd"), default="2d")
@@ -132,7 +133,9 @@ def main():
     chkdsk=a.chkdsk.read_bytes() if a.chkdsk is not None else None
     syscom=a.sys.read_bytes() if a.sys is not None else None
     formatcom=a.format.read_bytes() if a.format is not None else None
-    utilities=standard_commands(a.utilities_dir) if a.utilities_dir is not None else ()
+    utilities=standard_commands(a.utilities_dir) if a.utilities_dir is not None else []
+    if a.fdisk is not None:
+        utilities.append(("FDISK.COM",a.fdisk.read_bytes()))
     a.output.mkdir(parents=True,exist_ok=True)
     if a.media=="hdd":
         (a.output/"fm11_msdos2_hdd.img").write_bytes(make_hdd(*parts,chkdsk=chkdsk,syscom=syscom,formatcom=formatcom,utilities=utilities))

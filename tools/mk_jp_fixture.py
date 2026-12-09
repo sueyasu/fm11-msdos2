@@ -95,6 +95,8 @@ def main():
                 syscom=(system/"SYS.COM").read_bytes(),
                 formatcom=(system/"FORMAT.COM").read_bytes(),
                 utilities=standard_commands(system))
+    if a.media != "2d":
+        opts["utilities"].append(("FDISK.COM",(system/"FDISK.COM").read_bytes()))
     opts["utilities"].extend(development_files(system,release=a.skk))
     if a.compat:
         opts["utilities"].append(("JP7.COM",(system/"JP7.COM").read_bytes()))

@@ -8,6 +8,7 @@ CORE_OUTPUTS := $(SYSTEM)/MSDOS.SYS $(SYSTEM)/COMMAND.COM
 CHKDSK := $(SYSTEM)/CHKDSK.COM
 SYS := $(SYSTEM)/SYS.COM
 FORMAT := $(SYSTEM)/FORMAT.COM
+FDISK := $(SYSTEM)/FDISK.COM
 STANDARD_NAMES := EDLIN.COM DEBUG.COM MORE.COM FC.EXE FIND.EXE SORT.EXE EXE2BIN.EXE
 STANDARD_UTILS := $(addprefix $(SYSTEM)/,$(STANDARD_NAMES))
 CHKDSK_INPUTS := tools/build_chkdsk.py tools/build_core.py $(addprefix upstream/source/,CHKDSK.ASM CHKPROC.ASM CHKMES.ASM) upstream/bin/EXE2BIN.EXE
@@ -101,12 +102,12 @@ $(FORMAT): fm11/utils/sys.asm fm11/utils/format.inc build/ipl_2d.bin build/ipl_2
 	$(NASM) -D FORMAT_BUILD=1 -f bin $< -o $@
 
 boot-hdd: $(IMAGES)/fm11_msdos2_hdd.img
-$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
-	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --utilities-dir $(SYSTEM) --output $(IMAGES)
+$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
+	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 boot-2hd: $(HD_IMAGES)
-$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
-	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --utilities-dir $(SYSTEM) --output $(IMAGES)
+$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
+	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 boot-2d: $(IMAGE_OUTPUTS)
 $(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
@@ -124,7 +125,7 @@ $(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CH
 .PHONY: japanese verify-japanese
 JP_SYSTEM := build/system-ja
 JP_IMAGES := build/images/ja
-JP_FILES := $(addprefix $(JP_SYSTEM)/,MSDOS.SYS COMMAND.COM CHKDSK.COM SYS.COM FORMAT.COM $(STANDARD_NAMES))
+JP_FILES := $(addprefix $(JP_SYSTEM)/,MSDOS.SYS COMMAND.COM CHKDSK.COM SYS.COM FORMAT.COM FDISK.COM $(STANDARD_NAMES))
 $(JP_SYSTEM)/%: $(SYSTEM)/%
 	mkdir -p $(JP_SYSTEM)
 	cp $< $@
@@ -169,7 +170,7 @@ rebuild-core:
 	$(PYTHON) tools/build_core.py --dosbox "$(DOSBOX)"
 
 clean:
-	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/io-diag build/system-diag build/chkdsk build/chkdsk-ja build/utils-ja build/io-ja build/system-ja build/core-ja
+	rm -rf build/core build/system build/io build/images build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin build/ipl_mbr.bin build/ipl_hdd2.bin build/io-diag build/system-diag build/chkdsk build/chkdsk-ja build/utils-ja build/io-ja build/system-ja build/core-ja
 
 # Explicit network acquisition of pinned, separately licensed dictionary data.
 .PHONY: skk-dictionaries japanese-skk
@@ -233,7 +234,7 @@ $(SYSTEM)/HDDTEST.COM: fm11/utils/hddtest.asm
 
 # Partitioned HDD development images; never replace an existing image.
 .PHONY: hdd-partition-tools
-hdd-partition-tools: build/ipl_mbr.bin build/ipl_hdd2.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(STANDARD_UTILS)
+hdd-partition-tools: build/ipl_mbr.bin build/ipl_hdd2.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS)
 build/ipl_mbr.bin: fm11/ipl/ipl_mbr.asm fm11/io/mdc.inc
 	mkdir -p build
 	$(NASM) -f bin $< -o $@

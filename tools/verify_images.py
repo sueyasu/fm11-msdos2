@@ -55,8 +55,8 @@ def decode_d88(image, hd):
     return bytes(raw)
 
 
-def verify_volume(raw, media, ipl, files):
-    total, fs, roots, spc, marker, prefix = GEOMETRY[media]
+def verify_volume(raw, media, ipl, files, *, geometry=None):
+    total, fs, roots, spc, marker, prefix = GEOMETRY[media] if geometry is None else geometry
     require(len(raw) == prefix+total*512, "raw image length")
     require(len(ipl) == 512 and ipl[510:] == bytes((0x55, 0xaa)), "IPL signature")
     if prefix:
@@ -153,6 +153,8 @@ def main():
             raw = rawpath.read_bytes()
             iplname = "ipl_"+media+".bin"
             volume_files=dict(files)
+            if media != "2d":
+                volume_files["FDISK.COM"]=(system/"FDISK.COM").read_bytes()
             if args.japanese:
                 from mk_jp_fixture import dictionary_config, packaged_word_dictionary
                 word = packaged_word_dictionary(media, args.skk)
