@@ -38,7 +38,7 @@ start:
     mov ax,4c02h
     int 21h
 .args_ok:
-    mov ax,0760h
+    mov ax,07a0h
     mov es,ax
     cmp word [es:55h],4448h
     je .sig2
@@ -51,7 +51,7 @@ start:
     push cs
     pop es
     mov byte [stage],1
-    call 0760h:0051h
+    call 07a0h:0051h
     jnc .got
     jmp fail
 .got:
@@ -185,12 +185,12 @@ checked_read:
     pop cx
     pop ax
     mov di,buf1
-    call 0760h:0049h
+    call 07a0h:0049h
     jnc .second
     jmp fail
 .second:
     mov di,buf2
-    call 0760h:0049h
+    call 07a0h:0049h
     jnc .compare
     jmp fail
 .compare:
@@ -221,7 +221,7 @@ rejected:
     pop es
     mov di,buf1
     mov word [buf1],0a55ah
-    call 0760h:0049h
+    call 07a0h:0049h
     jc .guard
     jmp fail
 .guard:
@@ -310,7 +310,7 @@ target:
     pop si
     pop ax
     mov di,buf2
-    call 0760h:004Dh
+    call 07a0h:004Dh
     jnc .readback
     jmp fail
 .readback:
@@ -337,7 +337,7 @@ compare_pattern:
     push si
     push cx
     mov di,buf1
-    call 0760h:0049h
+    call 07a0h:0049h
     jnc .compare
     jmp fail
 .compare:

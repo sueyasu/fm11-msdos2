@@ -28,7 +28,7 @@ class Partitions(unittest.TestCase):
         self.assertEqual(len(stage),512)
         self.assertEqual(stage[:8],b"\xeb\x06H2IPL1")
         self.assertEqual(mbr[446:510],bytes(64))
-        io=b"I"*16384
+        io=b"I"*17408
         dos=b"D"*17051
         image=make_partitioned(0x16,mbr,stage,io,dos,b"C"*15957,active=3)
         self.assertEqual(len(image),capacity(0x16)*256)
@@ -39,7 +39,7 @@ class Partitions(unittest.TestCase):
             self.assertEqual(struct.unpack_from("<II",image,454+16*i),(start,n))
             self.assertEqual(image[off:off+512],vbr(n))
             self.assertEqual(image[off+512:off+512+len(io)],io)
-            self.assertEqual(image[off+16896:off+16896+len(dos)],dos)
+            self.assertEqual(image[off+17920:off+17920+len(dos)],dos)
             self.assertEqual(image[off+73*512:off+73*512+3],b"\xf8\xff\xff")
             self.assertEqual(image[off+73*512:off+85*512],image[off+85*512:off+97*512])
 

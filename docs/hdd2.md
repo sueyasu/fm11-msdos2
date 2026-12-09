@@ -29,3 +29,7 @@ MBRは物理レコード0～1、第二段IPLは2～3に配置。ROMは従来通�
 FD起動からI～LのDIR/COPY/CHKDSKを確認した後、HDD起動でL:になることを確認する。
 日本語版はmake japaneseの後 --system build/system-ja を指定できる。
 辞書は必要に応じてmcopyのオフセット指定等で追加する。FDISK/FORMAT/SYS対応はHDD-3。
+
+## IO.SYS配置 v4
+
+HDD-2のドライバ/SYSINIT増加に合わせてIO.SYSを17KiB、DOS予約枠を19KiBに変更。HWSEG=07A0h、DOSSEG=0840h。全ロード範囲04000h～0CFFFh、BPB予約73セクタ、IPLは不変。新しいIO.SYS、MSDOS.SYS、SYS/FORMAT/HDDTESTを同じビルドから使用する。旧システムファイルと混在させない。旧システムからは新しい起動媒体を生成し直す。

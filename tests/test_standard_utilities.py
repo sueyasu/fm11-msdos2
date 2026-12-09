@@ -28,7 +28,7 @@ class StandardUtilities(unittest.TestCase):
                 ipl=bytearray(512)
                 struct.pack_into("<HBHBHHBH",ipl,11,512,spc,73,2,roots,total,marker,fats)
                 ipl[510:]=b"\x55\xaa"
-                args=(bytes(ipl),b"I"*16384,b"D"*17051,b"C"*15957)
+                args=(bytes(ipl),b"I"*17408,b"D"*17051,b"C"*15957)
                 opts=dict(chkdsk=b"K"*6330,syscom=b"S"*22000,formatcom=b"F"*25000,utilities=utilities)
                 disk=(make_hdd(*args,**opts) if media=="hdd" else make(*args,hd=media=="2hd",**opts))[prefix:]
                 root=(73+2*fats)*512
@@ -60,7 +60,7 @@ class StandardUtilities(unittest.TestCase):
         struct.pack_into("<HBHBHHBH",ipl,11,512,1,73,2,64,640,0xf9,2)
         ipl[510:]=b"\x55\xaa"
         with self.assertRaisesRegex(ValueError,"Duplicate"):
-            make(bytes(ipl),b"I"*16384,b"D",b"C",utilities=[("COMMAND.COM",b"x")])
+            make(bytes(ipl),b"I"*17408,b"D",b"C",utilities=[("COMMAND.COM",b"x")])
 
 if __name__=="__main__":
     unittest.main()

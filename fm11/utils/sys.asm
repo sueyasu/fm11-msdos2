@@ -14,7 +14,7 @@ start:
     je .version_ok
     jmp bad
 .version_ok:
-    mov ax,0760h
+    mov ax,07a0h
     mov es,ax
     mov si,signature
     mov di,1ch
@@ -73,7 +73,7 @@ start:
 .parsed:
     cmp byte [target],8
     jne .legacy_ok
-    mov ax,0760h
+    mov ax,07a0h
     mov es,ax
     cmp byte [es:59h],0
     push cs
@@ -183,7 +183,7 @@ start:
 .limit_ok:
     cmp bp,3
     jne .next_check
-    cmp ax,16384
+    cmp ax,17408
     je .next_check
     jmp bad
 .next_check:
@@ -230,18 +230,18 @@ start:
     push bp
     mov di,buffer
     add di,[length]
-    mov cx,16384
+    mov cx,17408
     cmp bp,3
     je .pad
-    mov cx,20480
+    mov cx,19456
 .pad:
     sub cx,[length]
     xor ax,ax
     rep stosb
-    mov cx,32
+    mov cx,34
     cmp bp,3
     je .write
-    mov cx,40
+    mov cx,38
 .write:
     mov dx,[reserved]
     add [reserved],cx
@@ -270,7 +270,7 @@ start:
     push ax
     push di
     mov dl,[target]
-    call 0760h:0024h
+    call 07a0h:0024h
     pop di
     pop ax
     jnc .physical_ok
@@ -442,7 +442,7 @@ dest_path db 'B:',92,12 dup(0)
 names db 'IO.SYS',0,0,0,0,0,0
       db 'MSDOS.SYS',0,0,0
       db 'COMMAND.COM',0
-limits dw 16384,20480,20480
+limits dw 17408,19456,20480
 %ifdef FORMAT_BUILD
 %include 'fm11/utils/format.inc'
 %else

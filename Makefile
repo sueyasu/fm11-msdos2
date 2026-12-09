@@ -12,7 +12,7 @@ STANDARD_NAMES := EDLIN.COM DEBUG.COM MORE.COM FC.EXE FIND.EXE SORT.EXE EXE2BIN.
 STANDARD_UTILS := $(addprefix $(SYSTEM)/,$(STANDARD_NAMES))
 CHKDSK_INPUTS := tools/build_chkdsk.py tools/build_core.py $(addprefix upstream/source/,CHKDSK.ASM CHKPROC.ASM CHKMES.ASM) upstream/bin/EXE2BIN.EXE
 CORE_WORK := $(addprefix build/core/,MASM.EXE LINK.EXE DOSSYM.ASM DOSMAC.ASM DEVSYM.ASM)
-CORE_INPUTS := tools/build_core.py tools/patch_japanese.py fm11/io/jpedit.inc tools/import_upstream.py upstream-manifest.json \
+CORE_INPUTS := tools/boot_layout.py tools/build_core.py tools/patch_japanese.py fm11/io/jpedit.inc tools/import_upstream.py upstream-manifest.json \
 	$(wildcard upstream/source/*.ASM) upstream/source/DOSLINK upstream/source/COMLINK \
 	upstream/bin/LINK.EXE upstream/bin/EXE2BIN.EXE \
 	$(wildcard third_party/elliott-msdos211/*)

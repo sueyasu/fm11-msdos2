@@ -14,7 +14,7 @@ class VerifyImagesTests(unittest.TestCase):
         struct.pack_into("<HBHBHHBH", ipl, 11, 512,spc,73,2,roots,total,marker,fs)
         ipl[510:] = bytes((0x55,0xaa))
         files = {name: name.encode()*100 for name in FILES}
-        files["IO.SYS"] = b"I"*16384
+        files["IO.SYS"] = b"I"*17408
         args = [bytes(ipl)] + [files[name] for name in FILES[:3]]
         opts = dict(chkdsk=files["CHKDSK.COM"],syscom=files["SYS.COM"],
                     formatcom=files["FORMAT.COM"],

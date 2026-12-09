@@ -11,6 +11,7 @@ import subprocess
 import sys
 import urllib.request
 from patch_japanese import patch_japanese
+from boot_layout import DOS_LIMIT
 
 ROOT = Path(__file__).resolve().parents[1]
 UP = ROOT / "upstream"
@@ -246,7 +247,7 @@ def main():
         validate_exe(WORK / (name + ".EXE"), flat, origin)
         if not 4096 <= flat.stat().st_size < 65536:
             raise RuntimeError("Unexpected output size: " + flat.name)
-        if name == "MSDOS" and flat.stat().st_size > 20480:
+        if name == "MSDOS" and flat.stat().st_size > DOS_LIMIT:
             raise RuntimeError("DOS kernel exceeds reserved boot payload")
         validated.append(flat)
     for flat in validated:

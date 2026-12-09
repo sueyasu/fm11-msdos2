@@ -1,7 +1,7 @@
 ; JP-6B common CON-only ANSI subset. No DOS reentry.
 ; State persists across writes. Native non-CSI escapes are passed through
 ; with their arguments intact. DBCS trail processing precedes ANSI.
-JP_CALL DD 07600045H
+JP_CALL DD 07A00045H
 ANSI_STATE DB 0             ; 0 normal, 1 ESC, 2 CSI, 3 discard CSI
 ANSI_NATIVE DB 0
 ANSI_PRIVATE DB 0

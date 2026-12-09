@@ -46,9 +46,9 @@ class Transport(unittest.TestCase):
         for line in src.splitlines():
             if not line.lstrip().startswith(';'):
                 self.assertEqual(line.count("'") % 2,0,line)
-        self.assertIn('call 0760h:0049h', src)
-        self.assertIn('call 0760h:0051h', src)
-        self.assertEqual(len(re.findall(r'(?i)call\s+0760h:004dh',src)),1)
+        self.assertIn('call 07a0h:0049h', src)
+        self.assertIn('call 07a0h:0051h', src)
+        self.assertEqual(len(re.findall(r'(?i)call\s+07a0h:004dh',src)),1)
         self.assertIn('cmp byte [rw],0',src)
         self.assertIn("magic db 'FM11-HDD1-TEST!!'",src)
         self.assertIn("db 'HDD1'", (ROOT/'fm11/io/hardware.asm').read_text())

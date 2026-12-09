@@ -11,12 +11,12 @@ class HDDTests(unittest.TestCase):
         ipl=bytearray(512)
         struct.pack_into("<HBHBHHBH",ipl,11,512,8,73,2,128,20160,0xf8,8)
         ipl[510:]=b"\x55\xaa"
-        files=(b"I"*16384,b"D"*17051,b"C"*15957)
+        files=(b"I"*17408,b"D"*17051,b"C"*15957)
         raw=make_hdd(bytes(ipl),*files)
         self.assertEqual(len(raw),315*4*32*256)
         self.assertEqual(raw[:512],ipl)
-        self.assertEqual(raw[512:16896],files[0])
-        self.assertEqual(raw[16896:16896+len(files[1])],files[1])
+        self.assertEqual(raw[512:17920],files[0])
+        self.assertEqual(raw[17920:17920+len(files[1])],files[1])
         fat=raw[73*512:81*512]
         self.assertEqual(fat[:3],b"\xf8\xff\xff")
         self.assertEqual(fat,raw[81*512:89*512])

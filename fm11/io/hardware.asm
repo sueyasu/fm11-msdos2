@@ -1,7 +1,7 @@
 cpu 8086
 bits 16
 org 0
-; Far-call entry table at 0760:0000.
+; Far-call entry table at 07A0:0000.
 call near disk_read
 retf
 call near disk_write

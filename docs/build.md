@@ -93,12 +93,12 @@ to pass this fresh-image check.
 
 ## 現行システム配置
 
-IO.SYSは16 KiB、MSDOS.SYSの予約領域は20 KiB。
+IO.SYSは17 KiB、MSDOS.SYSの予約領域は19 KiB。
 IPLは物理04000h～0CFFFhをロードします。
-ドライバ/SYSINITは04000h～075FFh（13.5 KiB）、
-ハードウェア処理は07600h～07FFFh（2.5 KiB）、
-DOSカーネルは08000h～0CFFFh（20 KiB）です。
-ハードウェアABIは0760h、署名FM11SYS4。予約論理セクタ数は73。
+ドライバ/SYSINITは04000h～079FFh（14.5 KiB）、
+ハードウェア処理は07A00h～083FFh（2.5 KiB）、
+DOSカーネルは08400h～0CFFFh（19 KiB）です。
+ハードウェアABIは07A0h、署名FM11SYS4。予約論理セクタ数は73。
 57セクタ形式の旧版イメージは互換性がありません。データを退避し
 新しいイメージに復元してください。SYS/FORMATは同一ビルドのものを使用します。
 
