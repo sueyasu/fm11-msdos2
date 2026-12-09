@@ -247,15 +247,15 @@ list:
     mov dx,bp
     add dl,'1'
     call putc
-    mov dl,' '
-    call putc
+    mov dx,space3
+    call print
     mov dx,bp
     add dl,'I'
     call putc
     mov dl,':'
     call putc
-    mov dl,' '
-    call putc
+    mov dx,space3
+    call print
     mov dl,'-'
     cmp byte [di],80h
     jne .flag
@@ -266,11 +266,13 @@ list:
     call putc
     mov ax,[di+8]
     mov dx,[di+10]
+    mov byte [decimal_width],10
     call decimal
     mov dl,' '
     call putc
     mov ax,[di+12]
     xor dx,dx
+    mov byte [decimal_width],7
     call decimal
     mov dl,' '
     call putc
@@ -279,6 +281,7 @@ list:
     mov bx,2048
     div bx
     xor dx,dx
+    mov byte [decimal_width],4
     call decimal
     mov dx,mib_msg
     call print
@@ -577,6 +580,17 @@ decimal:
     mov si,ax
     or si,dx
     jnz .digit
+    ; CX counts stacked digits; pad before popping them.
+    xor bx,bx
+    mov bl,[decimal_width]
+    mov byte [decimal_width],0
+    sub bx,cx
+    jbe .emit
+.pad:
+    mov dl,' '
+    call putc
+    dec bx
+    jnz .pad
 .emit:
     pop dx
     add dl,'0'
@@ -667,8 +681,10 @@ help_msg db '  m  print this help',13,10
     db '  q  quit without saving',13,10,24h
 usage_msg db 'Usage: FDISK (no options)',13,10,24h
 capacity_msg db 'Disk logical sectors: ',24h
-list_msg db 'No Drive Boot Start Sectors MiB (rounded down)',13,10,24h
-mib_msg db ' MiB',13,10,24h
+list_msg db 'No  Drive Boot      Start Sectors  MiB',13,10,24h
+space3 db '   ',24h
+decimal_width db 0
+mib_msg db 13,10,24h
 unknown_msg db 'No valid native table. Use o to create one.',13,10,24h
 empty_msg db 'Replace ALL partition entries in memory (y/N)? ',24h
 delete_msg db 'Delete partition in memory (y/N)? ',24h
