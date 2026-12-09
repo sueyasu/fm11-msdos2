@@ -254,7 +254,8 @@ list:
     call putc
     mov dl,':'
     call putc
-    mov dx,space3
+    ; Drive field ends at column 10; right-align Boot at column 14.
+    mov dx,space7
     call print
     mov dl,'-'
     cmp byte [di],80h
@@ -683,6 +684,7 @@ usage_msg db 'Usage: FDISK (no options)',13,10,24h
 capacity_msg db 'Disk logical sectors: ',24h
 list_msg db 'No  Drive Boot      Start Sectors  MiB',13,10,24h
 space3 db '   ',24h
+space7 db '       ',24h
 decimal_width db 0
 mib_msg db 13,10,24h
 unknown_msg db 'No valid native table. Use o to create one.',13,10,24h
