@@ -220,7 +220,20 @@ class SKK(unittest.TestCase):
         self.assertIn("SKK_INDEX DW 0",s)
         self.assertIn("SKK_VALUE DB 24 DUP(0)",s)
         self.assertIn("CALL SKK_MOVE",f)
-        self.assertIn("CALL DWORD PTR CS:[HWREADRUN]",s)
+        # SKK uses the same volume-relative LBA path as DOS, including HDD partitions.
+        sector=s.split("SKK_SECTOR PROC NEAR",1)[1].split("SKK_SECTOR ENDP",1)[0]
+        self.assertIn("CALL VOLREAD",sector)
+        self.assertNotIn("CALL DWORD PTR CS:[HWREADRUN]",sector)
+        self.assertNotIn("SHL AX,1",sector)
+        volread=d.split("VOLREAD PROC NEAR",1)[1].split("VOLREAD ENDP",1)[0]
+        self.assertIn("CALL VOLIO",volread)
+        volio=d.split("VOLIO PROC NEAR",1)[1].split("VOLIO ENDP",1)[0]
+        self.assertIn("CALL DWORD PTR CS:[HWREADRUN]",volio)
+        self.assertIn("CALL DWORD PTR CS:[HWRAWREAD]",volio)
+        self.assertIn("CMP BYTE PTR [HPABSENT+BX-16],0",volio)
+        self.assertIn("CMP CX,BX",volio)
+        self.assertIn("ADD AX,[HPBASE+BX]",volio)
+        self.assertIn("ADC SI,[HPBASE+BX+2]",volio)
         self.assertIn("CALL SKK_FAT_NEXT",s)
         self.assertIn("CALL SKK_CACHE_UNIT",d)
         self.assertIn("CMP DL,[SKK_UNIT]",s)
