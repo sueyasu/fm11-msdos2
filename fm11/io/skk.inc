@@ -160,7 +160,7 @@ SKK_PARSE_NAME PROC NEAR
 SKK_CFG_MIN:
         MOV AL,ES:[SI]
         SUB AL,'A'
-        CMP AL,8
+        CMP AL,11
         JBE SKK_CFG_DRIVE
         JMP SKK_CFG_BAD
 SKK_CFG_DRIVE:
@@ -303,7 +303,7 @@ SKK_CACHE_UNIT PROC NEAR
         MOV WORD PTR [SKK_BYTE_PAGE],0FFFFH
 SKK_UNIT_TAG:
         CMP DL,8
-        JE SKK_UNIT_HDD
+        JAE SKK_UNIT_HDD
         XOR DH,DH
         MOV CL,11
         SHL DX,CL
@@ -364,7 +364,7 @@ SKK_SECTOR PROC NEAR
         MOV ES,DX
         MOV SI,AX
         CMP BYTE PTR [SKK_UNIT],8
-        JE SKK_SECTOR_TAG
+        JAE SKK_SECTOR_TAG
         XOR DX,DX
         MOV DL,[SKK_UNIT]
         MOV CL,11
@@ -375,11 +375,10 @@ SKK_SECTOR_TAG:
         CMP SI,[SKK_TAGS+BX]
         JE SKK_SECTOR_OK
         MOV WORD PTR [SKK_TAGS+BX],0FFFFH
-        SHL AX,1
         XOR DX,DX
         MOV DL,[SKK_UNIT]
         MOV CX,1
-        CALL DWORD PTR CS:[HWREADRUN]
+        CALL VOLREAD
         JC SKK_SECTOR_DONE
         MOV [SKK_TAGS+BX],SI
 SKK_SECTOR_OK:
@@ -404,10 +403,7 @@ SKK_OPEN PROC NEAR
 SKK_OPEN_UNIT:
         MOV [SKK_UNIT],AL
         MOV WORD PTR [SKK_BYTE_PAGE],0FFFFH
-        CMP AL,8
-        JE SKK_OPEN_HDD
-        MOV DL,AL
-        CALL SKK_CACHE_UNIT
+        CALL SKK_CACHE_RESET
 SKK_OPEN_HDD:
         XOR AX,AX
         CALL SKK_SECTOR
@@ -1147,7 +1143,7 @@ SKK_LOAD ENDP
 ; have moved to a different FAT chain. Keep current candidate on RAM only.
 SKK_REOPEN PROC NEAR
         CMP BYTE PTR [SKK_UNIT],8
-        JNE SKK_REOPEN_READ
+        JB SKK_REOPEN_READ
         CMP BYTE PTR [SKK_DIRTY],0
         JNE SKK_REOPEN_READ
         CLC

@@ -21,7 +21,7 @@ PRNDEV  DW CLKDEV,BIOSSEG,8000H,STRATEGY,PRNINT
 CLKDEV  DW DSKDEV,BIOSSEG,8008H,STRATEGY,CLKINT
         DB 'CLOCK   '
 DSKDEV  DW -1,-1,0000H,STRATEGY,DSKINT
-        DB 9,7 DUP(0)
+        DB 12,7 DUP(0)
 REQPTR DD 0
 KIND DB 0
 KEYVALID DB 0,0
@@ -57,7 +57,16 @@ BPBHDD DW 512
 ; DUP(OFFSET ...) entries when the target crosses 00FFh.
 BPBTAB DW OFFSET BPB,OFFSET BPB,OFFSET BPB,OFFSET BPB
        DW OFFSET BPBHD,OFFSET BPBHD,OFFSET BPBHD,OFFSET BPBHD
-       DW OFFSET BPBHDD
+       DW OFFSET BPBHDD,OFFSET HPBPB1,OFFSET HPBPB2,OFFSET HPBPB3
+; Four independent 13-byte BPBs, initially unavailable (total=0).
+HPBPB1 DB 13 DUP(0)
+HPBPB2 DB 13 DUP(0)
+HPBPB3 DB 13 DUP(0)
+HPBASE DW 8 DUP(0) ; physical LBA low/high for each slot
+HPMODE DB 0 ; 0 unavailable, 1 legacy, 2 partitioned
+HWRAWREAD DD 07600049H
+HWRAWWRITE DD 0760004DH
+HWQUERY DD 07600051H
 IRQFIFO DB 128 DUP(0)
 BOOTMEDIA DB 0
 BOOTUNIT DB 0
@@ -332,12 +341,12 @@ INITDEV:
         JE JLOCAL23
         JMP INITDONE
 JLOCAL23:
-        MOV BYTE PTR ES:[BX+13],9
+        MOV BYTE PTR ES:[BX+13],12
         MOV WORD PTR ES:[BX+18],OFFSET BPBTAB
         MOV WORD PTR ES:[BX+20],CS
 INITDONE: JMP FINISH
 BLOCKDEV:
-        CMP BYTE PTR ES:[BX+1],8
+        CMP BYTE PTR ES:[BX+1],11
         JA JLOCAL24
         JMP BUNITOK
 JLOCAL24:
@@ -454,7 +463,6 @@ BRREADY:
         PUSH CX
         MOV CX,BX
         MOV AX,SI
-        SHL AX,1
         CALL BLOCKRUN
         POP CX
         JNC BRDONE
@@ -502,7 +510,7 @@ ENDIF
         POPF
         RET
 DISPATCH ENDP
- ; AX=physical LBA, CX=logical run length, ES:DI=normalized buffer.
+ ; AX=logical LBA, CX=logical run length, ES:DI=normalized buffer.
 BLOCKRUN PROC NEAR
         PUSH DX
         XOR DX,DX
@@ -514,17 +522,90 @@ BLOCKRUN PROC NEAR
         POP ES
         POP BX
         JNE BRWRITE
-        CALL DWORD PTR CS:[HWREADRUN]
+        CALL VOLREAD
         POP DX
         RET
 BRWRITE:
 IF JAPANESE
         CALL SKK_CACHE_UNIT
 ENDIF
-        CALL DWORD PTR CS:[HWWRITERUN]
+        CALL VOLWRITE
         POP DX
         RET
 BLOCKRUN ENDP
+
+; AX=volume-relative 512-byte LBA, DL=unit, CX=count, ES:DI=buffer.
+; All registers preserved, including SI for DOS and SKK cache tags.
+VOLREAD PROC NEAR
+        PUSH BP
+        XOR BP,BP
+        CALL VOLIO
+        POP BP
+        RET
+VOLREAD ENDP
+VOLWRITE PROC NEAR
+        PUSH BP
+        MOV BP,1
+        CALL VOLIO
+        POP BP
+        RET
+VOLWRITE ENDP
+VOLIO PROC NEAR
+        PUSH AX
+        PUSH BX
+        PUSH SI
+        PUSH DX
+        CMP DL,8
+        JB VOFLOPPY
+        CMP DL,11
+        JA VOBAD
+        XOR DH,DH
+        MOV BX,DX
+        SHL BX,1
+        CMP BYTE PTR [HPABSENT+BX-16],0
+        JNE VOBAD
+        MOV SI,[BPBTAB+BX]
+        MOV BX,[SI+8]
+        SUB BX,AX
+        JC VOBAD
+        CMP CX,BX
+        JA VOBAD
+        OR CX,CX
+        JZ VOBAD
+        XOR SI,SI
+        SHL AX,1
+        RCL SI,1
+        SUB DL,8
+        MOV BX,DX
+        SHL BX,1
+        SHL BX,1
+        ADD AX,[HPBASE+BX]
+        ADC SI,[HPBASE+BX+2]
+        JC VOBAD
+        OR BP,BP
+        JNZ VOWRITE
+        CALL DWORD PTR CS:[HWRAWREAD]
+        JMP SHORT VODONE
+VOWRITE:
+        CALL DWORD PTR CS:[HWRAWWRITE]
+        JMP SHORT VODONE
+VOFLOPPY:
+        SHL AX,1
+        OR BP,BP
+        JNZ VOFWRITE
+        CALL DWORD PTR CS:[HWREADRUN]
+        JMP SHORT VODONE
+VOFWRITE:
+        CALL DWORD PTR CS:[HWWRITERUN]
+        JMP SHORT VODONE
+VOBAD:  STC
+VODONE: POP DX
+        POP SI
+        POP BX
+        POP AX
+        RET
+VOLIO ENDP
+
 PEEKKEY PROC NEAR
         PUSH SI
         XOR SI,SI
@@ -1091,6 +1172,267 @@ FEP_RAM_END DW 0
         INCLUDE FEPSCR.INC
 ENDIF
         INCLUDE ANSI.INC
+
+; Cold boot only. MBR entries use 512-byte LBA units.
+; Accept only native FAT12 partitions with fixed 73 reserved sectors,
+; 4 KiB clusters, 128 root entries and 12 sectors/FAT.
+; Invalid or overlapping table disables all HDD volumes.
+HPINIT PROC NEAR
+        PUSH ES
+        XOR AX,AX
+        MOV ES,AX
+        MOV WORD PTR [BPBHDD+8],0
+        CALL DWORD PTR CS:[HWQUERY]
+        JNC HPQOK
+        JMP HPDONE
+HPQOK:
+        MOV [HPCAP],BX
+        MOV [HPCAP+2],DX
+        MOV [HPMODEL],AL
+        XOR AX,AX
+        XOR SI,SI
+        MOV CX,1
+        MOV DI,3000H
+        CALL DWORD PTR CS:[HWRAWREAD]
+        JNC HPMBROK
+        JMP HPDONE
+HPMBROK:
+        CMP WORD PTR ES:[31FEH],0AA55H
+        JE HPSIGNED
+        CMP BYTE PTR [HPMODEL],9
+        JE HPBLANK
+        JMP HPDONE
+HPBLANK:
+        MOV WORD PTR [BPBHDD+8],20160
+        JMP HPLEGACY
+HPSIGNED:
+        ; Native legacy sector has FM11DOS OEM name and exact BPB.
+        CMP WORD PTR ES:[3003H],4D46H
+        JNE HPTABLE
+        CMP WORD PTR ES:[3005H],3131H
+        JNE HPTABLE
+        CMP WORD PTR ES:[3007H],4F44H
+        JNE HPTABLE
+        CMP WORD PTR ES:[3009H],2053H
+        JNE HPTABLE
+        CMP BYTE PTR [HPMODEL],9
+        JNE HPDONEJ
+        MOV WORD PTR [BPBHDD+8],20160
+        MOV SI,OFFSET BPBHDD
+        MOV DI,300BH
+        MOV CX,13
+        REPE CMPSB
+        JE HPLEGACY
+        MOV WORD PTR [BPBHDD+8],0
+HPDONEJ: JMP HPDONE
+HPLEGACY:
+        MOV BYTE PTR [HPMODE],1
+        PUSH ES
+        MOV AX,HWSEG
+        MOV ES,AX
+        MOV BYTE PTR ES:[59H],0
+        POP ES
+        JMP HPDONE
+HPTABLE:
+        XOR BP,BP
+HPENTRY:
+        MOV BX,BP
+        MOV CL,4
+        SHL BX,CL
+        ADD BX,31BEH
+        MOV AL,ES:[BX+4]
+        OR AL,AL
+        JNZ HPNONEMPTY
+        ; Unused entry must not carry a nonzero LBA/count.
+        MOV AX,ES:[BX+8]
+        OR AX,ES:[BX+10]
+        OR AX,ES:[BX+12]
+        OR AX,ES:[BX+14]
+        JZ HPNEXTJ
+        JMP HPINVALID
+HPNEXTJ: JMP HPNEXT
+HPNONEMPTY:
+        CMP BYTE PTR ES:[BX],0
+        JE HPFLAG
+        CMP BYTE PTR ES:[BX],80H
+        JE HPFLAG
+        JMP HPINVALID
+HPFLAG:
+        ; Reject non-FAT12 partitions in this initial native-only format.
+        CMP AL,1
+        JE HPTYPE
+        JMP HPINVALID
+HPTYPE:
+        CMP WORD PTR ES:[BX+14],0
+        JE HPSIZE
+        JMP HPINVALID
+HPSIZE:
+        MOV CX,ES:[BX+12]
+        CMP CX,113
+        JAE HPMIN
+        JMP HPINVALID
+HPMIN:
+        CMP CX,32768
+        JBE HPMAX
+        JMP HPINVALID
+HPMAX:
+        MOV AX,ES:[BX+8]
+        MOV DX,ES:[BX+10]
+        MOV SI,AX
+        OR SI,DX
+        JNZ HPSTART
+        JMP HPINVALID
+HPSTART:
+        ; Convert start and exclusive end to physical sectors.
+        SHL AX,1
+        RCL DX,1
+        JNC HPSTARTOK
+        JMP HPINVALID
+HPSTARTOK:
+        MOV SI,BP
+        SHL SI,1
+        SHL SI,1
+        MOV [HPBASE+SI],AX
+        MOV [HPBASE+SI+2],DX
+        SHL CX,1
+        ; 32768 logical sectors yields a physical count of 65536.
+        ADD AX,CX
+        ADC DX,0
+        CMP WORD PTR ES:[BX+12],32768
+        JNE HPEND
+        INC DX
+HPEND:
+        CMP DX,[HPCAP+2]
+        JB HPCAPOK
+        JA HPINVALIDJ
+        CMP AX,[HPCAP]
+        JBE HPCAPOK
+HPINVALIDJ: JMP HPINVALID
+HPCAPOK:
+        MOV [HPENDLO],AX
+        MOV [HPENDHI],DX
+        ; Check against all previously accepted entries.
+        XOR DI,DI
+HPOVER:
+        CMP DI,BP
+        JAE HPOVEROK
+        MOV BX,DI
+        SHL BX,1
+        MOV BX,[BPBTAB+BX+16]
+        MOV CX,[BX+8]
+        OR CX,CX
+        JZ HPOVERNEXT
+        MOV BX,DI
+        SHL BX,1
+        SHL BX,1
+        MOV AX,[HPBASE+BX]
+        MOV DX,[HPBASE+BX+2]
+        CMP DX,[HPENDHI]
+        JA HPOVERNEXT
+        JB HPOVERSECOND
+        CMP AX,[HPENDLO]
+        JAE HPOVERNEXT
+HPOVERSECOND:
+        SHL CX,1
+        JNC HPOVERADD
+        INC DX
+HPOVERADD:
+        ADD AX,CX
+        ADC DX,0
+        CMP DX,[HPBASE+SI+2]
+        JB HPOVERNEXT
+        JA HPINVALIDJ
+        CMP AX,[HPBASE+SI]
+        JBE HPOVERNEXT
+        JMP HPINVALID
+HPOVERNEXT:
+        INC DI
+        JMP SHORT HPOVER
+HPOVEROK:
+        MOV AX,[HPBASE+SI]
+        MOV DX,[HPBASE+SI+2]
+        MOV SI,DX
+        MOV CX,1
+        MOV DI,3200H
+        CALL DWORD PTR CS:[HWRAWREAD]
+        JC HPINVALIDJ
+        CMP WORD PTR ES:[33FEH],0AA55H
+        JNE HPINVALIDJ
+        CMP WORD PTR ES:[320BH],512
+        JNE HPINVALIDJ
+        CMP BYTE PTR ES:[320DH],8
+        JNE HPINVALIDJ
+        CMP WORD PTR ES:[320EH],73
+        JNE HPINVALIDJ
+        CMP BYTE PTR ES:[3210H],2
+        JNE HPINVALIDJ
+        CMP WORD PTR ES:[3211H],128
+        JNE HPINVALIDJ
+        CMP BYTE PTR ES:[3215H],0F8H
+        JNE HPINVALIDJ
+        CMP WORD PTR ES:[3216H],12
+        JNE HPINVALIDJ
+        MOV BX,BP
+        MOV CL,4
+        SHL BX,CL
+        MOV AX,ES:[BX+31CAH]
+        CMP AX,ES:[3213H]
+        JNE HPINVALIDJ
+        ; Copy validated BPB into its slot (DS=driver, ES=zero).
+        MOV BX,BP
+        SHL BX,1
+        MOV DI,[BPBTAB+BX+16]
+        MOV SI,320BH
+        MOV CX,13
+HPCOPY:
+        MOV AL,ES:[SI]
+        MOV [DI],AL
+        INC SI
+        INC DI
+        LOOP HPCOPY
+HPNEXT:
+        INC BP
+        CMP BP,4
+        JAE HPVALID
+        JMP HPENTRY
+HPVALID:
+        MOV BYTE PTR [HPMODE],2
+        JMP SHORT HPDONE
+HPINVALID:
+        MOV WORD PTR [BPBHDD+8],0
+        MOV WORD PTR [HPBPB1+8],0
+        MOV WORD PTR [HPBPB2+8],0
+        MOV WORD PTR [HPBPB3+8],0
+HPDONE:
+        ; DOSINIT requires a valid BPB even for absent slots. Use the legacy
+        ; geometry as placeholder, but mark absence in a separate bitmap.
+        XOR BX,BX
+HPPLACE:
+        MOV SI,[BPBTAB+BX+16]
+        CMP WORD PTR [SI+8],0
+        JNE HPPRESENT
+        MOV BYTE PTR [HPABSENT+BX],1
+        MOV DI,SI
+        MOV SI,OFFSET BPBHD
+        MOV CX,13
+        PUSH ES
+        PUSH DS
+        POP ES
+        REP MOVSB
+        POP ES
+HPPRESENT:
+        ADD BX,2
+        CMP BX,8
+        JB HPPLACE
+        POP ES
+        RET
+HPINIT ENDP
+HPCAP DD 0
+HPMODEL DB 0
+HPENDLO DW 0
+HPENDHI DW 0
+HPABSENT DB 8 DUP(0)
+
 HWINIT:
         CLI
         MOV CS:[BOOTMEDIA],AL
@@ -1111,6 +1453,7 @@ HWINIT:
         XOR AX,AX
         MOV SS,AX
         MOV SP,3F00H
+        CALL HPINIT
 IF JAPANESE
         CALL JP_INIT
 ENDIF

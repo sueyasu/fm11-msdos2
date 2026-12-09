@@ -53,6 +53,8 @@ call near hdd_query
 retf
 ; Raw HDD ABI identification at 0055h.
 db 'HDD1'
+; 0059h: nonzero if legacy M2233B whole-disk format is NOT permitted.
+legacy_protect db 1
 hdd_raw_read:
     mov byte [cs:mode],0x44
     jmp short hdd_raw_run

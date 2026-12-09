@@ -71,6 +71,16 @@ start:
     je .parsed
     jmp usage
 .parsed:
+    cmp byte [target],8
+    jne .legacy_ok
+    mov ax,0760h
+    mov es,ax
+    cmp byte [es:59h],0
+    push cs
+    pop es
+    je .legacy_ok
+    jmp bad
+.legacy_ok:
 %ifdef FORMAT_BUILD
     ; Protect the boot drive, including when the current drive is elsewhere.
     mov al,[target]
