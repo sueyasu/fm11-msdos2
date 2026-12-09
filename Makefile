@@ -28,11 +28,12 @@ check:
 	$(PYTHON) tools/import_upstream.py --check
 	$(PYTHON) -c 'from tools.build_core import check_elliott; check_elliott()'
 	$(PYTHON) tools/vendor_skk.py
-test-build: $(SYSTEM)/HDDTEST.COM
+test-build: $(SYSTEM)/HDDTEST.COM build/ipl_mbr.bin build/ipl_hdd2.bin
 	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_standard_utilities.py
 	$(PYTHON) tests/test_hdd_image.py
 	$(PYTHON) tests/test_hdd_transport.py
+	$(PYTHON) tests/test_hdd_partitions.py
 	$(PYTHON) tests/test_floppy_images.py
 	$(PYTHON) tests/test_floppy_pair_geometry.py
 	$(PYTHON) tests/test_disk_runs.py
@@ -227,4 +228,14 @@ check-vendored-skk:
 hdd-test: $(SYSTEM)/HDDTEST.COM $(SYSTEM)/IO.SYS
 $(SYSTEM)/HDDTEST.COM: fm11/utils/hddtest.asm
 	mkdir -p $(SYSTEM)
+	$(NASM) -f bin $< -o $@
+
+# Partitioned HDD development images; never replace an existing image.
+.PHONY: hdd-partition-tools
+hdd-partition-tools: build/ipl_mbr.bin build/ipl_hdd2.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(STANDARD_UTILS)
+build/ipl_mbr.bin: fm11/ipl/ipl_mbr.asm fm11/io/mdc.inc
+	mkdir -p build
+	$(NASM) -f bin $< -o $@
+build/ipl_hdd2.bin: fm11/ipl/ipl_hdd2.asm fm11/io/mdc.inc
+	mkdir -p build
 	$(NASM) -f bin $< -o $@

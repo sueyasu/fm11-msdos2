@@ -2,6 +2,9 @@
 ; AX = physical LBA, BX = DMA bank-0 address, CL = DMA mode 46h/4Ah.
 ; All general registers preserved by hdd_sector. CF set on failure.
 ; Based on the FM-11 CP/M-86 MDC protocol (MIT), independently structured.
+%ifdef MDC_RUN
+%define MDC_LBA32 1
+%endif
 hdd_set_binary:
     mov dx,0xfdc2
     mov al,0x20
@@ -129,7 +132,7 @@ hdd_run:
     xor al,al
     out dx,al
     out dx,al
-%ifdef MDC_RUN
+%ifdef MDC_LBA32
     mov ax,[cs:disk_lba_hi]
     xchg al,ah
     out dx,al

@@ -69,6 +69,7 @@ HWRAWWRITE DD 0760004DH
 HWQUERY DD 07600051H
 IRQFIFO DB 128 DUP(0)
 BOOTMEDIA DB 0
+BOOTPART DB 0
 BOOTUNIT DB 0
 ACTUNIT DB 0
 ACTMEDIA DB 0
@@ -1278,9 +1279,10 @@ HPMIN:
 HPMAX:
         MOV AX,ES:[BX+8]
         MOV DX,ES:[BX+10]
-        MOV SI,AX
-        OR SI,DX
+        OR DX,DX
         JNZ HPSTART
+        CMP AX,2
+        JAE HPSTART
         JMP HPINVALID
 HPSTART:
         ; Convert start and exclusive end to physical sectors.
@@ -1298,9 +1300,12 @@ HPSTARTOK:
         ; 32768 logical sectors yields a physical count of 65536.
         ADD AX,CX
         ADC DX,0
+        JC HPINVALIDJ
         CMP WORD PTR ES:[BX+12],32768
         JNE HPEND
         INC DX
+        JNZ HPEND
+        JMP HPINVALID
 HPEND:
         CMP DX,[HPCAP+2]
         JB HPCAPOK
@@ -1436,12 +1441,23 @@ HPABSENT DB 8 DUP(0)
 HWINIT:
         CLI
         MOV CS:[BOOTMEDIA],AL
+        MOV CS:[BOOTPART],AH
         MOV AX,CS
         MOV DS,AX
         ; IPL identifies the controller (0,1,2); boot unit is 0,4,8.
         MOV AL,[BOOTMEDIA]
         SHL AL,1
         SHL AL,1
+        CMP AL,8
+        JNE HPBOOTUNIT
+        MOV AH,[BOOTPART]
+        AND AH,0FCH
+        CMP AH,80H
+        JNE HPBOOTUNIT
+        MOV AH,[BOOTPART]
+        AND AH,3
+        ADD AL,AH
+HPBOOTUNIT:
         MOV [BOOTUNIT],AL
         ; Publish fixed boot unit for FORMAT protection.
         PUSH ES
@@ -1454,6 +1470,18 @@ HWINIT:
         MOV SS,AX
         MOV SP,3F00H
         CALL HPINIT
+        CMP BYTE PTR [BOOTMEDIA],2
+        JNE HPBOOTOK
+        XOR BX,BX
+        MOV BL,[BOOTUNIT]
+        SUB BL,8
+        SHL BX,1
+        CMP BYTE PTR [HPABSENT+BX],0
+        JE HPBOOTOK
+HPBOOTSTOP:
+        HLT
+        JMP SHORT HPBOOTSTOP
+HPBOOTOK:
 IF JAPANESE
         CALL JP_INIT
 ENDIF
