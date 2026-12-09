@@ -42,7 +42,7 @@ start:
     lodsb
     and al,0dfh
     sub al,'A'
-    cmp al,8
+    cmp al,11
     jbe .letter
     jmp usage
 .letter:
@@ -71,14 +71,31 @@ start:
     je .parsed
     jmp usage
 .parsed:
+    ; HDD-3 partition target support requires resident ABI.
     cmp byte [target],8
-    jne .legacy_ok
+    jb .legacy_ok
     mov ax,07a0h
     mov es,ax
+    cmp word [es:5bh],4448h
+    jne .hdd_bad
+    cmp word [es:5dh],3350h
+    jne .hdd_bad
+    cmp byte [es:5ah],0
+    jne .hdd_bad
     cmp byte [es:59h],0
+    jne .partition
     push cs
     pop es
+    cmp byte [target],8
     je .legacy_ok
+    jmp bad
+.partition:
+    push cs
+    pop es
+    call partition_template
+    mov byte [partition],1
+    jmp short .legacy_ok
+.hdd_bad:
     jmp bad
 .legacy_ok:
 %ifdef FORMAT_BUILD
@@ -119,6 +136,9 @@ start:
     jmp bad
 .read_ok:
     ; Geometry must agree with the fixed target unit, not just any BPB.
+    mov si,part_ipl
+    cmp byte [partition],0
+    jne .match_target
     mov si,ipl2d
     cmp byte [target],4
     jb .match_target
@@ -290,6 +310,37 @@ start:
     int 21h
     mov ax,4c00h
     int 21h
+; Read the existing volume's VBR through the resident partition mapping.
+; A nonbootable partition (H2N) is valid for FORMAT or SYS.
+partition_template:
+    mov al,[target]
+    xor dx,dx
+    mov cx,1
+    mov bx,buffer
+    int 25h
+    pop dx
+    jc .bad
+    cmp word [buffer+510],0aa55h
+    jne .bad
+    cmp word [buffer+3],4d46h
+    jne .bad
+    cmp word [buffer+5],3131h
+    jne .bad
+    cmp word [buffer+7],3248h
+    jne .bad
+    cmp word [buffer+9],2050h
+    je .marker
+    cmp word [buffer+9],204eh
+    jne .bad
+.marker:
+    mov si,buffer
+    mov di,part_ipl
+    mov cx,256
+    rep movsw
+    mov word [part_ipl+9],2050h
+    ret
+.bad:
+    jmp bad
 spaces:
     cmp byte [si],' '
     je .skip
@@ -433,6 +484,7 @@ error:
     int 21h
 signature db 'FM11SYS4'
 target db 0
+partition db 0
 ipl dw 0
 length dw 0
 reserved dw 0
@@ -446,7 +498,7 @@ limits dw 17408,19456,20480
 %ifdef FORMAT_BUILD
 %include 'fm11/utils/format.inc'
 %else
-help db 13,10,'Usage: SYS drive: (A: through I:, source = current drive)',13,10,24h
+help db 13,10,'Usage: SYS drive: (A: through L:, source = current drive)',13,10,24h
 confirm db 13,10,'Replace target system files and boot area (Y/N)? ',24h
 failed db 13,10,'System transfer failed. Target may be incomplete.',13,10,24h
 success db 13,10,'System transferred.',13,10,24h
@@ -454,6 +506,7 @@ success db 13,10,'System transferred.',13,10,24h
 ipl2d incbin 'build/ipl_2d.bin'
 ipl2hd incbin 'build/ipl_2hd.bin'
 iplhdd incbin 'build/ipl_hdd.bin'
+part_ipl times 512 db 0
 %ifdef FORMAT_BUILD
 ; Two 10900-byte alternatives guarantee a DMA-safe track buffer.
 buffer: times 21800 db 0

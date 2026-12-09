@@ -28,12 +28,13 @@ check:
 	$(PYTHON) tools/import_upstream.py --check
 	$(PYTHON) -c 'from tools.build_core import check_elliott; check_elliott()'
 	$(PYTHON) tools/vendor_skk.py
-test-build: $(SYSTEM)/HDDTEST.COM build/ipl_mbr.bin build/ipl_hdd2.bin
+test-build: $(SYSTEM)/FDISK.COM $(SYSTEM)/HDDTEST.COM build/ipl_mbr.bin build/ipl_hdd2.bin
 	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_standard_utilities.py
 	$(PYTHON) tests/test_hdd_image.py
 	$(PYTHON) tests/test_hdd_transport.py
 	$(PYTHON) tests/test_hdd_partitions.py
+	$(PYTHON) tests/test_hdd_management.py
 	$(PYTHON) tests/test_floppy_images.py
 	$(PYTHON) tests/test_floppy_pair_geometry.py
 	$(PYTHON) tests/test_disk_runs.py
@@ -238,4 +239,11 @@ build/ipl_mbr.bin: fm11/ipl/ipl_mbr.asm fm11/io/mdc.inc
 	$(NASM) -f bin $< -o $@
 build/ipl_hdd2.bin: fm11/ipl/ipl_hdd2.asm fm11/io/mdc.inc
 	mkdir -p build
+	$(NASM) -f bin $< -o $@
+
+# HDD-3 management utility; explicit target during development.
+.PHONY: fdisk
+fdisk: $(SYSTEM)/FDISK.COM
+$(SYSTEM)/FDISK.COM: fm11/utils/fdisk.asm build/ipl_mbr.bin build/ipl_hdd2.bin
+	mkdir -p $(SYSTEM)
 	$(NASM) -f bin $< -o $@

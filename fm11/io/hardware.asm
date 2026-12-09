@@ -55,6 +55,9 @@ retf
 db 'HDD1'
 ; 0059h: nonzero if legacy M2233B whole-disk format is NOT permitted.
 legacy_protect db 1
+; 005Ah: FDISK has changed the disk; DOS HDD mappings are stale until reset.
+hdd_stale db 0
+db 'HDP3'
 hdd_raw_read:
     mov byte [cs:mode],0x44
     jmp short hdd_raw_run

@@ -9,6 +9,10 @@ select_format_media:
     mov bx,ax
     shl bx,1
     mov ax,[ipl_table+bx]
+    cmp byte [partition],0
+    je .selected
+    mov ax,part_ipl
+.selected:
     mov [ipl],ax
     ret
 
@@ -105,6 +109,10 @@ format_volume:
     mov byte [buffer+2],90h
     mov word [buffer+32],0f4fah ; CLI; HLT
     mov word [buffer+34],0fdebH ; JMP back to HLT
+    cmp byte [partition],0
+    je .signature
+    mov word [buffer+9],204eh ; FM11H2N: nonbootable partition
+.signature:
     mov word [buffer+510],0aa55h
     xor dx,dx
     mov bx,buffer
@@ -248,7 +256,7 @@ track_length dw 0
 track_ptr dw 0
 sector_bytes dw 0
 metadata_end dw 0
-help db 13,10,'Usage: FORMAT drive: [/S] (A: through I:)',13,10
+help db 13,10,'Usage: FORMAT drive: [/S] (A: through L:)',13,10
      db 'Boot and current drives are protected.',13,10,'$'
 confirm db 13,10,'WARNING: ALL FILES on '
 target_letter db 'B'

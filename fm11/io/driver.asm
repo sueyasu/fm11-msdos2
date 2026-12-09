@@ -560,6 +560,12 @@ VOLIO PROC NEAR
         JB VOFLOPPY
         CMP DL,11
         JA VOBAD
+        PUSH ES
+        MOV BX,HWSEG
+        MOV ES,BX
+        CMP BYTE PTR ES:[5AH],0
+        POP ES
+        JNE VOBAD
         XOR DH,DH
         MOV BX,DX
         SHL BX,1
