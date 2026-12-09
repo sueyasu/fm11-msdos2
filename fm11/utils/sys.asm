@@ -23,6 +23,8 @@ start:
     je .driver_ok
     jmp bad
 .driver_ok:
+    mov al,[es:28h]
+    mov [boot_media],al
 %ifdef FORMAT_BUILD
     cmp word [es:29h],4d46h ; 'FM'
     je .fmt_sig2
@@ -98,14 +100,12 @@ start:
 .hdd_bad:
     jmp bad
 .legacy_ok:
-%ifdef FORMAT_BUILD
     ; Protect the boot drive, including when the current drive is elsewhere.
     mov al,[target]
     cmp al,[boot_media]
     jne .not_boot
     jmp usage
 .not_boot:
-%endif
     mov ah,19h
     int 21h
     cmp al,[target]
@@ -228,6 +228,17 @@ start:
     mov ax,4c01h
     int 21h
 .confirmed:
+%ifndef FORMAT_BUILD
+    cmp byte [partition],0
+    je .copy_ready
+    mov word [part_ipl+9],204eh
+    mov bx,part_ipl
+    xor dx,dx
+    mov cx,1
+    call absolute_write
+    mov word [part_ipl+9],2050h
+.copy_ready:
+%endif
 %ifdef FORMAT_BUILD
     call format_volume
     cmp byte [system_switch],0
@@ -310,9 +321,24 @@ start:
     int 21h
     mov ax,4c00h
     int 21h
-; Read the existing volume's VBR through the resident partition mapping.
-; A nonbootable partition (H2N) is valid for FORMAT or SYS.
+; Construct native VBR from validated resident partition geometry.
+; FORMAT accepts an unformatted partition; SYS requires an existing native VBR.
 partition_template:
+    mov ax,07a0h
+    mov es,ax
+    xor bx,bx
+    mov bl,[target]
+    sub bl,8
+    shl bx,1
+    mov ax,[es:bx+5fh]
+    push cs
+    pop es
+    cmp ax,113
+    jb .bad
+    cmp ax,32768
+    ja .bad
+    mov [part_ipl+19],ax
+%ifndef FORMAT_BUILD
     mov al,[target]
     xor dx,dx
     mov cx,1
@@ -333,10 +359,10 @@ partition_template:
     cmp word [buffer+9],204eh
     jne .bad
 .marker:
-    mov si,buffer
-    mov di,part_ipl
-    mov cx,256
-    rep movsw
+    mov si,part_ipl
+    call match
+    jne .bad
+%endif
     mov word [part_ipl+9],2050h
     ret
 .bad:
@@ -485,6 +511,9 @@ error:
 signature db 'FM11SYS4'
 target db 0
 partition db 0
+%ifndef FORMAT_BUILD
+boot_media db 0
+%endif
 ipl dw 0
 length dw 0
 reserved dw 0
@@ -506,7 +535,19 @@ success db 13,10,'System transferred.',13,10,24h
 ipl2d incbin 'build/ipl_2d.bin'
 ipl2hd incbin 'build/ipl_2hd.bin'
 iplhdd incbin 'build/ipl_hdd.bin'
-part_ipl times 512 db 0
+part_ipl:
+    db 0ebh,1eh,90h,'FM11H2P '
+    dw 512
+    db 8
+    dw 73
+    db 2
+    dw 128,0
+    db 0f8h
+    dw 12
+    times 32-($-part_ipl) db 0
+    db 0fah,0f4h,0ebh,0fdh
+    times 510-($-part_ipl) db 0
+    dw 0aa55h
 %ifdef FORMAT_BUILD
 ; Two 10900-byte alternatives guarantee a DMA-safe track buffer.
 buffer: times 21800 db 0

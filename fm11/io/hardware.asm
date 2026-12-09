@@ -58,6 +58,8 @@ legacy_protect db 1
 ; 005Ah: FDISK has changed the disk; DOS HDD mappings are stale until reset.
 hdd_stale db 0
 db 'HDP3'
+; 005Fh: four validated partition lengths (512-byte sectors); zero absent.
+partition_lengths dw 0,0,0,0
 hdd_raw_read:
     mov byte [cs:mode],0x44
     jmp short hdd_raw_run

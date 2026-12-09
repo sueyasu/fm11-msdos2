@@ -1241,6 +1241,7 @@ HPLEGACY:
         POP ES
         JMP HPDONE
 HPTABLE:
+        MOV BYTE PTR [HPACTIVE],0
         XOR BP,BP
 HPENTRY:
         MOV BX,BP
@@ -1262,8 +1263,11 @@ HPNONEMPTY:
         CMP BYTE PTR ES:[BX],0
         JE HPFLAG
         CMP BYTE PTR ES:[BX],80H
+        JNE HPFLAGBAD
+        INC BYTE PTR [HPACTIVE]
+        CMP BYTE PTR [HPACTIVE],1
         JE HPFLAG
-        JMP HPINVALID
+HPFLAGBAD: JMP HPINVALID
 HPFLAG:
         ; Reject non-FAT12 partitions in this initial native-only format.
         CMP AL,1
@@ -1360,47 +1364,28 @@ HPOVERNEXT:
         INC DI
         JMP SHORT HPOVER
 HPOVEROK:
-        MOV AX,[HPBASE+SI]
-        MOV DX,[HPBASE+SI+2]
-        MOV SI,DX
-        MOV CX,1
-        MOV DI,3200H
-        CALL DWORD PTR CS:[HWRAWREAD]
-        JC HPINVALIDJ
-        CMP WORD PTR ES:[33FEH],0AA55H
-        JNE HPINVALIDJ
-        CMP WORD PTR ES:[320BH],512
-        JNE HPINVALIDJ
-        CMP BYTE PTR ES:[320DH],8
-        JNE HPINVALIDJ
-        CMP WORD PTR ES:[320EH],73
-        JNE HPINVALIDJ
-        CMP BYTE PTR ES:[3210H],2
-        JNE HPINVALIDJ
-        CMP WORD PTR ES:[3211H],128
-        JNE HPINVALIDJ
-        CMP BYTE PTR ES:[3215H],0F8H
-        JNE HPINVALIDJ
-        CMP WORD PTR ES:[3216H],12
-        JNE HPINVALIDJ
+        ; Geometry belongs to the MBR, including unformatted partitions.
         MOV BX,BP
         MOV CL,4
         SHL BX,CL
         MOV AX,ES:[BX+31CAH]
-        CMP AX,ES:[3213H]
-        JNE HPINVALIDJ
-        ; Copy validated BPB into its slot (DS=driver, ES=zero).
         MOV BX,BP
         SHL BX,1
         MOV DI,[BPBTAB+BX+16]
-        MOV SI,320BH
+        PUSH ES
+        PUSH DS
+        POP ES
+        MOV SI,OFFSET HPNATIVE
         MOV CX,13
-HPCOPY:
-        MOV AL,ES:[SI]
-        MOV [DI],AL
-        INC SI
-        INC DI
-        LOOP HPCOPY
+        REP MOVSB
+        MOV [DI-5],AX
+        POP ES
+        ; Export validated logical sector count for FORMAT.
+        PUSH ES
+        MOV DX,HWSEG
+        MOV ES,DX
+        MOV ES:[BX+5FH],AX
+        POP ES
 HPNEXT:
         INC BP
         CMP BP,4
@@ -1410,6 +1395,14 @@ HPVALID:
         MOV BYTE PTR [HPMODE],2
         JMP SHORT HPDONE
 HPINVALID:
+        PUSH ES
+        MOV AX,HWSEG
+        MOV ES,AX
+        XOR AX,AX
+        MOV DI,5FH
+        MOV CX,4
+        REP STOSW
+        POP ES
         MOV WORD PTR [BPBHDD+8],0
         MOV WORD PTR [HPBPB1+8],0
         MOV WORD PTR [HPBPB2+8],0
@@ -1438,8 +1431,16 @@ HPPRESENT:
         POP ES
         RET
 HPINIT ENDP
+HPNATIVE DW 512
+         DB 8
+         DW 0049H
+         DB 2
+         DW 128,0
+         DB 0F8H
+         DW 12
 HPCAP DD 0
 HPMODEL DB 0
+HPACTIVE DB 0
 HPENDLO DW 0
 HPENDHI DW 0
 HPABSENT DB 8 DUP(0)

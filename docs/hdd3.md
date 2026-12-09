@@ -1,27 +1,11 @@
 # HDD-3 ディスク管理
 
-FDISK.COM は開発用に make fdisk で生成する（配布イメージへの収録は後続）。
-FDISK または FDISK /LIST は読み取り専用で、開始LBA・長さを16進論理セクタで表示する。
-FDISK /INIT は全HDDを破棄して、論理LBA16から最大32768セクタずつ最大4個のFAT12を自動作成する。
-各ボリュームは空のFAT・ルートディレクトリ・非起動VBRを持つ。I:をアクティブにする。
-FDISK /ACTIVE 1～4 は既存のネイティブMBRのアクティブフラグを切り替える。
-個別サイズ指定や個別パーティションの追加・削除は未実装。
-変更はFD起動かつカレントドライブがFDのときに限り、確認後に行う。
-変更後はHDDの通常I/Oを拒否するので、FDからリセットして再認識させる。
-FORMAT I:～L: は対象のボリュームだけを初期化し、MBRと他ボリュームには触れない。
-SYS I:～L: と FORMAT /S は予約領域へシステム転送し、起動可能マーカーを最後に設定する。
-FDISKのアクティブ設定は別途行う。
-旧M2233B非パーティション形式も引き続き利用可能。
-旧版のユーティリティは混用しない。
+FDISKは引数なしで起動する。m=ヘルプ、p=一覧、n=作成、d=削除、a=アクティブ切替、o=空のMBR、w=書込終了、q=破棄終了。変更はwまでメモリ上のみ。番号1～4はI:～L:固定。nは番号と1～16 MiB（Enterで最大）を入力する。最大の連続空き領域（16 MiB上限、同容量なら低LBA優先）を使用する。任意のスロットを削除できる。空のHDDや旧形式からの移行はoで明示的に初期化する。wはFD起動・FDカレント時のみ許可し、確認後に書き込む。新規VBRだけをゼロにし、FATとルートはFORMATに任せる。書込後はFDから再起動するまでHDD通常I/Oを拒否する。未フォーマットのドライブはFORMATするまで通常利用しない。
+
+make fdisk で build/system/FDISK.COM を生成する。現段階は手動でテストFDに収録する。
 
 ## 確認
-
-    make
-    make japanese
-    make test-build
-    make fdisk
-
-FDISK.COMをFDに追加し、使い捨ての空HDD（truncateで生成）をマウントしてFD起動。
-FDISK /LIST、FDISK /INIT、リセット、FDISK /LIST、DIR I:～L:、CHKDSKを確認。
-次に FORMAT J:、SYS J:、FDISK /ACTIVE 2、リセットしてHDDから起動しJ:を確認。
-FORMAT K: /S、他パーティションのファイル保持、従来媒体のFORMAT/SYSも確認する。
+make; make japanese; make test-build; make fdisk
+空HDDでFDISKを起動し、o/y、n/1/Enter、n/2/Enter、p、q。ディスクが変わらないことを確認。
+再度同様に作成し、a/2、w/y。FDから再起動して FORMAT I:、FORMAT J: /S。HDD起動でJ:を確認する。
+既存パーティションを保持してd/n/a/wの動作、空き領域再利用、FORMAT/SYSの従来媒体回帰を確認する。

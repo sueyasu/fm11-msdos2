@@ -1,4 +1,4 @@
-; FM-11 native HDD partition manager. DOS 2.11 / 8086.
+; FM-11 native interactive partition editor. All edits staged until w.
 cpu 8086
 bits 16
 org 100h
@@ -8,6 +8,15 @@ start:
     push cs
     pop es
     cld
+    mov si,81h
+.skip:
+    lodsb
+    cmp al,' '
+    je .skip
+    cmp al,9
+    je .skip
+    cmp al,13
+    jne usage
     mov ax,07a0h
     mov es,ax
     cmp word [es:55h],4448h
@@ -24,89 +33,561 @@ start:
     pop es
     call 07a0h:0051h
     jc bad
-    mov [model],al
     shr dx,1
     rcr bx,1
     mov [capacity],bx
     mov [capacity+2],dx
-    mov si,81h
-    call spaces
-    cmp byte [si],13
+    call read_mbr
+    call native_mbr
+    jc .foreign
+    call validate_table
+    jc .foreign
+    mov byte [native],1
+    jmp short .banner
+.foreign:
+    mov dx,unknown_msg
+    call print
+.banner:
+    mov dx,banner_msg
+    call print
+loop_cmd:
+    mov dx,prompt
+    call line
+    cmp byte [input+1],1
+    jne loop_cmd
+    mov al,[input+2]
+    or al,20h
+    cmp al,'m'
+    je help
+    cmp al,'p'
     je list
-    cmp byte [si],'/'
-    jne usage
-    inc si
-    mov di,cmd_list
-    call token
-    jnc .list
-    mov di,cmd_init
-    call token
-    jnc .init
-    mov di,cmd_active
-    call token
-    jc usage
-    call spaces
-    lodsb
+    cmp al,'q'
+    je quit
+    cmp al,'o'
+    je empty
+    cmp byte [native],1
+    jne need_table
+    cmp al,'n'
+    je create
+    cmp al,'d'
+    je delete
+    cmp al,'a'
+    je active
+    cmp al,'w'
+    je save
+help:
+    mov dx,help_msg
+    call print
+    jmp loop_cmd
+need_table:
+    mov dx,unknown_msg
+    call print
+    jmp loop_cmd
+quit:
+    mov ax,4c00h
+    int 21h
+empty:
+    mov dx,empty_msg
+    call yes
+    jc loop_cmd
+    mov si,mbr_template
+    mov di,mbr
+    mov cx,256
+    rep movsw
+    mov byte [native],1
+    mov byte [dirty],1
+    mov byte [replace_table],1
+    mov byte [newmask],0
+    jmp loop_cmd
+line:
+    call print
+    mov byte [input+1],0
+    mov dx,input
+    mov ah,0ah
+    int 21h
+    call newline
+    ret
+yes:
+    call line
+    cmp byte [input+1],1
+    jne .no
+    mov al,[input+2]
+    or al,20h
+    cmp al,'y'
+    jne .no
+    clc
+    ret
+.no:
+    stc
+    ret
+slot_input:
+    mov dx,slot_msg
+    call line
+    cmp byte [input+1],1
+    jne .bad
+    mov al,[input+2]
     sub al,'1'
     cmp al,3
-    ja usage
+    ja .bad
     mov [slot],al
-    call spaces
-    cmp byte [si],13
-    jne usage
-    jmp active
-.list:
-    call spaces
-    cmp byte [si],13
-    jne usage
-    jmp list
-.init:
-    call spaces
-    cmp byte [si],13
-    jne usage
-    jmp initialize
-
-; Compare token, case insensitive, leave SI unchanged on mismatch.
-token:
-    push si
-.next:
-    mov al,[di]
-    inc di
-    or al,al
-    jz .end
-    mov ah,[si]
-    inc si
-    and ah,0dfh
-    cmp al,ah
-    jne .bad
-    jmp short .next
-.end:
-    cmp byte [si],13
-    je .ok
-    cmp byte [si],' '
-    je .ok
-    cmp byte [si],9
-    jne .bad
-.ok:
-    pop ax
+    xor ah,ah
+    mov bx,ax
+    mov cl,4
+    shl bx,cl
+    add bx,mbr+446
     clc
     ret
 .bad:
-    pop si
     stc
     ret
-spaces:
-    cmp byte [si],' '
-    je .skip
-    cmp byte [si],9
-    jne .done
-.skip:
-    inc si
-    jmp short spaces
+slot_bit:
+    mov cl,[slot]
+    mov al,1
+    shl al,cl
+    ret
+validate_table:
+    mov byte [active_count],0
+    mov di,mbr+446
+.outer:
+    cmp byte [di+4],0
+    jne .used
+    mov ax,[di+8]
+    or ax,[di+10]
+    or ax,[di+12]
+    or ax,[di+14]
+    jnz .bad
+    cmp byte [di],0
+    jne .bad
+    jmp .next
+.used:
+    cmp byte [di+4],1
+    jne .bad
+    cmp byte [di],0
+    je .flag
+    cmp byte [di],80h
+    jne .bad
+    inc byte [active_count]
+    cmp byte [active_count],1
+    ja .bad
+.flag:
+    cmp word [di+14],0
+    jne .bad
+    mov cx,[di+12]
+    cmp cx,113
+    jb .bad
+    cmp cx,32768
+    ja .bad
+    mov ax,[di+8]
+    mov dx,[di+10]
+    or dx,dx
+    jnz .start_ok
+    cmp ax,2
+    jb .bad
+.start_ok:
+    add ax,cx
+    adc dx,0
+    jc .bad
+    cmp dx,[capacity+2]
+    ja .bad
+    jb .end_ok
+    cmp ax,[capacity]
+    ja .bad
+.end_ok:
+    mov [endpos],ax
+    mov [endpos+2],dx
+    mov bx,mbr+446
+.overlap:
+    cmp bx,di
+    jae .next
+    cmp byte [bx+4],0
+    je .prev
+    mov ax,[bx+8]
+    mov dx,[bx+10]
+    cmp dx,[endpos+2]
+    ja .prev
+    jb .other_end
+    cmp ax,[endpos]
+    jae .prev
+.other_end:
+    add ax,[bx+12]
+    adc dx,0
+    cmp dx,[di+10]
+    jb .prev
+    ja .bad
+    cmp ax,[di+8]
+    ja .bad
+.prev:
+    add bx,16
+    jmp short .overlap
+.next:
+    add di,16
+    cmp di,mbr+510
+    jb .outer
+    clc
+    ret
+.bad:
+    stc
+    ret
+list:
+    mov dx,capacity_msg
+    call print
+    mov ax,[capacity]
+    mov dx,[capacity+2]
+    call decimal
+    call newline
+    cmp byte [native],1
+    jne need_table
+    mov dx,list_msg
+    call print
+    xor bp,bp
+    mov di,mbr+446
+.row:
+    cmp byte [di+4],0
+    je .next
+    mov dx,bp
+    add dl,'1'
+    call putc
+    mov dl,' '
+    call putc
+    mov dx,bp
+    add dl,'I'
+    call putc
+    mov dl,':'
+    call putc
+    mov dl,' '
+    call putc
+    mov dl,'-'
+    cmp byte [di],80h
+    jne .flag
+    mov dl,'*'
+.flag:
+    call putc
+    mov dl,' '
+    call putc
+    mov ax,[di+8]
+    mov dx,[di+10]
+    call decimal
+    mov dl,' '
+    call putc
+    mov ax,[di+12]
+    xor dx,dx
+    call decimal
+    mov dl,' '
+    call putc
+    mov ax,[di+12]
+    xor dx,dx
+    mov bx,2048
+    div bx
+    xor dx,dx
+    call decimal
+    mov dx,mib_msg
+    call print
+.next:
+    add di,16
+    inc bp
+    cmp bp,4
+    jb .row
+    jmp loop_cmd
+delete:
+    call slot_input
+    jc invalid
+    cmp byte [bx+4],1
+    jne invalid
+    push bx
+    mov dx,delete_msg
+    call yes
+    pop bx
+    jc loop_cmd
+    mov di,bx
+    xor ax,ax
+    mov cx,8
+    rep stosw
+    call slot_bit
+    not al
+    and [newmask],al
+    mov byte [dirty],1
+    jmp loop_cmd
+active:
+    call slot_input
+    jc invalid
+    cmp byte [bx+4],1
+    jne invalid
+    mov al,[bx]
+    xor al,80h
+    mov di,mbr+446
+    mov cx,4
+.clear:
+    mov byte [di],0
+    add di,16
+    loop .clear
+    mov [bx],al
+    mov byte [dirty],1
+    jmp loop_cmd
+; Find largest free extent, capped at 32768 sectors, lowest start on ties.
+find_gap:
+    mov word [position],16
+    mov word [position+2],0
+    mov word [bestlen],0
+.again:
+    mov ax,[capacity]
+    mov dx,[capacity+2]
+    mov [endpos],ax
+    mov [endpos+2],dx
+    mov word [nearest],0
+    mov di,mbr+446
+.scan:
+    cmp byte [di+4],1
+    jne .next
+    mov dx,[di+10]
+    mov ax,[di+8]
+    cmp dx,[position+2]
+    jb .before
+    ja .compare
+    cmp ax,[position]
+    jae .compare
+.before:
+    add ax,[di+12]
+    adc dx,0
+    cmp dx,[position+2]
+    jb .next
+    ja .cover
+    cmp ax,[position]
+    jbe .next
+.cover:
+    mov [position],ax
+    mov [position+2],dx
+    jmp .again
+.compare:
+    cmp dx,[endpos+2]
+    ja .next
+    jb .take
+    cmp ax,[endpos]
+    jae .next
+.take:
+    mov [endpos],ax
+    mov [endpos+2],dx
+    mov [nearest],di
+.next:
+    add di,16
+    cmp di,mbr+510
+    jb .scan
+    mov ax,[endpos]
+    mov dx,[endpos+2]
+    sub ax,[position]
+    sbb dx,[position+2]
+    jc .done
+    or dx,dx
+    jnz .cap
+    cmp ax,32768
+    jbe .size
+.cap:
+    mov ax,32768
+.size:
+    cmp ax,[bestlen]
+    jbe .advance
+    mov [bestlen],ax
+    mov ax,[position]
+    mov dx,[position+2]
+    mov [bestpos],ax
+    mov [bestpos+2],dx
+.advance:
+    cmp word [bestlen],32768
+    je .done
+    mov di,[nearest]
+    or di,di
+    jz .done
+    mov ax,[di+8]
+    mov dx,[di+10]
+    add ax,[di+12]
+    adc dx,0
+    mov [position],ax
+    mov [position+2],dx
+    jmp .again
 .done:
     ret
-
-; Read or write logical disk LBA SI:AX via physical transport.
+create:
+    call slot_input
+    jc invalid
+    cmp byte [bx+4],0
+    jne invalid
+    mov [entry],bx
+    call find_gap
+    cmp word [bestlen],113
+    jb no_space
+    mov dx,max_msg
+    call print
+    mov ax,[bestlen]
+    xor dx,dx
+    call decimal
+    call newline
+    mov dx,size_msg
+    call line
+    xor cx,cx
+    mov cl,[input+1]
+    jcxz .max
+    mov si,input+2
+    xor ax,ax
+.parse:
+    mov dl,[si]
+    inc si
+    sub dl,'0'
+    cmp dl,9
+    ja invalid
+    xor dh,dh
+    mov bx,10
+    push dx
+    mul bx
+    pop dx
+    add ax,dx
+    cmp ax,16
+    ja invalid
+    loop .parse
+    or ax,ax
+    jz invalid
+    mov cl,11
+    shl ax,cl
+    cmp ax,[bestlen]
+    ja no_space
+    jmp short .size_ok
+.max:
+    mov ax,[bestlen]
+.size_ok:
+    mov bx,[entry]
+    mov [bx+12],ax
+    mov ax,[bestpos]
+    mov dx,[bestpos+2]
+    mov [bx+8],ax
+    mov [bx+10],dx
+    mov byte [bx+4],1
+    mov word [bx+1],0fffeh
+    mov byte [bx+3],0ffh
+    mov word [bx+5],0fffeh
+    mov byte [bx+7],0ffh
+    call slot_bit
+    or [newmask],al
+    mov byte [dirty],1
+    jmp loop_cmd
+invalid:
+    mov dx,invalid_msg
+    call print
+    jmp loop_cmd
+no_space:
+    mov dx,space_msg
+    call print
+    jmp loop_cmd
+save:
+    cmp byte [dirty],0
+    je quit
+    cmp byte [bootunit],8
+    jae protected
+    mov ah,19h
+    int 21h
+    cmp al,8
+    jae protected
+    mov ax,07a0h
+    mov es,ax
+    cmp byte [es:5ah],0
+    push cs
+    pop es
+    jne protected
+    call validate_table
+    jc invalid
+    mov dx,write_msg
+    call yes
+    jc loop_cmd
+    mov ah,0dh
+    int 21h
+    mov ax,07a0h
+    mov es,ax
+    mov byte [es:5ah],1
+    mov byte [es:59h],1
+    push cs
+    pop es
+    ; Only newly allocated VBRs are invalidated. FORMAT initializes FAT/root.
+    mov byte [slot],0
+.invalidate:
+    call slot_bit
+    test [newmask],al
+    jz .next
+    xor bx,bx
+    mov bl,[slot]
+    mov cl,4
+    shl bx,cl
+    mov ax,[mbr+bx+454]
+    mov si,[mbr+bx+456]
+    mov di,zeros
+    mov cx,1
+    call write_lba
+    jc bad
+.next:
+    inc byte [slot]
+    cmp byte [slot],4
+    jb .invalidate
+    cmp byte [replace_table],0
+    je commit_mbr
+    mov ax,1
+    xor si,si
+    mov cx,1
+    mov di,stage_template
+    call write_lba
+    jc bad
+commit_mbr:
+    xor ax,ax
+    xor si,si
+    mov cx,1
+    mov di,mbr
+    call write_lba
+    jc bad
+    mov dx,reboot_msg
+    call print
+    jmp quit
+protected:
+    mov dx,protected_msg
+    call print
+    jmp loop_cmd
+usage:
+    mov dx,usage_msg
+    jmp error
+bad:
+    mov dx,error_msg
+error:
+    call print
+    mov ax,4c01h
+    int 21h
+decimal:
+    push ax
+    push bx
+    push cx
+    push dx
+    push si
+    mov bx,10
+    xor cx,cx
+.digit:
+    mov si,ax
+    mov ax,dx
+    xor dx,dx
+    div bx
+    push ax
+    mov ax,si
+    div bx
+    mov si,dx
+    pop dx
+    push si
+    inc cx
+    mov si,ax
+    or si,dx
+    jnz .digit
+.emit:
+    pop dx
+    add dl,'0'
+    call putc
+    loop .emit
+    pop si
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
 read_lba:
     push ax
     push si
@@ -159,261 +640,6 @@ native_mbr:
 .bad:
     stc
     ret
-list:
-    mov dx,capacity_msg
-    call print
-    mov ax,[capacity+2]
-    call hexword
-    mov ax,[capacity]
-    call hexword
-    call newline
-    call read_mbr
-    call native_mbr
-    jc .unknown
-    mov dx,list_msg
-    call print
-    mov bp,0
-    mov di,mbr+446
-.row:
-    mov dx,bp
-    add dl,'I'
-    call putc
-    mov dl,':'
-    call putc
-    mov dl,' '
-    call putc
-    mov dl,'-'
-    cmp byte [di],80h
-    jne .flag
-    mov dl,'*'
-.flag:
-    call putc
-    mov dl,' '
-    call putc
-    mov ax,[di+10]
-    call hexword
-    mov ax,[di+8]
-    call hexword
-    mov dl,' '
-    call putc
-    mov ax,[di+14]
-    call hexword
-    mov ax,[di+12]
-    call hexword
-    call newline
-    add di,16
-    inc bp
-    cmp bp,4
-    jb .row
-    jmp success
-.unknown:
-    mov dx,unknown_msg
-    call print
-    jmp success
-
-; Mutating commands only while booted and running from a floppy.
-protect:
-    cmp byte [bootunit],8
-    jae bad
-    mov ah,19h
-    int 21h
-    cmp al,8
-    jae bad
-    mov ax,07a0h
-    mov es,ax
-    cmp byte [es:5ah],0
-    push cs
-    pop es
-    jne bad
-    ret
-confirm:
-    call print
-    mov ah,1
-    int 21h
-    and al,0dfh
-    cmp al,'Y'
-    jne cancelled
-    call newline
-    ; Flush DOS before changing physical partition metadata.
-    mov ah,0dh
-    int 21h
-    mov ax,07a0h
-    mov es,ax
-    mov byte [es:5ah],1
-    mov byte [es:59h],1
-    push cs
-    pop es
-    ret
-active:
-    call protect
-    call read_mbr
-    call native_mbr
-    jc bad
-    xor bx,bx
-    mov bl,[slot]
-    mov cl,4
-    shl bx,cl
-    cmp byte [mbr+bx+450],1
-    jne bad
-    cmp word [mbr+bx+458],113
-    jb bad
-    cmp word [mbr+bx+460],0
-    jne bad
-    mov dx,active_msg
-    call confirm
-    mov di,mbr+446
-    mov cx,4
-.clear:
-    mov byte [di],0
-    add di,16
-    loop .clear
-    xor bx,bx
-    mov bl,[slot]
-    mov cl,4
-    shl bx,cl
-    mov byte [mbr+bx+446],80h
-    jmp commit_mbr
-
-initialize:
-    call protect
-    ; Construct the complete table before asking for confirmation.
-    mov si,mbr_template
-    mov di,mbr
-    mov cx,256
-    rep movsw
-    mov ax,[capacity]
-    mov dx,[capacity+2]
-    sub ax,16
-    sbb dx,0
-    jc bad
-    mov [remaining],ax
-    mov [remaining+2],dx
-    mov word [position],16
-    mov word [position+2],0
-    mov di,mbr+446
-    xor bp,bp
-.plan:
-    mov ax,[remaining]
-    cmp word [remaining+2],0
-    jne .maximum
-    cmp ax,113
-    jb .planned
-    cmp ax,32768
-    jbe .size
-.maximum:
-    mov ax,32768
-.size:
-    mov byte [di+4],1
-    mov word [di+1],0fffeh
-    mov byte [di+3],0ffh
-    mov word [di+5],0fffeh
-    mov byte [di+7],0ffh
-    mov [di+12],ax
-    mov bx,[position]
-    mov [di+8],bx
-    mov bx,[position+2]
-    mov [di+10],bx
-    add [position],ax
-    adc word [position+2],0
-    sub [remaining],ax
-    sbb word [remaining+2],0
-    add di,16
-    inc bp
-    cmp bp,4
-    jb .plan
-.planned:
-    or bp,bp
-    jz bad
-    mov byte [mbr+446],80h
-    mov dx,init_msg
-    call confirm
-    ; Invalidate old MBR before writing any new volume metadata.
-    xor ax,ax
-    xor si,si
-    mov di,zeros
-    mov cx,1
-    call write_lba
-    jc bad
-    mov bp,mbr+446
-.volume:
-    cmp byte [ds:bp+4],1
-    jne .stage
-    mov ax,[ds:bp+8]
-    mov si,[ds:bp+10]
-    mov dx,105
-.zero:
-    mov cx,8
-    cmp dx,cx
-    jae .run
-    mov cx,dx
-.run:
-    mov di,zeros
-    call write_lba
-    jc bad
-    add ax,cx
-    jnc .advance
-    inc si
-.advance:
-    sub dx,cx
-    jnz .zero
-    ; Valid nonbootable VBR + two initial FAT sectors.
-    mov ax,[ds:bp+12]
-    mov [vbr+19],ax
-    mov ax,[ds:bp+8]
-    mov si,[ds:bp+10]
-    mov di,vbr
-    mov cx,1
-    call write_lba
-    jc bad
-    add ax,73
-    jnc .fat1
-    inc si
-.fat1:
-    mov di,fat
-    call write_lba
-    jc bad
-    add ax,12
-    jnc .fat2
-    inc si
-.fat2:
-    call write_lba
-    jc bad
-    add bp,16
-    cmp bp,mbr+510
-    jb .volume
-.stage:
-    mov ax,1
-    xor si,si
-    mov cx,1
-    mov di,stage_template
-    call write_lba
-    jc bad
-commit_mbr:
-    xor ax,ax
-    xor si,si
-    mov cx,1
-    mov di,mbr
-    call write_lba
-    jc bad
-    mov dx,reboot_msg
-    call print
-success:
-    mov ax,4c00h
-    int 21h
-cancelled:
-    mov dx,cancel_msg
-    call print
-    mov ax,4c02h
-    int 21h
-usage:
-    mov dx,usage_msg
-    jmp short error
-bad:
-    mov dx,error_msg
-error:
-    call print
-    mov ax,4c01h
-    int 21h
 print:
     push ax
     mov ah,9
@@ -429,68 +655,49 @@ putc:
 newline:
     mov dx,crlf
     jmp print
-hexword:
-    push ax
-    push bx
-    push cx
-    push dx
-    mov bx,ax
-    mov cx,4
-.digit:
-    rol bx,1
-    rol bx,1
-    rol bx,1
-    rol bx,1
-    mov dl,bl
-    and dl,15
-    add dl,'0'
-    cmp dl,'9'
-    jbe .emit
-    add dl,7
-.emit:
-    call putc
-    loop .digit
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
-; "/" is unchanged by case normalization (0DFh would clear bit 5).
-cmd_list db 'LIST',0
-cmd_init db 'INIT',0
-cmd_active db 'ACTIVE',0
-usage_msg db 13,10,'FDISK [/LIST | /INIT | /ACTIVE 1-4]',13,10,24h
-capacity_msg db 'Disk logical sectors (hex): ',24h
-list_msg db 'Drive Active Start    Length (hex)',13,10,24h
-unknown_msg db 'No native FM-11 partition table.',13,10,24h
-init_msg db 'WARNING: ALL HDD PARTITIONS AND FILES WILL BE LOST. Continue (Y/N)? ',24h
-active_msg db 'Change active HDD partition (Y/N)? ',24h
-reboot_msg db 'Partition table changed. RESET from floppy before accessing HDD.',13,10,24h
-cancel_msg db 13,10,'Cancelled.',13,10,24h
-error_msg db 13,10,'FDISK failed. If writing started, reset and inspect disk.',13,10,24h
+banner_msg db 'FM-11 MS-DOS FDISK',13,10,24h
+prompt db 13,10,'Command (m for help): ',24h
+help_msg db '  m  print this help',13,10
+    db '  p  print partition table',13,10
+    db '  n  create DOS partition',13,10
+    db '  d  delete partition',13,10
+    db '  a  toggle active flag',13,10
+    db '  o  create empty partition table',13,10
+    db '  w  write table to disk and exit',13,10
+    db '  q  quit without saving',13,10,24h
+usage_msg db 'Usage: FDISK (no options)',13,10,24h
+capacity_msg db 'Disk logical sectors: ',24h
+list_msg db 'No Drive Boot Start Sectors MiB (rounded down)',13,10,24h
+mib_msg db ' MiB',13,10,24h
+unknown_msg db 'No valid native table. Use o to create one.',13,10,24h
+empty_msg db 'Replace ALL partition entries in memory (y/N)? ',24h
+delete_msg db 'Delete partition in memory (y/N)? ',24h
+slot_msg db 'Partition number (1-4): ',24h
+max_msg db 'Maximum available logical sectors: ',24h
+size_msg db 'Size in MiB (1-16, Enter=maximum): ',24h
+invalid_msg db 'Invalid selection or table.',13,10,24h
+space_msg db 'Insufficient contiguous free space.',13,10,24h
+write_msg db 'WARNING: write partition changes to HDD (y/N)? ',24h
+reboot_msg db 'Table written. RESET from floppy, FORMAT new partitions.',13,10,24h
+protected_msg db 'Write requires FD boot/current drive and no pending reset.',13,10,24h
+error_msg db 'FDISK failed. If writing started, reset and inspect disk.',13,10,24h
 crlf db 13,10,24h
-model db 0
 bootunit db 0
 slot db 0
+native db 0
+dirty db 0
+replace_table db 0
+newmask db 0
+active_count db 0
 capacity dd 0
-remaining dd 0
 position dd 0
+endpos dd 0
+bestpos dd 0
+bestlen dw 0
+nearest dw 0
+entry dw 0
+input db 16,0,17 dup(0)
 mbr_template incbin 'build/ipl_mbr.bin'
 stage_template incbin 'build/ipl_hdd2.bin'
 mbr times 512 db 0
-vbr:
-    db 0ebh,1eh,90h,'FM11H2N '
-    dw 512
-    db 8
-    dw 73
-    db 2
-    dw 128,0
-    db 0f8h
-    dw 12
-    times 32-($-vbr) db 0
-    db 0fah,0f4h,0ebh,0fdh
-    times 510-($-vbr) db 0
-    dw 0aa55h
-fat db 0f8h,0ffh,0ffh
-    times 509 db 0
-zeros times 4096 db 0
+zeros times 512 db 0
