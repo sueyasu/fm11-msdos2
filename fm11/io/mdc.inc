@@ -5,6 +5,8 @@
 %ifdef MDC_RUN
 %define MDC_LBA32 1
 %endif
+; The second-stage IPL inherits binary mode from the MBR and needs only READ.
+%ifndef MDC_STAGE2
 hdd_set_binary:
     mov dx,0xfdc2
     mov al,0x20
@@ -66,6 +68,7 @@ hdd_check_model:
 %endif
 .done:
     ret
+%endif ; MDC_STAGE2
 
 hdd_sector:
 %ifdef MDC_RUN

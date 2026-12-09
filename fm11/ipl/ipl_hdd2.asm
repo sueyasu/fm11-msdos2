@@ -102,6 +102,8 @@ halt:
 active db 0ffh
 start_lba dw 0
 disk_lba_hi dw 0
+; MBR has already established binary mode; omit unused initialization/SENSE.
+%define MDC_STAGE2 1
 %define MDC_LBA32 1
 %include "fm11/io/mdc.inc"
 times 510-($-$$) db 0
