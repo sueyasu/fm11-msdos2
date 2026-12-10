@@ -43,6 +43,19 @@ start:
     call spaces
     lodsb
     and al,0dfh
+%ifdef FORMAT_BUILD
+    cmp al,'H'
+    jne .drive_letter
+    mov bx,[si]
+    and bx,0dfdfh
+    cmp bx,4444h
+    jne .drive_letter
+    add si,2
+    mov byte [whole_disk],1
+    mov byte [target],8
+    jmp short .colon
+.drive_letter:
+%endif
     sub al,'A'
     cmp al,11
     jbe .letter
@@ -73,6 +86,16 @@ start:
     je .parsed
     jmp usage
 .parsed:
+%ifdef FORMAT_BUILD
+    cmp byte [whole_disk],0
+    je .volume_target
+    call whole_prepare
+    call select_format_media
+    cmp byte [system_switch],0
+    jne .geometry_ok
+    jmp .ask
+.volume_target:
+%endif
     ; HDD-3 partition target support requires resident ABI.
     cmp byte [target],8
     jb .legacy_ok
@@ -224,6 +247,12 @@ start:
     mov [target_letter],al
 %endif
     mov dx,confirm
+%ifdef FORMAT_BUILD
+    cmp byte [whole_disk],0
+    je .prompt
+    mov dx,whole_confirm
+.prompt:
+%endif
     mov ah,9
     int 21h
     mov ah,1
@@ -246,6 +275,15 @@ start:
 .copy_ready:
 %endif
 %ifdef FORMAT_BUILD
+    cmp byte [whole_disk],0
+    je .normal_format
+    call whole_format
+    mov dx,whole_success
+    mov ah,9
+    int 21h
+    mov ax,4c00h
+    int 21h
+.normal_format:
     call format_volume
     cmp byte [system_switch],0
     jne .copy_system
@@ -490,6 +528,14 @@ absolute_write:
     push si
     push di
     push bp
+%ifdef FORMAT_BUILD
+    cmp byte [whole_disk],0
+    je .dos_write
+    call whole_raw_write
+    jnc .ok
+    jmp bad
+.dos_write:
+%endif
     mov al,[target]
     int 26h
     pop ax ; discard FLAGS left by INT 26h, preserving live CF
@@ -509,6 +555,11 @@ usage:
     jmp error
 bad:
     mov dx,failed
+%ifdef FORMAT_BUILD
+    cmp byte [whole_started],0
+    je error
+    mov dx,whole_failed
+%endif
 error:
     mov ah,9
     int 21h

@@ -65,6 +65,10 @@ loop_cmd:
     je quit
     cmp al,'o'
     je empty
+    cmp al,'c'
+    je clear_table
+    cmp al,'w'
+    je save
     cmp byte [native],1
     jne need_table
     cmp al,'n'
@@ -73,8 +77,6 @@ loop_cmd:
     je delete
     cmp al,'a'
     je active
-    cmp al,'w'
-    je save
 help:
     mov dx,help_msg
     call print
@@ -97,6 +99,23 @@ empty:
     mov byte [native],1
     mov byte [dirty],1
     mov byte [replace_table],1
+    mov byte [newmask],0
+    jmp loop_cmd
+clear_table:
+    mov dx,clear_msg
+    call yes
+    jc loop_cmd
+    ; Stage an unsigned, zero-filled LBA 0, not an empty native MBR.
+    push cs
+    pop es
+    cld
+    mov di,mbr
+    xor ax,ax
+    mov cx,256
+    rep stosw
+    mov byte [native],0
+    mov byte [dirty],1
+    mov byte [replace_table],0
     mov byte [newmask],0
     jmp loop_cmd
 line:
@@ -543,6 +562,10 @@ commit_mbr:
     call write_lba
     jc bad
     mov dx,reboot_msg
+    cmp byte [native],1
+    je .report
+    mov dx,cleared_msg
+.report:
     call print
     jmp quit
 protected:
@@ -678,6 +701,7 @@ help_msg db '  m  print this help',13,10
     db '  d  delete partition',13,10
     db '  a  toggle active flag',13,10
     db '  o  create empty partition table',13,10
+    db '  c  clear partition table',13,10
     db '  w  write table to disk and exit',13,10
     db '  q  quit without saving',13,10,24h
 usage_msg db 'Usage: FDISK (no options)',13,10,24h
@@ -689,6 +713,8 @@ decimal_width db 0
 mib_msg db 13,10,24h
 unknown_msg db 'No valid native table. Use o to create one.',13,10,24h
 empty_msg db 'Replace ALL partition entries in memory (y/N)? ',24h
+clear_msg db 'Clear ALL partitions and boot sector in memory (y/N)? ',24h
+cleared_msg db 'Partition table cleared. RESET from floppy before HDD access.',13,10,24h
 delete_msg db 'Delete partition in memory (y/N)? ',24h
 slot_msg db 'Partition number (1-4): ',24h
 max_msg db 'Maximum available logical sectors: ',24h

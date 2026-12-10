@@ -137,6 +137,247 @@ format_volume:
     int 21h
     ret
 
+; FORMAT HDD does not use the old DOS DPBs, even if I: was a partition.
+; Validate everything possible before the destructive confirmation.
+whole_prepare:
+    cmp byte [boot_media],8
+    jae .protected
+    mov ah,19h
+    int 21h
+    cmp al,8
+    jae .protected
+    add al,'A'
+    mov [source_path],al
+    mov ax,07a0h
+    mov es,ax
+    cmp word [es:55h],4448h
+    jne .unsupported
+    cmp word [es:57h],3144h
+    jne .unsupported
+    cmp word [es:5bh],4448h
+    jne .unsupported
+    cmp word [es:5dh],3350h
+    jne .unsupported
+    cmp byte [es:5ah],0
+    jne .protected
+    push cs
+    pop es
+    call 07a0h:0051h
+    jc .unsupported
+    or dx,dx
+    jnz .unsupported
+    shr bx,1
+    cmp bx,113
+    jb .unsupported
+    mov [iplhdd+19],bx
+    ret
+.protected:
+    mov dx,whole_protected
+    jmp error
+.unsupported:
+    mov dx,whole_unsupported
+    jmp error
+
+whole_format:
+    ; Flush old DOS buffers BEFORE invalidating the current HDD mappings.
+    mov ah,0dh
+    int 21h
+    mov ax,07a0h
+    mov es,ax
+    mov byte [es:5ah],1
+    mov byte [es:59h],1
+    push cs
+    pop es
+    mov byte [whole_started],1
+    call format_volume
+    cmp byte [system_switch],0
+    je .done
+    call whole_install
+.done:
+    ret
+
+; All writes go through the physical HDD API, not INT 26h or DOS files.
+; Input DX=logical LBA, BX=buffer, CX=count. Split into <=8-sector runs.
+; Called with the original registers saved by absolute_write.
+whole_raw_write:
+    push es
+    push cs
+    pop es
+    mov di,bx
+    mov bp,cx
+.next:
+    mov cx,bp
+    cmp cx,8
+    jbe .count
+    mov cx,8
+.count:
+    mov ax,dx
+    shl ax,1
+    xor si,si
+    call 07a0h:004dh
+    jc .done
+    add dx,cx
+    sub bp,cx
+    jz .ok
+    mov ax,cx
+    mov cl,9
+    shl ax,cl
+    add di,ax
+    jmp short .next
+.ok:
+    clc
+.done:
+    pop es
+    ret
+
+; Only three system files are installed. Their maximum combined allocation
+; is 15 clusters, so all FAT12 entries fit in the first 512-byte FAT sector.
+; format_volume already zeroed the remainder of both FATs and the root.
+; Keep the nonbootable VBR until all data, FATs, and directory entries exist.
+whole_install:
+    mov si,names
+    mov bp,3
+.file:
+    call set_names
+    call load_file
+    ; Recheck lengths at the time of the actual read.
+    mov ax,[length]
+    cmp ax,20480
+    ja .bad
+    cmp bp,3
+    jne .dos
+    cmp ax,17408
+    jne .bad
+    jmp short .pad
+.dos:
+    cmp bp,2
+    jne .pad
+    cmp ax,19456
+    ja .bad
+.pad:
+    push cs
+    pop es
+    cld
+    mov di,buffer
+    add di,ax
+    mov cx,20480
+    sub cx,ax
+    xor ax,ax
+    rep stosb
+    ; Reserved boot payload: exact IO.SYS and MSDOS.SYS slots.
+    cmp bp,1
+    je .file_data
+    mov dx,1
+    mov cx,34
+    cmp bp,3
+    je .reserved
+    mov dx,35
+    mov cx,38
+.reserved:
+    mov bx,buffer
+    call absolute_write
+.file_data:
+    mov ax,[length]
+    add ax,4095
+    mov cl,12
+    shr ax,cl
+    mov [whole_count],ax
+    mov di,[whole_root_ptr]
+    mov bx,[whole_cluster]
+    mov [di+26],bx
+    mov ax,[length]
+    mov [di+28],ax
+    add word [whole_root_ptr],32
+    mov dx,bx
+    sub dx,2
+    shl dx,1
+    shl dx,1
+    shl dx,1
+    add dx,105
+    mov cx,[whole_count]
+    shl cx,1
+    shl cx,1
+    shl cx,1
+    mov bx,buffer
+    call absolute_write
+    ; Pack the FAT12 chain, preserving the neighbouring nibble.
+    mov bx,[whole_cluster]
+    mov cx,[whole_count]
+.fat:
+    mov ax,bx
+    inc ax
+    cmp cx,1
+    jne .value
+    mov ax,0fffh
+.value:
+    mov di,bx
+    shr di,1
+    add di,bx
+    test bl,1
+    jnz .odd
+    and word [whole_fat+di],0f000h
+    or word [whole_fat+di],ax
+    jmp short .next
+.odd:
+    shl ax,1
+    shl ax,1
+    shl ax,1
+    shl ax,1
+    and word [whole_fat+di],000fh
+    or word [whole_fat+di],ax
+.next:
+    inc bx
+    loop .fat
+    mov [whole_cluster],bx
+    add si,12
+    dec bp
+    jz .finish
+    jmp .file
+.finish:
+    mov bx,whole_fat
+    mov cx,1
+    mov dx,73
+    call absolute_write
+    mov dx,85
+    call absolute_write
+    mov bx,whole_root
+    mov dx,97
+    call absolute_write
+    ; Publish the bootable sector last, after both FATs and root are valid.
+    mov bx,iplhdd
+    xor dx,dx
+    call absolute_write
+    ret
+.bad:
+    jmp bad
+
+whole_disk db 0
+whole_started db 0
+whole_cluster dw 2
+whole_count dw 0
+whole_root_ptr dw whole_root
+whole_fat db 0f8h,0ffh,0ffh
+    times 509 db 0
+whole_root:
+    db 'IO      SYS',7
+    times 10 db 0
+    dw 0,21h,0
+    dd 0
+    db 'MSDOS   SYS',7
+    times 10 db 0
+    dw 0,21h,0
+    dd 0
+    db 'COMMAND COM',20h
+    times 10 db 0
+    dw 0,21h,0
+    dd 0
+    times 416 db 0
+whole_confirm db 13,10,'WARNING: ALL PARTITIONS AND FILES on HDD will be destroyed. Continue (Y/N)? $'
+whole_protected db 13,10,'FORMAT HDD requires FD boot/current drive and no pending reset.$'
+whole_unsupported db 13,10,'FORMAT HDD requires a supported HDD smaller than 16 MiB.$'
+whole_success db 13,10,'HDD format complete. RESET before accessing HDD.$'
+whole_failed db 13,10,'HDD format failed. RESET before accessing HDD; disk may be incomplete.$'
+
 track_failure:
     ; AX from resident FORMAT entry: AH=phase, AL=unmodified status.
     mov [track_error],ax
@@ -257,6 +498,7 @@ track_ptr dw 0
 sector_bytes dw 0
 metadata_end dw 0
 help db 13,10,'Usage: FORMAT drive: [/S] (A: through L:)',13,10
+     db '       FORMAT HDD [/S]',13,10
      db 'Boot and current drives are protected.',13,10,'$'
 confirm db 13,10,'WARNING: ALL FILES on '
 target_letter db 'B'

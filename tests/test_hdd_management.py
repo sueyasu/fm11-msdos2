@@ -15,6 +15,35 @@ class Management(unittest.TestCase):
                 self.assertEqual(int.from_bytes(b[19:21],"little"),n)
                 self.assertEqual(b[21:24],bytes([0xf8,12,0]))
                 self.assertLessEqual(105,n)
+    def test_whole_disk_contract(self):
+        fdisk=(ROOT/"fm11/utils/fdisk.asm").read_text()
+        fmt=(ROOT/"fm11/utils/format.inc").read_text()
+        sysasm=(ROOT/"fm11/utils/sys.asm").read_text()
+        dispatch=fdisk[fdisk.index("loop_cmd:"):fdisk.index("help:")]
+        self.assertLess(dispatch.index("cmp al,'c'"),dispatch.index("cmp byte [native],1"))
+        self.assertLess(dispatch.index("cmp al,'w'"),dispatch.index("cmp byte [native],1"))
+        clear=fdisk[fdisk.index("clear_table:"):fdisk.index("line:")]
+        for marker in ("rep stosw","mov byte [native],0","mov byte [dirty],1",
+                       "mov byte [replace_table],0","mov byte [newmask],0"):
+            self.assertIn(marker,clear)
+        self.assertNotIn("call write_lba",clear)
+        self.assertIn("call whole_prepare",sysasm)
+        self.assertIn("call whole_raw_write",sysasm)
+        self.assertIn("call whole_format",sysasm)
+        prepare=fmt[fmt.index("whole_prepare:"):fmt.index("whole_format:")]
+        self.assertIn("or dx,dx",prepare)
+        self.assertNotIn("[es:59h]",prepare)
+        whole=fmt[fmt.index("whole_format:"):fmt.index("whole_raw_write:")]
+        self.assertLess(whole.index("int 21h"),whole.index("mov byte [es:5ah],1"))
+        self.assertIn("call 07a0h:004dh",fmt)
+        install=fmt[fmt.index("whole_install:"):fmt.index("whole_disk db")]
+        self.assertIn("add dx,105",install)
+        self.assertIn("mov dx,73",install)
+        self.assertIn("mov dx,85",install)
+        self.assertIn("mov dx,97",install)
+        self.assertGreater(install.index("mov bx,iplhdd"),install.index("mov bx,whole_root"))
+        self.assertNotIn("call store_file",install)
+
     def test_contract(self):
         src=(ROOT/"fm11/utils/fdisk.asm").read_text()
         self.assertIn("Command (m for help):",src)
