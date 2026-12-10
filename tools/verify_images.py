@@ -109,7 +109,7 @@ def verify_volume(raw, media, ipl, files, *, geometry=None):
         require(0xff8 <= cluster <= 0xfff, "missing FAT end: "+name)
         require(recovered[:size] == expected, "file payload: "+name)
     require(tuple(entries)[:3] == FILES[:3], "system root entry order")
-    require(set(entries) == set(files), "missing root files")
+    require(set(entries) == set(files), "missing root files: " + ", ".join(sorted(set(files)-set(entries))))
     for n in range(2, clusters+2):
         require((next_cluster(n)!=0) == (n in used), f"orphan cluster {n}")
     return len(used), clusters
@@ -171,7 +171,10 @@ def main():
                 elif args.skk or media=="hdd":
                     raise ValueError("Required single-kanji dictionary missing")
                 volume_files["CONFIG.SYS"]=dictionary_config(media, extra.exists(), word=word)
-            used, total = verify_volume(raw, media, (build/iplname).read_bytes(), volume_files)
+            try:
+                used, total = verify_volume(raw, media, (build/iplname).read_bytes(), volume_files)
+            except (ValueError, OSError, struct.error) as exc:
+                raise ValueError(f"{rawpath}: {exc}") from exc
             if args.skk and media != "hdd":
                 require((total-used)*GEOMETRY[media][3]*512 >= 16384,
                         "FD free-space floor")
