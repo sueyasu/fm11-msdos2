@@ -7,14 +7,14 @@
 
 GitHub ReleasesにFDのD88ファイルを直接掲載する。ZIPへの
 一括格納は必須ではない。英語版、日本語版、辞書専用FDをファイル名
-またはリリース説明で区別する。同名の英語版・日本語版D88は
-アップロード時に異なる名前を付ける。RAWとHDD IMGはビルド可能だが、
+またはリリース説明で区別する。日本語版の配布用イメージはファイル名に
+_ja を含むため、アップロード時の改名は不要。RAWとHDD IMGはビルド可能だが、
 配布対象に含めるかは管理者が決める。
 
 | 区分 | 対象 |
 |---|---|
 | 英語版 | build/images/ 直下の2D/2HD D88 |
-| 日本語版 | build/images/ja-skk/ の2D/2HD D88 |
+| 日本語版 | build/images/ja-skk/fm11_msdos2_ja_2d.d88、fm11_msdos2_ja_2hd.d88 |
 | 辞書専用FD | build/images/skk/ の2D/2HD D88 |
 | ライセンス | Microsoft LICENSE、LICENSE.FM11、Elliott COPYING.TXT/README.TXT、SKK原本の通知・GPL v2全文 |
 | 対応ソース | リリースタグのソース、固定S/M/L原本、辞書変換・イメージ生成ソース |

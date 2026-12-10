@@ -119,6 +119,9 @@ make verify-skk-floppy
 
 make japanese は試験辞書と確認用ファイルを含む開発用、
 make japanese-skk はSKK辞書を含む配布用イメージを生成します。
+生成先は build/images/ja-skk/ で、ファイル名は
+fm11_msdos2_ja_2d.d88/.raw、fm11_msdos2_ja_2hd.d88/.raw、
+fm11_msdos2_ja_hdd.img です。旧名のイメージは自動削除しません。
 後者はJPAPI.COM、JPTEST.BAT/TXT、JPTOOLS.BAT、ANSITEST.TXTを
 収録せず、JPAPI.COMのビルドにも依存しません。
 skk-floppy はPythonのみで動作し、2D/2HD辞書専用FDと辞書単体を

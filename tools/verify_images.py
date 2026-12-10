@@ -148,7 +148,8 @@ def main():
             files[name]=data
     try:
         for media in (("2hd",) if args.compat else GEOMETRY):
-            stem = images/("fm11_msdos2_"+media)
+            from mk_jp_fixture import image_stem
+            stem = images/image_stem(media, skk=args.japanese and args.skk)
             rawpath = stem.with_suffix(".img" if media=="hdd" else ".raw")
             raw = rawpath.read_bytes()
             iplname = "ipl_"+media+".bin"

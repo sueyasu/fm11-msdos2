@@ -67,6 +67,10 @@ def packaged_word_dictionary(media, real):
     return not real or media == "hdd"
 
 
+def image_stem(media, *, skk=False):
+    return ("fm11_msdos2_ja_" if skk else "fm11_msdos2_") + media
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--media", choices=("2d","2hd","hdd"), required=True)
@@ -162,7 +166,7 @@ def main():
     print(f"{a.media}: KANJI.DIC {'included' if include else 'omitted (capacity)'}")
     raw = make_hdd(*args,model=a.hdd_model or 9,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
     a.output.mkdir(parents=True, exist_ok=True)
-    stem = a.output/("fm11_msdos2_"+a.media)
+    stem = a.output/image_stem(a.media, skk=a.skk)
     stem.with_suffix(".img" if a.media=="hdd" else ".raw").write_bytes(raw)
     if a.media!="hdd":
         stem.with_suffix(".d88").write_bytes(d88(raw,a.media=="2hd"))

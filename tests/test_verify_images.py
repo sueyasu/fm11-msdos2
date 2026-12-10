@@ -23,6 +23,12 @@ class VerifyImagesTests(unittest.TestCase):
         raw = make_hdd(*args,**opts) if media=="hdd" else make(*args,hd=media=="2hd",**opts)
         return raw, bytes(ipl), files
 
+    def test_release_image_names(self):
+        from mk_jp_fixture import image_stem
+        for media in GEOMETRY:
+            self.assertEqual(image_stem(media), "fm11_msdos2_"+media)
+            self.assertEqual(image_stem(media, skk=True), "fm11_msdos2_ja_"+media)
+
     def test_all_media(self):
         for media in GEOMETRY:
             with self.subTest(media=media):
