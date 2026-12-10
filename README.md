@@ -252,4 +252,8 @@ Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレ
 実用SKK辞書と辞書専用FDの辞書データはGPL-2.0-or-laterです。
 固定版SKK原本（S/M/L）とライセンス文書は [third_party/skk/](third_party/skk/) に収録しています。
 対応する原本と変換ソースは、同じリリースの Source code (zip / tar.gz) から取得できます。
-詳細は [第三者ソースの出典とライセンス](docs/licenses.md) を参照してください。
+FM-11独自コードはMITライセンスで、CP/M-86版から移植・参照した処理も含みます。
+Microsoft由来の標準コマンド、John Elliott氏による復元コード、SKK辞書の出典・
+適用ライセンス・再配布時の注意事項、およびビルド専用ツールの扱いを
+[ソフトウェア・辞書データのライセンス一覧](docs/licenses.md) にまとめています。
+再配布の際は、対象のライセンス通知と対応ソースを併せて提供してください。

@@ -19,3 +19,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+
+The MIT notice above applies to FM-11 project code, including adaptations
+of the project's MIT-licensed FM-11 CP/M-86 code. Microsoft material and
+third-party dictionary data retain their own licenses.
+For the component inventory, source provenance and redistribution requirements,
+see docs/licenses.md:
+https://github.com/sueyasu/fm11-msdos2/blob/main/docs/licenses.md
