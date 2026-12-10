@@ -10,7 +10,7 @@ ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = {
     "2d": (640, 2, 64, 1, 0xf9, 0),
     "2hd": (1989, 6, 64, 1, 0xf9, 3328),
-    "hdd": (20160, 8, 128, 8, 0xf8, 0),
+    "hdd": (20160, 12, 128, 8, 0xf8, 0),
 }
 FILES = ("IO.SYS", "MSDOS.SYS", "COMMAND.COM", "CHKDSK.COM",
          "SYS.COM", "FORMAT.COM", "EDLIN.COM", "DEBUG.COM",

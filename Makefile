@@ -102,15 +102,15 @@ $(FORMAT): fm11/utils/sys.asm fm11/utils/format.inc build/ipl_2d.bin build/ipl_2
 	$(NASM) -D FORMAT_BUILD=1 -f bin $< -o $@
 
 boot-hdd: $(IMAGES)/fm11_msdos2_hdd.img
-$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
+$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
 	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 boot-2hd: $(HD_IMAGES)
-$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
+$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
 	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 boot-2d: $(IMAGE_OUTPUTS)
-$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
+$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
 	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 # Separate diagnostic image: does not change normal IO.SYS or rebuild DOS.
@@ -118,7 +118,7 @@ DIAG_IMAGES := build/images/diag/fm11_msdos2_2d.d88 build/images/diag/fm11_msdos
 build/system-diag/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --diagnostics
 boot-2d-diag: $(DIAG_IMAGES)
-$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/boot_layout.py
+$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
 	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --utilities-dir $(SYSTEM) --output build/images/diag
 
 # JP-3 independent Japanese kernel/shell and Japanese console.
@@ -155,7 +155,7 @@ japanese: $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw $(JP_I
 $(JP_SYSTEM)/JPAPI.COM: fm11/utils/jptest.asm
 	mkdir -p $(JP_SYSTEM)
 	$(NASM) -f bin $< -o $@
-JP_RELEASE_COMMON := tools/mk_skk_dictionary.py $(JP_SYSTEM)/IO.SYS $(JP_FILES) tools/mk_boot_floppy.py tools/boot_layout.py tools/mk_jp_fixture.py
+JP_RELEASE_COMMON := tools/mk_skk_dictionary.py $(JP_SYSTEM)/IO.SYS $(JP_FILES) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py tools/mk_jp_fixture.py
 JP_COMMON := $(JP_RELEASE_COMMON) $(JP_SYSTEM)/JPAPI.COM
 $(JP_IMAGES)/fm11_msdos2_2d.d88 $(JP_IMAGES)/fm11_msdos2_2d.raw &: build/ipl_2d.bin $(JP_COMMON)
 	$(PYTHON) tools/mk_jp_fixture.py --media 2d --output $(JP_IMAGES)

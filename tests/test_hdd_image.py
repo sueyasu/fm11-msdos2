@@ -4,39 +4,31 @@ import sys
 import unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/"tools"))
-from mk_boot_floppy import make_hdd
+from mk_boot_floppy import make_hdd, whole_hdd_ipl, WHOLE_MODELS
+from verify_images import verify_volume
 
 class HDDTests(unittest.TestCase):
-    def test_m2233b(self):
+    def test_whole_models(self):
+        totals={4:10048,5:15072,8:10080,9:20160,10:30240}
+        self.assertEqual(set(WHOLE_MODELS),set(totals))
         ipl=bytearray(512)
-        struct.pack_into("<HBHBHHBH",ipl,11,512,8,73,2,128,20160,0xf8,8)
+        ipl[3:11]=b"FM11DOS "
+        struct.pack_into("<HBHBHHBH",ipl,11,512,8,73,2,128,20160,0xf8,12)
         ipl[510:]=b"\x55\xaa"
-        files=(b"I"*17408,b"D"*17051,b"C"*15957)
-        raw=make_hdd(bytes(ipl),*files)
-        self.assertEqual(len(raw),315*4*32*256)
-        self.assertEqual(raw[:512],ipl)
-        self.assertEqual(raw[512:17920],files[0])
-        self.assertEqual(raw[17920:17920+len(files[1])],files[1])
-        fat=raw[73*512:81*512]
-        self.assertEqual(fat[:3],b"\xf8\xff\xff")
-        self.assertEqual(fat,raw[81*512:89*512])
-        root=89*512
-        data=97*512
-        self.assertLess((20160-97)//8,4085)
-        for index,expected in enumerate(files):
-            n,size=struct.unpack_from("<HI",raw,root+32*index+26)
-            actual=bytearray()
-            self.assertEqual(size,len(expected))
-            for _ in range((size+4095)//4096):
-                self.assertGreaterEqual(n,2)
-                self.assertLess(n,0xff8)
-                start=data+(n-2)*4096
-                actual.extend(raw[start:start+4096])
-                k=n+n//2
-                value=int.from_bytes(fat[k:k+2],"little")
-                n=value>>4 if n&1 else value&4095
-            self.assertGreaterEqual(n,0xff8)
-            self.assertEqual(actual[:size],expected)
+        files={"IO.SYS":b"I"*17408,"MSDOS.SYS":b"D"*17051,"COMMAND.COM":b"C"*15957}
+        for model,total in totals.items():
+            with self.subTest(model=model):
+                raw=make_hdd(bytes(ipl),*files.values(),model=model)
+                expected=whole_hdd_ipl(ipl,model)
+                self.assertEqual(len(raw),total*512)
+                self.assertEqual(raw[:512],expected)
+                self.assertEqual(struct.unpack_from("<HBHBHHBH",raw,11),
+                                 (512,8,73,2,128,total,0xf8,12))
+                verify_volume(raw,"hdd",expected,files,
+                              geometry=(total,12,128,8,0xf8,0))
+        for model in (0x0c,0x14,0x15,0x16):
+            with self.assertRaises(ValueError):
+                make_hdd(bytes(ipl),*files.values(),model=model)
 
 if __name__=="__main__":
     unittest.main()

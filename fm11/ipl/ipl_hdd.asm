@@ -1,4 +1,4 @@
-; FM-11 M2233B HDD IPL; standard ROM loads LBA0..1 at 07C0:0000.
+; FM-11 whole-disk HDD IPL; standard ROM loads LBA0..1 at 07C0:0000.
 cpu 8086
 bits 16
 org 0
@@ -11,7 +11,7 @@ org 0
     db 2
     dw 128,20160
     db 0xf8
-    dw 8
+    dw 12
     dw 16,4
     dw 0
 relocate:

@@ -2,7 +2,7 @@
 """Build JP-3 Japanese images with display and DBCS fixtures."""
 import argparse
 from pathlib import Path
-from mk_boot_floppy import make, make_hdd, d88, standard_commands
+from mk_boot_floppy import make, make_hdd, d88, standard_commands, WHOLE_MODELS, whole_hdd_total
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -75,7 +75,10 @@ def main():
     p.add_argument("--compat",action="store_true",help="Add optional portable application probe")
     p.add_argument("--apps",action="store_true",help="Include JP-7B development tools")
     p.add_argument("--app-dir",type=Path,help="Optional user-supplied DOS applications")
+    p.add_argument('--hdd-model', type=lambda x: int(x,16), choices=WHOLE_MODELS)
     a = p.parse_args()
+    if a.hdd_model is not None and a.media != 'hdd':
+        p.error('--hdd-model requires --media hdd')
     if a.apps and not a.compat:
         p.error("--apps requires --compat")
     if a.app_dir and not a.apps:
@@ -134,7 +137,7 @@ def main():
     from boot_layout import RESERVED
     total, fats, roots, spc = {"2d": (640,2,64,1),
                               "2hd": (1989,6,64,1),
-                              "hdd": (20160,8,128,8)}[a.media]
+                              "hdd": (whole_hdd_total(a.hdd_model or 9),12,128,8)}[a.media]
     block = spc*512
     used = sum((len(z)+block-1)//block for z in args[1:]+
                [opts[k] for k in ("chkdsk","syscom","formatcom")]+
@@ -158,7 +161,7 @@ def main():
     opts["utilities"].append(("CONFIG.SYS", config))
     (system/(("CONFIG-real-" if a.skk else "CONFIG-")+a.media+".SYS")).write_bytes(config)
     print(f"{a.media}: KANJI.DIC {'included' if include else 'omitted (capacity)'}")
-    raw = make_hdd(*args,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
+    raw = make_hdd(*args,model=a.hdd_model or 9,**opts) if a.media=="hdd" else make(*args,hd=a.media=="2hd",**opts)
     a.output.mkdir(parents=True, exist_ok=True)
     stem = a.output/("fm11_msdos2_"+a.media)
     stem.with_suffix(".img" if a.media=="hdd" else ".raw").write_bytes(raw)

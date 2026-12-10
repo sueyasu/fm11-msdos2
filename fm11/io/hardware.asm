@@ -53,12 +53,12 @@ call near hdd_query
 retf
 ; Raw HDD ABI identification at 0055h.
 db 'HDD1'
-; 0059h: nonzero if legacy M2233B whole-disk format is NOT permitted.
+; 0059h: nonzero if whole-disk format is NOT permitted.
 legacy_protect db 1
 ; 005Ah: FDISK has changed the disk; DOS HDD mappings are stale until reset.
 hdd_stale db 0
 db 'HDP3'
-; 005Fh: four validated partition lengths (512-byte sectors); zero absent.
+; 005Fh: four validated volume lengths (512-byte sectors); zero absent.
 partition_lengths dw 0,0,0,0
 hdd_raw_read:
     mov byte [cs:mode],0x44
@@ -366,11 +366,10 @@ hdd_prepare:
 transfer_hdd:
     call hdd_prepare
     jc .done
-    ; Until partition mapping is installed, expose only the old M2233B
-    ; volume to DOS. Other models are accessible via the new raw API.
+    ; Non-raw access is limited to validated whole-disk media.
     cmp byte [hdd_raw],0
     jne .bounds
-    cmp byte [hdd_detected],9
+    cmp byte [legacy_protect],0
     jne .bad
 .bounds:
     ; Exclusive end = start + physical sector count. Compare full 32 bits.

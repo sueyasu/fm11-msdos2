@@ -90,7 +90,7 @@ class Transport(unittest.TestCase):
         self.assertIn('cmp dx,[hdd_capacity+2]', hw)
         self.assertIn('cmp ax,[hdd_capacity]', hw)
         self.assertIn('mov ax,[cs:disk_lba_hi]', mdc)
-        self.assertIn('cmp byte [hdd_detected],9',hw)
+        self.assertIn('cmp byte [legacy_protect],0',hw)
 
 if __name__ == '__main__':
     unittest.main()

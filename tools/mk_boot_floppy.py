@@ -4,6 +4,21 @@ import argparse
 import struct
 from pathlib import Path
 from boot_layout import IO_SIZE, DOS_LIMIT, RESERVED
+from mk_hdd_test import capacity, MODELS
+WHOLE_MODELS = tuple(m for m in MODELS if capacity(m) < 65536)
+
+def whole_hdd_total(model):
+    if model not in WHOLE_MODELS:
+        raise ValueError('Whole-disk HDD must be smaller than 16 MiB')
+    return capacity(model)//2
+
+def whole_hdd_ipl(ipl, model):
+    total = whole_hdd_total(model)
+    if len(ipl) != 512:
+        raise ValueError('Invalid HDD IPL size')
+    b = bytearray(ipl)
+    struct.pack_into('<H', b, 19, total)
+    return bytes(b)
 SECTOR=512
 TOTAL=640
 FATS=2
@@ -93,8 +108,8 @@ def make(ipl, io, dos, command, hd=False, chkdsk=None, syscom=None, formatcom=No
         return ipl + bytes(26*128-len(ipl)) + raw
     return raw
 
-def make_hdd(ipl, io, dos, command, chkdsk=None, syscom=None, formatcom=None, utilities=()):
-    return make_volume(ipl,io,dos,command,20160,8,128,8,0xf8,chkdsk,syscom,formatcom,utilities)
+def make_hdd(ipl, io, dos, command, chkdsk=None, syscom=None, formatcom=None, utilities=(), *, model=9):
+    return make_volume(whole_hdd_ipl(ipl, model),io,dos,command,whole_hdd_total(model),12,128,8,0xf8,chkdsk,syscom,formatcom,utilities)
 
 def d88(raw, hd=False):
     out=bytearray(0x2b0)
@@ -127,7 +142,10 @@ def main():
     p.add_argument("--utilities-dir", type=Path, help="Directory containing the original Microsoft standard commands")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--media", choices=("2d","2hd","hdd"), default="2d")
+    p.add_argument("--hdd-model", type=lambda x: int(x,16), choices=WHOLE_MODELS, help="Whole-disk MDC model code (hex; default 09)")
     a=p.parse_args()
+    if a.hdd_model is not None and a.media != "hdd":
+        p.error("--hdd-model requires --media hdd")
     hd=a.media=="2hd"
     parts=[x.read_bytes() for x in (a.ipl,a.io,a.dos,a.command)]
     chkdsk=a.chkdsk.read_bytes() if a.chkdsk is not None else None
@@ -138,8 +156,8 @@ def main():
         utilities.append(("FDISK.COM",a.fdisk.read_bytes()))
     a.output.mkdir(parents=True,exist_ok=True)
     if a.media=="hdd":
-        (a.output/"fm11_msdos2_hdd.img").write_bytes(make_hdd(*parts,chkdsk=chkdsk,syscom=syscom,formatcom=formatcom,utilities=utilities))
-        print("M2233B HDD FAT12 image created")
+        (a.output/"fm11_msdos2_hdd.img").write_bytes(make_hdd(*parts,chkdsk=chkdsk,syscom=syscom,formatcom=formatcom,utilities=utilities,model=a.hdd_model or 9))
+        print(f"HDD model {a.hdd_model or 9:02X} FAT12 image created")
         return
     raw=make(*parts,hd=hd,chkdsk=chkdsk,syscom=syscom,formatcom=formatcom,utilities=utilities)
     (a.output/f"fm11_msdos2_{a.media}.raw").write_bytes(raw)

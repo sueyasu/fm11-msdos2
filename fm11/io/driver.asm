@@ -50,9 +50,9 @@ BPBHDD DW 512
     DB 8
     DW 73
     DB 2
-    DW 128,20160
+    DW 128,0
     DB 0F8H
-    DW 8
+    DW 12
  ; Explicit word fixups: MASM 1.25/LINK truncates repeated relocatable
 ; DUP(OFFSET ...) entries when the target crosses 00FFh.
 BPBTAB DW OFFSET BPB,OFFSET BPB,OFFSET BPB,OFFSET BPB
@@ -1195,7 +1195,6 @@ HPINIT PROC NEAR
 HPQOK:
         MOV [HPCAP],BX
         MOV [HPCAP+2],DX
-        MOV [HPMODEL],AL
         XOR AX,AX
         XOR SI,SI
         MOV CX,1
@@ -1206,11 +1205,8 @@ HPQOK:
 HPMBROK:
         CMP WORD PTR ES:[31FEH],0AA55H
         JE HPSIGNED
-        CMP BYTE PTR [HPMODEL],9
-        JE HPBLANK
-        JMP HPDONE
-HPBLANK:
-        MOV WORD PTR [BPBHDD+8],20160
+        CALL HPWHOLE
+        JC HPDONEJ
         JMP HPLEGACY
 HPSIGNED:
         ; Native legacy sector has FM11DOS OEM name and exact BPB.
@@ -1222,9 +1218,8 @@ HPSIGNED:
         JNE HPTABLE
         CMP WORD PTR ES:[3009H],2053H
         JNE HPTABLE
-        CMP BYTE PTR [HPMODEL],9
-        JNE HPDONEJ
-        MOV WORD PTR [BPBHDD+8],20160
+        CALL HPWHOLE
+        JC HPDONEJ
         MOV SI,OFFSET BPBHDD
         MOV DI,300BH
         MOV CX,13
@@ -1238,8 +1233,22 @@ HPLEGACY:
         MOV AX,HWSEG
         MOV ES,AX
         MOV BYTE PTR ES:[59H],0
+        MOV AX,[BPBHDD+8]
+        MOV ES:[5FH],AX
         POP ES
         JMP HPDONE
+; Whole disk: physical record count fits in 16 bits (<16 MiB).
+HPWHOLE:
+        CMP WORD PTR [HPCAP+2],0
+        JNE HPWHBAD
+        MOV AX,[HPCAP]
+        SHR AX,1
+        MOV [BPBHDD+8],AX
+        CLC
+        RET
+HPWHBAD:
+        STC
+        RET
 HPTABLE:
         MOV BYTE PTR [HPACTIVE],0
         XOR BP,BP
@@ -1439,7 +1448,6 @@ HPNATIVE DW 512
          DB 0F8H
          DW 12
 HPCAP DD 0
-HPMODEL DB 0
 HPACTIVE DB 0
 HPENDLO DW 0
 HPENDHI DW 0

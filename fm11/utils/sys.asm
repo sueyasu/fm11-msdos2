@@ -86,11 +86,17 @@ start:
     jne .hdd_bad
     cmp byte [es:59h],0
     jne .partition
+    cmp byte [target],8
+    jne .hdd_bad
+    mov ax,[es:5fh]
     push cs
     pop es
-    cmp byte [target],8
-    je .legacy_ok
-    jmp bad
+    cmp ax,113
+    jb .hdd_bad
+    cmp ax,32768
+    jae .hdd_bad
+    mov [iplhdd+19],ax
+    jmp short .legacy_ok
 .partition:
     push cs
     pop es

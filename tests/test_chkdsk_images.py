@@ -13,7 +13,7 @@ class ChkdskImageTests(unittest.TestCase):
         for media, total, fats, roots, spc, marker, prefix in (
             ("2d", 640, 2, 64, 1, 0xf9, 0),
             ("2hd", 1989, 6, 64, 1, 0xf9, 3328),
-            ("hdd", 20160, 8, 128, 8, 0xf8, 0),
+            ("hdd", 20160, 12, 128, 8, 0xf8, 0),
         ):
             with self.subTest(media=media):
                 ipl=bytearray(512)

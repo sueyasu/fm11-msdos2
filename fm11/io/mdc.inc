@@ -21,7 +21,7 @@ hdd_set_binary:
     out dx,al
     jmp hdd_wait
 
-; SENSE result byte 4 is model 09h for M2233B.
+; SENSE result byte 4 identifies the MDC model.
 hdd_check_model:
     mov dx,0xfdc2
     mov al,0x20
@@ -61,10 +61,21 @@ hdd_check_model:
     pop bx
     pop ax
 %else
-    ; Legacy whole-disk IPL remains M2233B-only until HDD-2.
-    cmp byte [cs:hdd_model],9
-    je .done
+    ; Whole-disk IPL supports exactly the five models below 16 MiB.
+    mov al,[cs:hdd_model]
+    cmp al,4
+    je .small
+    cmp al,5
+    je .small
+    cmp al,8
+    jb .unsupported
+    cmp al,10
+    jbe .small
+.unsupported:
     stc
+    jmp short .done
+.small:
+    clc
 %endif
 .done:
     ret
