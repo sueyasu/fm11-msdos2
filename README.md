@@ -249,7 +249,7 @@ Microsoft公式 [MS-DOS](https://github.com/microsoft/MS-DOS) の v2.0 ディレ
 上流はMIT（[LICENSE](LICENSE)）、FM-11独自コードは [LICENSE.FM11](LICENSE.FM11) を参照してください。
 欠落していたIO.ASM/IO2.ASMはJohn Elliott氏の [msdos211.zip](https://www.seasip.info/DOS/msdos211.zip) から取得した原本を同梱しています。
 
-実用SKK辞書と辞書専用FDの辞書データはGPL-2.0-or-laterです。
+SKK辞書と辞書専用FDの辞書データはGPL-2.0-or-laterです。
 固定版SKK原本（S/M/L）とライセンス文書は [third_party/skk/](third_party/skk/) に収録しています。
 対応する原本と変換ソースは、同じリリースの Source code (zip / tar.gz) から取得できます。
 FM-11独自コードはMITライセンスで、CP/M-86版から移植・参照した処理も含みます。

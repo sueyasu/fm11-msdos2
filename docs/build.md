@@ -118,7 +118,7 @@ make verify-skk-floppy
 ```
 
 make japanese は試験辞書と確認用ファイルを含む開発用、
-make japanese-skk は実用辞書を含む配布用イメージを生成します。
+make japanese-skk はSKK辞書を含む配布用イメージを生成します。
 後者はJPAPI.COM、JPTEST.BAT/TXT、JPTOOLS.BAT、ANSITEST.TXTを
 収録せず、JPAPI.COMのビルドにも依存しません。
 skk-floppy はPythonのみで動作し、2D/2HD辞書専用FDと辞書単体を

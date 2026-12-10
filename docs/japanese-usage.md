@@ -50,7 +50,7 @@ make verify-skk-floppy
 
 起動イメージは build/images/ja-skk/、辞書専用FDは build/images/skk/。
 辞書単体は build/skk/SKK-2d.DIC、SKK-2hd.DIC、SKKL.DIC、KANJI.DIC。
-実用起動FDの単漢字辞書は全件を保持し、16 KiBの空き容量を残せない
+日本語版の起動FDの単漢字辞書は全件を保持し、16 KiBの空き容量を残せない
 場合にはビルドが失敗します。HDDには通常のL辞書と単漢字辞書を収録します。
 辞書専用FDにはSKK.DICのみがあり、非起動ディスクです。
 
@@ -91,7 +91,7 @@ SORTはShift-JISバイト順（/+nはバイト位置）、FC /C・/WはASCIIの
 
 TYPE JPTEST.TXT、TYPE ANSITEST.TXT、JPAPI、JPTEST、JPTOOLSは
 make japanese で生成する開発用イメージに含まれる確認用ファイルです。
-実用版（make japanese-skk）には含まれません。JPTESTは一時ファイルを
+配布版（make japanese-skk）には含まれません。JPTESTは一時ファイルを
 作成・削除します。書き込み可能な作業用コピーで実行してください。
 JPAPIのANSI応答検査はローカルCONでリダイレクトせず、キーを押さずに実行します。
 
