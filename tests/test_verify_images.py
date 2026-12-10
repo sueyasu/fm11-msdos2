@@ -15,10 +15,11 @@ class VerifyImagesTests(unittest.TestCase):
         ipl[510:] = bytes((0x55,0xaa))
         files = {name: name.encode()*100 for name in FILES}
         files["IO.SYS"] = b"I"*17408
+        files["FDISK.COM"] = b"F"*4877
         args = [bytes(ipl)] + [files[name] for name in FILES[:3]]
         opts = dict(chkdsk=files["CHKDSK.COM"],syscom=files["SYS.COM"],
                     formatcom=files["FORMAT.COM"],
-                    utilities=[(n,files[n]) for n in FILES[6:]])
+                    utilities=[(n,files[n]) for n in (*FILES[6:], "FDISK.COM")])
         raw = make_hdd(*args,**opts) if media=="hdd" else make(*args,hd=media=="2hd",**opts)
         return raw, bytes(ipl), files
 
@@ -29,6 +30,16 @@ class VerifyImagesTests(unittest.TestCase):
                 verify_volume(raw,media,ipl,files)
                 if media!="hdd":
                     self.assertEqual(decode_d88(d88(raw,media=="2hd"),media=="2hd"),raw)
+
+    def test_fdisk_required(self):
+        raw,ipl,files = self.fixture("2d")
+        missing = dict(files)
+        del missing["FDISK.COM"]
+        with self.assertRaisesRegex(ValueError, "unexpected/duplicate file: FDISK.COM"):
+            verify_volume(raw,"2d",ipl,missing)
+        wrong = dict(files, **{"FDISK.COM": b"X"*4877})
+        with self.assertRaisesRegex(ValueError, "file payload: FDISK.COM"):
+            verify_volume(raw,"2d",ipl,wrong)
 
     def test_damage(self):
         raw,ipl,files = self.fixture("2d")

@@ -110,16 +110,16 @@ $(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(S
 	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 boot-2d: $(IMAGE_OUTPUTS)
-$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
-	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --utilities-dir $(SYSTEM) --output $(IMAGES)
+$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 # Separate diagnostic image: does not change normal IO.SYS or rebuild DOS.
 DIAG_IMAGES := build/images/diag/fm11_msdos2_2d.d88 build/images/diag/fm11_msdos2_2d.raw
 build/system-diag/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --diagnostics
 boot-2d-diag: $(DIAG_IMAGES)
-$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
-	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --utilities-dir $(SYSTEM) --output build/images/diag
+$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output build/images/diag
 
 # JP-3 independent Japanese kernel/shell and Japanese console.
 .PHONY: japanese verify-japanese
