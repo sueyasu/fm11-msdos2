@@ -20,7 +20,7 @@ retf
 db 'FM11SYS4'
 call near boot_side_write
 retf
-; Boot DOS unit (0,4,8) at 0028h; new fixed-unit FORMAT ABI.
+; Actual boot DOS unit (0..11) at 0028h; SYS/FORMAT ABI.
 boot_media db 0
 db 'FMT2'
 call near format_track

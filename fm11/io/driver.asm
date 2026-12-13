@@ -1459,22 +1459,23 @@ HWINIT:
         MOV CS:[BOOTPART],AH
         MOV AX,CS
         MOV DS,AX
-        ; IPL identifies the controller (0,1,2); boot unit is 0,4,8.
+        ; AL=controller; AH=floppy unit or HDD partition marker.
         MOV AL,[BOOTMEDIA]
         SHL AL,1
         SHL AL,1
-        CMP AL,8
-        JNE HPBOOTUNIT
         MOV AH,[BOOTPART]
+        CMP AL,8
+        JB HPBOOTADD
         AND AH,0FCH
         CMP AH,80H
         JNE HPBOOTUNIT
         MOV AH,[BOOTPART]
+HPBOOTADD:
         AND AH,3
         ADD AL,AH
 HPBOOTUNIT:
         MOV [BOOTUNIT],AL
-        ; Publish fixed boot unit for FORMAT protection.
+        ; Publish actual logical boot unit for SYS/FORMAT protection.
         PUSH ES
         MOV AX,HWSEG
         MOV ES,AX

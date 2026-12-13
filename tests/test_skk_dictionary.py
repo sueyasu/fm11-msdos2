@@ -120,16 +120,16 @@ class SKK(unittest.TestCase):
         from mk_jp_fixture import dictionary_config
         for media,drive in (("2d","A"),("2hd","E"),("hdd","I")):
             self.assertEqual(dictionary_config(media, False),
-                             f"FEPDICT={drive}:SKK.DIC\r\n".encode("ascii"))
+                             b"FEPDICT=?:SKK.DIC\r\n")
             self.assertEqual(dictionary_config(media, True),
-                             f"FEPDICT={drive}:SKK.DIC,{drive}:KANJI.DIC\r\n".encode("ascii"))
+                             b"FEPDICT=?:SKK.DIC,?:KANJI.DIC\r\n")
 
     def test_real_image_dictionary_policy(self):
         from mk_jp_fixture import dictionary_config, packaged_word_dictionary
         for media,drive in (("2d","A"),("2hd","E"),("hdd","I")):
             word = packaged_word_dictionary(media, True)
             self.assertEqual(word, media=="hdd")
-            expected = (f"{drive}:SKK.DIC," if word else "") + f"{drive}:KANJI.DIC"
+            expected = ("?:SKK.DIC," if word else "") + "?:KANJI.DIC"
             self.assertEqual(dictionary_config(media, True, word=word),
                              f"FEPDICT={expected}\r\n".encode("ascii"))
             self.assertTrue(packaged_word_dictionary(media, False))

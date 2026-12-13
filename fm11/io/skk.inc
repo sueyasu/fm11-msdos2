@@ -62,8 +62,8 @@ SKK_REC DW 0
 SKK_K DB 0
 SKK_CMP DB 0
 
-; ES:SI = normalized CONFIG value, CX = length. Explicit A:..I:
-; and root 8.3 ASCII name; optional backslash. CF on invalid value.
+; ES:SI = normalized CONFIG value, CX = length. Explicit A:..L:
+; or ?: for boot volume; root 8.3 name, optional backslash.
 PUBLIC FEP_SET_DICT
 FEP_SET_DICT PROC FAR
         PUSH AX
@@ -159,6 +159,11 @@ SKK_PARSE_NAME PROC NEAR
         JMP SKK_CFG_BAD
 SKK_CFG_MIN:
         MOV AL,ES:[SI]
+        CMP AL,'?'
+        JNE SKK_CFG_EXPLICIT
+        MOV AL,0FFH
+        JMP SHORT SKK_CFG_DRIVE
+SKK_CFG_EXPLICIT:
         SUB AL,'A'
         CMP AL,11
         JBE SKK_CFG_DRIVE

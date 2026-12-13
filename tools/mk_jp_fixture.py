@@ -52,7 +52,8 @@ def development_files(system, *, release):
 
 
 def dictionary_config(media, include, *, word=True):
-    drive = {"2d":"A","2hd":"E","hdd":"I"}[media]
+    # The same boot image can be mounted in any floppy unit.
+    drive = "?"
     names = ([drive + ":SKK.DIC"] if word else [])
     if include:
         names.append(drive + ":KANJI.DIC")
