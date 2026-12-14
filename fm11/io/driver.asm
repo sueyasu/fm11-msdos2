@@ -718,7 +718,7 @@ FPUTDONE:
         RET
 FIFOPUT ENDP
 
-; Only blocking reads call these routines. Status/peek never halts.
+; Only blocking reads call these routines. Status/peek never waits here.
 WAITKIND PROC NEAR
         PUSH SI
         XOR SI,SI
@@ -731,7 +731,7 @@ WKGO:   CALL WAITFIFO
 WAITKIND ENDP
 
 ; Far kernel entry receives DS:SI = actual device header, not a handle.
-; No sleep for redirected files, third-party devices or polling fallback.
+; No IRQ wait for redirected files, third-party devices or polling fallback.
 WAITDEVICE PROC FAR
         PUSHF
         PUSH AX
@@ -783,9 +783,11 @@ WFRAW:
         MOV AL,[IRQHEAD+SI]
         CMP AL,[IRQTAIL+SI]
         JNE WFRETURN
-        ; STI/HLT is atomic with respect to maskable interrupt delivery.
+        ; Allow pending IRQs even if the caller entered with IF clear.
+        ; Do not HLT: the original emulator cannot resume from HLT on IRQ.
+        ; NOP passes the STI interrupt shadow before restoring caller FLAGS.
         STI
-        HLT
+        NOP
 WFRETURN:
         POP AX
         POPF

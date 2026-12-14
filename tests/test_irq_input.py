@@ -15,7 +15,12 @@ class IRQInputTests(unittest.TestCase):
         driver = (ROOT / "fm11/io/driver.asm").read_text()
         self.assertIn("JMP NEAR PTR HWINIT", driver)
         self.assertIn("JMP NEAR PTR WAITDEVICE", driver)
-        self.assertIn("STI\n        HLT", driver)
+        wait = driver.split("WAITFIFO PROC NEAR", 1)[1].split("WAITFIFO ENDP", 1)[0]
+        self.assertIn("STI\n        NOP\nWFRETURN:", wait)
+        self.assertNotIn("\n        HLT", wait)
+        self.assertIn("PUSHF\n        PUSH AX\n        CLI", wait)
+        self.assertIn("WFRETURN:\n        POP AX\n        POPF\n        RET", wait)
+        self.assertIn("CMP AL,[IRQTAIL+SI]\n        JNE WFRETURN", wait)
         self.assertIn("MOV WORD PTR ES:[0BH*4],OFFSET LOCALISR", driver)
         self.assertIn("MOV WORD PTR ES:[0CH*4],OFFSET SERIALISR", driver)
         self.assertNotIn("CALL IRQINIT", driver.split("HWINIT:",1)[1])
