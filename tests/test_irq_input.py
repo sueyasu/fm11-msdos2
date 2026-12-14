@@ -16,7 +16,9 @@ class IRQInputTests(unittest.TestCase):
         self.assertIn("JMP NEAR PTR HWINIT", driver)
         self.assertIn("JMP NEAR PTR WAITDEVICE", driver)
         wait = driver.split("WAITFIFO PROC NEAR", 1)[1].split("WAITFIFO ENDP", 1)[0]
-        self.assertIn("STI\n        NOP\nWFRETURN:", wait)
+        self.assertIn("STI\n        NOP\n        DB 087H,0DBH,087H,0D2H", wait)
+        self.assertLess(wait.index("CMP AL,[IRQTAIL+SI]"), wait.index("DB 087H"))
+        self.assertLess(wait.index("DB 087H"), wait.index("WFRETURN:"))
         self.assertNotIn("\n        HLT", wait)
         self.assertIn("PUSHF\n        PUSH AX\n        CLI", wait)
         self.assertIn("WFRETURN:\n        POP AX\n        POPF\n        RET", wait)

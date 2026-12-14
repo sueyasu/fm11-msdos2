@@ -785,9 +785,12 @@ WFRAW:
         JNE WFRETURN
         ; Allow pending IRQs even if the caller entered with IF clear.
         ; Do not HLT: the original emulator cannot resume from HLT on IRQ.
-        ; NOP passes the STI interrupt shadow before restoring caller FLAGS.
+        ; NOP passes the STI interrupt shadow. The following exact
+        ; self-exchanges are an optional FM-11 emulator idle hint.
+        ; On hardware and other emulators they are ordinary instructions.
         STI
         NOP
+        DB 087H,0DBH,087H,0D2H ; XCHG BX,BX / XCHG DX,DX
 WFRETURN:
         POP AX
         POPF
