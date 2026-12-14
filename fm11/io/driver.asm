@@ -863,20 +863,25 @@ LOCALISR PROC FAR
         MOV BL,AL
         DEC DX
         IN AL,DX
+        ; Preserve the event snapshot before acknowledging ATTENTION.
+        ; Match the stock Japanese CP/M-86 ACK and non-specific EOI.
+        MOV BH,AL
+        MOV DX,0FD04H
+        OUT DX,AL
+        MOV AL,20H
+        OUT 0,AL
         TEST AH,8
-        JZ LIACK
-        TEST AL,1
-        JNZ LIACK
+        JZ LIDONE
+        TEST BH,1
+        JNZ LIDONE
         MOV AL,BL
         XOR SI,SI
         CALL FIFOPUT
-LIACK:
-        MOV DX,0FD04H
-        XOR AL,AL
-        OUT DX,AL
+        JMP SHORT LIDONE
 LIEOI:
-        MOV AL,63H
+        MOV AL,20H
         OUT 0,AL
+LIDONE:
         POP DS
         POP SI
         POP DX

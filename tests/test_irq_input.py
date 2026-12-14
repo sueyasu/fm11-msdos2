@@ -23,6 +23,18 @@ class IRQInputTests(unittest.TestCase):
         self.assertIn("PUSH CS\n        POP DS\n        CALL IRQINIT", reinit)
         self.assertIn("PUSHF\n        CLI", reinit)
 
+    def test_local_attention_ack_order(self):
+        driver = (ROOT / "fm11/io/driver.asm").read_text()
+        isr = driver.split("LOCALISR PROC FAR", 1)[1].split("LOCALISR ENDP", 1)[0]
+        self.assertIn("MOV DX,0FD04H\n        IN AL,DX\n        TEST AL,1\n        JZ LIEOI", isr)
+        self.assertIn("MOV DX,0FD20H\n        IN AL,DX\n        MOV AH,AL\n        ADD DX,2\n        IN AL,DX\n        MOV BL,AL\n        DEC DX\n        IN AL,DX", isr)
+        self.assertIn("MOV BH,AL\n        MOV DX,0FD04H\n        OUT DX,AL\n        MOV AL,20H\n        OUT 0,AL", isr)
+        self.assertIn("TEST AH,8\n        JZ LIDONE\n        TEST BH,1\n        JNZ LIDONE", isr)
+        self.assertLess(isr.index("OUT 0,AL"), isr.index("CALL FIFOPUT"))
+        self.assertIn("CALL FIFOPUT\n        JMP SHORT LIDONE\nLIEOI:\n        MOV AL,20H\n        OUT 0,AL\nLIDONE:", isr)
+        self.assertNotIn("MOV AL,63H", isr)
+        self.assertNotIn("STI", isr)
+
     def test_patch(self):
         with tempfile.TemporaryDirectory() as tmp:
             work = Path(tmp)
