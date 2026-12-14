@@ -302,10 +302,10 @@ disk_io:
     push cs
     pop ds
 .start:
-    mov byte [attempts],3
-.retry:
     cmp byte [media],2
     jne .fdc
+    mov byte [attempts],3
+.retry_hdd:
     call transfer_hdd
     jnc .ok
     mov byte [hdd_ready],0
@@ -314,14 +314,12 @@ disk_io:
     in al,dx
     test al,0x80
     jz .bad
-    jmp short .retry_count
-.fdc:
-    call transfer
-    jnc .ok
-    call invalidate_position
-.retry_count:
     dec byte [attempts]
-    jnz .retry
+    jnz .retry_hdd
+    jmp short .bad
+.fdc:
+    call transfer_floppy
+    jnc .ok
 .bad:
     stc
     jmp short .done
@@ -351,6 +349,44 @@ disk_io:
     pop bx
     pop ax
     ret
+; Split a validated DOS run into independent physical sector commands.
+; Keep the full bounce-buffer length for the caller's copy. The legacy
+; single-sector path also covers 128-byte slices on the 2HD boot side.
+transfer_floppy:
+    push word [dma_count]
+    xor cx,cx
+    mov cl,[run_count]
+    shl cx,1
+    jcxz .single
+    mov word [dma_count],0xff
+    jmp short .next
+.single:
+    inc cx
+.next:
+    push cx
+    mov byte [attempts],3
+.retry:
+    call transfer
+    jnc .success
+    call invalidate_position
+    dec byte [attempts]
+    jnz .retry
+    pop cx
+    stc
+    jmp short .done
+.success:
+    pop cx
+    dec cx
+    jz .good
+    inc byte [sector]
+    add word [dma_address],256
+    jmp short .next
+.good:
+    clc
+.done:
+    pop word [dma_count]
+    ret
+
 hdd_prepare:
     cmp byte [hdd_ready],0
     jne .ready
@@ -574,12 +610,8 @@ transfer:
     jnz .issue
     mov al,0x80
     cmp byte [mode],0x44
-    je .pair_command
-    mov al,0xa0
-.pair_command:
-    cmp byte [run_count],0
     je .issue
-    or al,0x10
+    mov al,0xa0
 .issue:
     mov byte [format_error+1],5
     out dx,al

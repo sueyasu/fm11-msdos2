@@ -5,10 +5,6 @@ cpu 8086
 bits 16
 org 0
 
-%ifndef MULTI_SECTOR
-%define MULTI_SECTOR 0
-%endif
-
 SER_STATUS equ 0xFD07
 %ifdef MEDIA_2HD
 BOOT_MEDIA equ 1
@@ -101,32 +97,14 @@ boot:
     mov di,BOOT_MEDIA         ; 2HD logical sector zero starts on C0/H1
     mov si,3                  ; physical sector 3, after 512-byte IPL
 .loop:
-%if MULTI_SECTOR
-    ; Determine bytes to end of this side-track, then clip to image end.
-    mov ax,SIDE_SECTORS+1
-    sub ax,si
-    mov cl,8
-    shl ax,cl
-    mov cx,0xD000
-    sub cx,bx
-    cmp ax,cx
-    jbe .count_ready
-    mov ax,cx
-.count_ready:
-%else
-    mov ax,256
-%endif
-    mov [cs:transfer_bytes],ax
-    call read_run
+    call read_sector
     jc halt
-    add bx,[cs:transfer_bytes]
+    add bx,256
     cmp bx,0xD000
     je loaded
-%if !MULTI_SECTOR
     inc si
     cmp si,SIDE_SECTORS+1
     jb .loop
-%endif
     mov si,1
     inc di
     cmp di,2
@@ -149,7 +127,7 @@ halt:
 ; BX=DMA destination (bank 0); BP=cylinder; DI=head; SI=sector.
 ; Preserves BX/BP/DI/SI, clobbers AX/CX/DX.
 ; Return CF=0 only when FDC succeeded and DMA terminal count asserted.
-read_run:
+read_sector:
     mov dx,DMA_MASK
     mov al,4+BOOT_MEDIA
     out dx,al
@@ -166,8 +144,7 @@ read_run:
     mov al,ah
     out dx,al
     mov dx,DMA_COUNT
-    mov ax,[cs:transfer_bytes]
-    dec ax
+    mov ax,0xff
     out dx,al
     mov al,ah
     out dx,al
@@ -189,11 +166,7 @@ read_run:
     mov al,BOOT_MEDIA
     out dx,al                 ; unmask DMA channel
     mov dx,FDC_CMD
-%if MULTI_SECTOR
-    mov al,0x90
-%else
     mov al,0x80
-%endif
     out dx,al                 ; FDC READ
     push si
     mov si,8
@@ -290,7 +263,6 @@ wait_type1_idle:
 .done:
     ret
 
-transfer_bytes dw 0
 physical_cyl db 0xff
 boot_unit db 0
 

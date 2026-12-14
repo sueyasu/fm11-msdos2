@@ -3,6 +3,13 @@
 Stage 4 accepted: SYS in all six cross-media directions, FORMAT and
 FORMAT /S in fast and timed modes (target image mounted).
 
+> Historical implementation notes: floppy multi-record DMA was subsequently
+> replaced with single-sector DMA for hardware safety and compatibility.
+> The 512-byte DOS API, bounded runs and bounce buffer remain unchanged;
+> each native 256-byte sector now uses its own DMA setup and FDC command,
+> with retries per sector. The 128-byte boot-side writes, WRITE TRACK
+> formatting and MDC HDD transport remain separate.
+
 ## Stage 5-A: floppy multi-sector DMA
 
 The DOS block driver sends one 512-byte logical sector as a single
