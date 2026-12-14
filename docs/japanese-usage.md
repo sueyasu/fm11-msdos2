@@ -57,15 +57,15 @@ fm11_msdos2_ja_2hd.d88、fm11_msdos2_ja_hdd.img、辞書専用FDは build/images
 
 | 構成 | CONFIG.SYS |
 |---|---|
-| 2D起動＋単漢字のみ | FEPDICT=A:KANJI.DIC |
-| 2D起動＋2D辞書FD | FEPDICT=B:SKK.DIC,A:KANJI.DIC |
-| 2D起動＋2HD辞書FD | FEPDICT=E:SKK.DIC,A:KANJI.DIC |
-| 2HD起動＋2HD辞書FD | FEPDICT=F:SKK.DIC,E:KANJI.DIC |
-| HDD起動 | FEPDICT=I:SKK.DIC,I:KANJI.DIC |
+| 2D起動＋単漢字のみ | FEPDICT=?:KANJI.DIC |
+| 2D起動＋2D辞書FD | FEPDICT=B:SKK.DIC,?:KANJI.DIC |
+| 2D起動＋2HD辞書FD | FEPDICT=E:SKK.DIC,?:KANJI.DIC |
+| 2HD起動＋2HD辞書FD | FEPDICT=F:SKK.DIC,?:KANJI.DIC |
+| HDD起動 | FEPDICT=?:SKK.DIC,?:KANJI.DIC |
 
 最大4辞書をカンマまたはセミコロン（空白なし）で区切ります。
 A:～I:のルートにある8.3形式のファイルを指定してください。
-未指定時は起動ドライブのSKK.DICを検索します。
+`?:` は実際の起動ドライブを表します。辞書専用FDのドライブ文字は物理装置に合わせ、起動ディスクとは別のドライブを選んでください。未指定時は起動ドライブのSKK.DICを検索します。
 見つからない辞書・読みをスキップし、設定順に候補を検索します。
 候補の重複排除は行いません。辞書専用FDは読み取り専用マウントを推奨します。
 
