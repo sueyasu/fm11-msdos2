@@ -168,8 +168,16 @@ class Fep(unittest.TestCase):
         boot=s.split("FEP_BOOT_STATUS PROC FAR",1)[1].split("FEP_BOOT_STATUS ENDP",1)[0]
         self.assertLess(boot.index("MOV [FEP_BOOT_POS],AX"),boot.index("MOV AX,0001H"))
         self.assertIn("INC DX\n        IN AL,DX\n        OR AL,AL",boot)
-        self.assertIn("MOV AL,BYTE PTR [FEP_BOOT_POS+1]",boot)
-        self.assertIn("MOV AL,BYTE PTR [FEP_BOOT_POS]",boot)
+        self.assertIn("MOV AX,[FEP_BOOT_POS]\n        CALL FEP_RESTORE_POS",boot)
+        draw=s.split("FEP_STATUS_DRAW PROC NEAR",1)[1].split("FEP_STATUS_DRAW ENDP",1)[0]
+        self.assertLess(draw.index("MOV [FEP_DRAW_POS],AX"),draw.index("MOV AX,000DH"))
+        restore=draw.split("FEP_DRAW_RESTORE:",1)[1]
+        self.assertIn("MOV AX,[FEP_DRAW_POS]\n        CALL FEP_RESTORE_POS",restore)
+        self.assertLess(restore.index("MOV AX,0303H"),restore.index("CALL FEP_RESTORE_POS"))
+        pos=s.split("FEP_RESTORE_POS PROC NEAR",1)[1].split("FEP_RESTORE_POS ENDP",1)[0]
+        self.assertIn("MOV BX,AX",pos)
+        self.assertLess(pos.index("MOV AL,12H"),pos.index("MOV AL,BH"))
+        self.assertLess(pos.index("MOV AL,BH"),pos.index("MOV AL,BL"))
         self.assertIn("FEP_STATUS DB 1",s)
         self.assertIn("FEP_CAND_COUNT DB 43,24,53,24,7,11",s)
         self.assertIn("FEP_DICT_FIELD DB 66,24,79,24,7,14",s)

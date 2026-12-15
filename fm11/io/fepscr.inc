@@ -8,6 +8,7 @@ FEP_STATUS_GFX DB 7
 ; +8 controls the ROM's PF key display, not application row reservation.
 FEP_REGION DB 7,80,25,0,24,0,0
 FEP_BOOT_POS DW 0
+FEP_DRAW_POS DW 0
 FEP_CLEAR DB 3,0,7
 FEP_BLUE DB 1,0,0,0,1,80H,2,7FH,1,8FH,2
 FEP_ATTRSEQ DB 1BH,'G',7
@@ -79,12 +80,8 @@ FEP_BOOT_SAVE:
         MOV BYTE PTR [FEP_STATUS_ACTIVE],1
         CALL FEP_STATUS_DRAW
 FEP_BOOT_RESTORE:
-        MOV AL,12H
-        CALL DWORD PTR CS:[HWOUT]
-        MOV AL,BYTE PTR [FEP_BOOT_POS+1]
-        CALL DWORD PTR CS:[HWOUT]
-        MOV AL,BYTE PTR [FEP_BOOT_POS]
-        CALL DWORD PTR CS:[HWOUT]
+        MOV AX,[FEP_BOOT_POS]
+        CALL FEP_RESTORE_POS
 FEP_BOOT_DONE:
         POP DS
         POP SI
@@ -136,7 +133,8 @@ FEP_STATUS_NOTE ENDP
 ; Repaint only at boot, mode change or explicit clear, not on each byte.
 ; 0Dh clears the reserved outside region; 09h draws JIS white glyphs;
 ; 15h fills only the blue plane, leaving white glyph red/green intact.
-; Restore current graphics selection and console attribute.
+; Restore current graphics selection, console attribute and cursor.
+; Stock ROM block/erase operations must not be assumed cursor-neutral.
 FEP_STATUS_DRAW PROC NEAR
         PUSH AX
         PUSH BX
@@ -152,6 +150,7 @@ FEP_DRAW_QUERY:
         JNC FEP_DRAW_ATTR
         JMP FEP_DRAW_DONE
 FEP_DRAW_ATTR:
+        MOV [FEP_DRAW_POS],AX
         MOV DX,0FC85H
         IN AL,DX
         MOV [FEP_ATTRSEQ+2],AL
@@ -300,6 +299,8 @@ FEP_DRAW_RESTORE:
         MOV SI,OFFSET FEP_ATTRSEQ
         MOV AX,0303H
         CALL DWORD PTR CS:[JP_CALL]
+        MOV AX,[FEP_DRAW_POS]
+        CALL FEP_RESTORE_POS
 FEP_DRAW_DONE:
         POP SI
         POP DX
@@ -309,10 +310,29 @@ FEP_DRAW_DONE:
         RET
 FEP_STATUS_DRAW ENDP
 
+; AX=column:row returned by 0Ah. Use the native absolute position
+; sequence, not DOS CON output (which would reenter ANSI/FEP).
+; HWOUT preserves AX, but use BX to retain both coordinates.
+FEP_RESTORE_POS PROC NEAR
+        PUSH BX
+        MOV BX,AX
+        MOV AL,12H
+        CALL DWORD PTR CS:[HWOUT]
+        JC FEP_POS_DONE
+        MOV AL,BH
+        CALL DWORD PTR CS:[HWOUT]
+        JC FEP_POS_DONE
+        MOV AL,BL
+        CALL DWORD PTR CS:[HWOUT]
+FEP_POS_DONE:
+        POP BX
+        RET
+FEP_RESTORE_POS ENDP
 
 ; Display composition and incomplete roman prefix as 09h records.
 ; Candidate bytes are validated by SKK_LOAD; ordinary reading is kana/ASCII.
-; Each byte consumes one text cell. No normal CON output or cursor move.
+; Each byte consumes one text cell. No normal CON output; the outer
+; status redraw restores the cursor even if the ROM changes it.
 FEP_EDIT_DRAW PROC NEAR
         PUSH DI
         MOV SI,OFFSET FEP_COMP

@@ -253,7 +253,10 @@ Japanese build defaults to FEPSTATUS=ON in CONFIG.SYS; OFF retains
 normalized ON/OFF value and calls a resident far entry after DOCONF.
 01h restricts ordinary output to rows 0..23 with PF display disabled
 (+8=0); 0Ah verifies region height and PF setting. The cursor is
-preserved across this region change. Cold JP_INIT explicitly selects
+preserved across this region change and every status redraw, including
+candidate acceptance and drawing-error exits after graphics selection.
+Stock ROM erase and block commands are not assumed cursor-neutral.
+Cold JP_INIT explicitly selects
 native controls and full 80x25 geometry before the boot banner.
 No runtime geometry changes. Replace cursor shape indication with
 white JIS mode label and ASCII help on a blue graphics background.
