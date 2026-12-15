@@ -3,19 +3,25 @@
 JP_LEAD DB 0
 JP_JIS DW 0
 JP_ACTIVE DB 0
+JP_GEOMETRY DB 7,80,25,0,25,0,1
 
 JP_INIT PROC NEAR
         PUSH AX
         PUSH BX
+        PUSH CX
         PUSH DX
+        PUSH SI
         MOV BYTE PTR [JP_LEAD],0
-        ; Enable native controls and coupled graphics/text scrolling.
-        ; Keep all unrelated console flags intact.
+        MOV BYTE PTR [JP_ACTIVE],0
+        ; Select native controls explicitly, independently of boot ROM.
+        MOV AX,080EH
+        CALL DWORD PTR CS:[JP_CALL]
+        JC JP_INIT_END
+        ; Enable coupled graphics/text scrolling.
         MOV AX,0E0FH
         CALL DWORD PTR CS:[JP_CALL]
         JC JP_INIT_END
-        ; Boot ROM is expected to establish 80x25/400.
-        ; 24h reports the installed Kanji ROM (bit5) and 400-line bit6.
+        ; 24h reports installed Kanji ROM and 400-line capability.
         MOV AX,0024H
         CALL DWORD PTR CS:[JP_CALL]
         JC JP_INIT_END
@@ -23,12 +29,21 @@ JP_INIT PROC NEAR
         AND AL,60H
         CMP AL,60H
         JNE JP_INIT_END
+        ; Establish full console geometry with PF display disabled.
+        ; Clear before printing the DOS banner, not after CONFIG.SYS.
+        MOV SI,OFFSET JP_GEOMETRY
+        MOV CX,7
+        MOV AX,0001H
+        CALL DWORD PTR CS:[JP_CALL]
+        JC JP_INIT_END
         MOV DX,0FDA0H
         MOV AL,0FFH
         OUT DX,AL
         MOV BYTE PTR [JP_ACTIVE],1
 JP_INIT_END:
+        POP SI
         POP DX
+        POP CX
         POP BX
         POP AX
         RET

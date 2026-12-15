@@ -5,7 +5,9 @@ FEP_STATUS_DIRTY DB 0
 FEP_STATUS_ESC DB 0
 FEP_STATUS_ATTR DB 7
 FEP_STATUS_GFX DB 7
-FEP_REGION DB 7,80,25,0,24,1,0
+; +8 controls the ROM's PF key display, not application row reservation.
+FEP_REGION DB 7,80,25,0,24,0,0
+FEP_BOOT_POS DW 0
 FEP_CLEAR DB 3,0,7
 FEP_BLUE DB 1,0,0,0,1,80H,2,7FH,1,8FH,2
 FEP_ATTRSEQ DB 1BH,'G',7
@@ -47,21 +49,42 @@ FEP_BOOT_STATUS PROC FAR
         JE FEP_BOOT_DONE
         CMP BYTE PTR [FEP_STATUS],0
         JE FEP_BOOT_DONE
+        ; 01h resets the cursor even when +9 requests no clear.
+        ; Preserve the position of existing boot/configuration messages.
+        MOV AX,000AH
+        CALL DWORD PTR CS:[JP_CALL]
+        JC FEP_BOOT_DONE
+        CMP AL,24
+        JB FEP_BOOT_SAVE
+        MOV AL,23
+FEP_BOOT_SAVE:
+        MOV [FEP_BOOT_POS],AX
         MOV SI,OFFSET FEP_REGION
         MOV CX,7
         MOV AX,0001H
         CALL DWORD PTR CS:[JP_CALL]
         JC FEP_BOOT_DONE
-        ; Verify ROM actually reserved the last row.
+        ; Verify the 24-line region and disabled PF display.
         MOV AX,000AH
         CALL DWORD PTR CS:[JP_CALL]
-        JC FEP_BOOT_DONE
+        JC FEP_BOOT_RESTORE
         MOV DX,0FC8AH
         IN AL,DX
         CMP AL,24
-        JNE FEP_BOOT_DONE
+        JNE FEP_BOOT_RESTORE
+        INC DX
+        IN AL,DX
+        OR AL,AL
+        JNZ FEP_BOOT_RESTORE
         MOV BYTE PTR [FEP_STATUS_ACTIVE],1
         CALL FEP_STATUS_DRAW
+FEP_BOOT_RESTORE:
+        MOV AL,12H
+        CALL DWORD PTR CS:[HWOUT]
+        MOV AL,BYTE PTR [FEP_BOOT_POS+1]
+        CALL DWORD PTR CS:[HWOUT]
+        MOV AL,BYTE PTR [FEP_BOOT_POS]
+        CALL DWORD PTR CS:[HWOUT]
 FEP_BOOT_DONE:
         POP DS
         POP SI

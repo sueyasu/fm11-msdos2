@@ -56,7 +56,7 @@ class JapaneseConsole(unittest.TestCase):
         peek=driver.split("PEEKKEY PROC NEAR",1)[1].split("PEEKKEY ENDP",1)[0]
         self.assertLess(peek.index("CALL ANSI_REPLY_GET"),peek.index("CALL FEP_READ"))
         wait=driver.split("WAITFIFO PROC NEAR",1)[1].split("WAITFIFO ENDP",1)[0]
-        self.assertLess(wait.index("CMP AL,[ANSI_REPLY_N]"),wait.index("HLT"))
+        self.assertLess(wait.index("CMP AL,[ANSI_REPLY_N]"),wait.index("DB 087H"))
         for row in range(1,26):
             for col in range(1,81):
                 reply=f"\x1b[{row};{col}R".encode("ascii")
@@ -68,6 +68,9 @@ class JapaneseConsole(unittest.TestCase):
         self.assertIn("MOV AX,000AH",source)
         self.assertIn("CMP AH,79",source)
         self.assertIn("MOV AX,0E0FH",source)
+        self.assertIn("JP_GEOMETRY DB 7,80,25,0,25,0,1",source)
+        self.assertIn("MOV AX,080EH",source)
+        self.assertIn("MOV SI,OFFSET JP_GEOMETRY",source)
         self.assertNotIn("MOV AL,37H",source)
         driver=(ROOT/"fm11/io/driver.asm").read_text()
         # Check the Japanese CON branch, not the exact adjacency of

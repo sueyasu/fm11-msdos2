@@ -164,7 +164,12 @@ class Fep(unittest.TestCase):
         s=(ROOT/"fm11/io/fepscr.inc").read_text()
         p=(ROOT/"tools/patch_japanese.py").read_text()
         h=(ROOT/"fm11/io/hardware.asm").read_text()
-        self.assertIn("FEP_REGION DB 7,80,25,0,24,1,0",s)
+        self.assertIn("FEP_REGION DB 7,80,25,0,24,0,0",s)
+        boot=s.split("FEP_BOOT_STATUS PROC FAR",1)[1].split("FEP_BOOT_STATUS ENDP",1)[0]
+        self.assertLess(boot.index("MOV [FEP_BOOT_POS],AX"),boot.index("MOV AX,0001H"))
+        self.assertIn("INC DX\n        IN AL,DX\n        OR AL,AL",boot)
+        self.assertIn("MOV AL,BYTE PTR [FEP_BOOT_POS+1]",boot)
+        self.assertIn("MOV AL,BYTE PTR [FEP_BOOT_POS]",boot)
         self.assertIn("FEP_STATUS DB 1",s)
         self.assertIn("FEP_CAND_COUNT DB 43,24,53,24,7,11",s)
         self.assertIn("FEP_DICT_FIELD DB 66,24,79,24,7,14",s)

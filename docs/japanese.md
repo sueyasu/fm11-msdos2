@@ -251,7 +251,10 @@ size constraints still enforced; no local assembly or guest run.
 Japanese build defaults to FEPSTATUS=ON in CONFIG.SYS; OFF retains
 80x25 and kana input, without mode indication. SYSINIT parses the
 normalized ON/OFF value and calls a resident far entry after DOCONF.
-01h reserves physical row 24 (zero-based); 0Ah verifies region height.
+01h restricts ordinary output to rows 0..23 with PF display disabled
+(+8=0); 0Ah verifies region height and PF setting. The cursor is
+preserved across this region change. Cold JP_INIT explicitly selects
+native controls and full 80x25 geometry before the boot banner.
 No runtime geometry changes. Replace cursor shape indication with
 white JIS mode label and ASCII help on a blue graphics background.
 0Dh clears below console region, 09h writes label, 07h writes help,
