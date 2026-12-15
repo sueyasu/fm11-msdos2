@@ -4,6 +4,7 @@ JP_LEAD DB 0
 JP_JIS DW 0
 JP_ACTIVE DB 0
 JP_GEOMETRY DB 7,80,25,0,25,0,1
+JP_RECT DB 0,0,0,0,7,4,47H,0,7,0
 
 JP_INIT PROC NEAR
         PUSH AX
@@ -15,6 +16,13 @@ JP_INIT PROC NEAR
         MOV BYTE PTR [JP_ACTIVE],0
         ; Select native controls explicitly, independently of boot ROM.
         MOV AX,080EH
+        CALL DWORD PTR CS:[JP_CALL]
+        JC JP_INIT_END
+        ; CR and LF are separate DOS controls; enable ordinary wrapping.
+        MOV AX,050EH
+        CALL DWORD PTR CS:[JP_CALL]
+        JC JP_INIT_END
+        MOV AX,0D0EH
         CALL DWORD PTR CS:[JP_CALL]
         JC JP_INIT_END
         ; Enable coupled graphics/text scrolling.
@@ -121,29 +129,70 @@ JP_EXIT:
         RET
 
 JP_DRAW:
+        PUSH CX
+        PUSH SI
+JP_QUERY:
         MOV AX,000AH
         CALL DWORD PTR CS:[JP_CALL]
-        JC JP_EXIT
-        ; AH=column, AL=row. Only 80-column boot console supported.
+        JC JP_DRAW_DONE
+        ; AH=column, AL=row. Wrap before a two-cell glyph.
         CMP AH,79
         JB JP_FITS
+        CALL JP_NEWLINE
+        JC JP_DRAW_DONE
+        JMP SHORT JP_QUERY
+JP_FITS:
+        MOV [JP_RECT],AH
+        MOV [JP_RECT+1],AL
+        INC AH
+        MOV [JP_RECT+2],AH
+        MOV [JP_RECT+3],AL
+        ; 09h carries two attribute/code records. The first attribute
+        ; marks the JIS pair, so the ROM owns the glyph for later erasure.
+        MOV DX,0FC85H
+        IN AL,DX
+        AND AL,3FH
+        MOV [JP_RECT+4],AL
+        MOV [JP_RECT+8],AL
+        OR AL,40H
+        MOV [JP_RECT+6],AL
+        MOV AX,[JP_JIS]
+        MOV [JP_RECT+7],AH
+        MOV [JP_RECT+9],AL
+        MOV SI,OFFSET JP_RECT
+        MOV CX,10
+        MOV AX,0009H
+        CALL DWORD PTR CS:[JP_CALL]
+        ; Preserve error status across cursor restore.
+        PUSHF
+        MOV AH,[JP_RECT]
+        MOV AL,[JP_RECT+1]
+        POPF
+        JC JP_DRAW_RESTORE
+        ADD AH,2
+        CMP AH,80
+        JB JP_DRAW_POSITION
+        MOV AH,78
+        CALL FEP_RESTORE_POS
+        JC JP_DRAW_DONE
+        CALL JP_NEWLINE
+        JMP SHORT JP_DRAW_DONE
+JP_DRAW_POSITION:
+        CALL FEP_RESTORE_POS
+        JMP SHORT JP_DRAW_DONE
+JP_DRAW_RESTORE:
+        CALL FEP_RESTORE_POS
+        STC
+JP_DRAW_DONE:
+        POP SI
+        POP CX
+        JMP NEAR PTR JP_EXIT
+JP_NEWLINE:
         MOV AL,0DH
         CALL DWORD PTR CS:[HWOUT]
-        JC JP_EXIT
+        JC JP_NEWLINE_DONE
         MOV AL,0AH
         CALL DWORD PTR CS:[HWOUT]
-        JC JP_EXIT
-JP_FITS:
-        MOV AX,[JP_JIS]
-        MOV BL,AL
-        MOV AL,34H
-        CALL DWORD PTR CS:[JP_CALL]
-        JC JP_EXIT
-        ; Stock Japanese CP/M-86 consumes two transparent placeholders.
-        MOV AL,20H
-        CALL DWORD PTR CS:[HWOUT]
-        JC JP_EXIT
-        MOV AL,20H
-        CALL DWORD PTR CS:[HWOUT]
-        JMP SHORT JP_EXIT
+JP_NEWLINE_DONE:
+        RET
 JP_OUT ENDP

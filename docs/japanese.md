@@ -105,7 +105,16 @@ Determine feasible DOS 2.11 load/unload and hook mechanism before
 committing to a DEVICE= driver or TSR ABI. No undocumented Fujitsu FEP API.
 AUX and redirected file input remain transparent.
 
-## Revised Japanese output design
+## Current Japanese output correction
+
+COMPAT-2 replaces the original 34h plus two ANK placeholders with
+09h attribute/JIS records and explicit cursor advancement. This
+uses the same early-ROM block ABI as the FEP status line, without
+requiring late-ROM 37h. Normal CR/LF and automatic wrapping are
+selected explicitly (flags 5 and 13 clear). Stock backspace erasure
+still requires guest validation; no emulator-specific detection.
+
+## Revised Japanese output design (historical)
 
 Use common early-model operations: DOS CON recognizes complete Shift-JIS
 pairs, converts to JIS and invokes 34h (mailbox +3/+4 JIS word).

@@ -64,7 +64,13 @@ class JapaneseConsole(unittest.TestCase):
 
     def test_source(self):
         source=(ROOT/"fm11/io/jpcon.inc").read_text()
-        self.assertIn("MOV AL,34H",source)
+        self.assertIn("JP_RECT DB 0,0,0,0,7,4,47H,0,7,0",source)
+        self.assertIn("MOV AX,0009H",source)
+        self.assertIn("OR AL,40H",source)
+        self.assertIn("CALL FEP_RESTORE_POS",source)
+        self.assertNotIn("MOV AL,34H",source)
+        self.assertIn("MOV AX,050EH",source)
+        self.assertIn("MOV AX,0D0EH",source)
         self.assertIn("MOV AX,000AH",source)
         self.assertIn("CMP AH,79",source)
         self.assertIn("MOV AX,0E0FH",source)
