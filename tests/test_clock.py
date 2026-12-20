@@ -44,7 +44,7 @@ class ClockTests(unittest.TestCase):
             self.assertEqual(actual[1:],(0,0,0,0))
 
     def test_period(self):
-        self.assertEqual(9700//194,50)
+        self.assertEqual(19200//(383+1),50)
         record = (0,0,0,0,0)
         for _ in range(50*60):
             record = tick(record)
@@ -59,8 +59,8 @@ class ClockTests(unittest.TestCase):
         self.assertIn("PUSHF\n        CLI\n        REP MOVSB\n        POPF", driver)
         self.assertIn("LOOP CLKCOPY\n        POPF", driver)
         self.assertIn("OFFSET CLOCKISR",clock)
-        self.assertIn("MOV AL,194",clock)
-        self.assertIn("MOV AL,50H",clock)
+        self.assertIn("MOV DX,0FD3CH\n        MOV AL,1\n        OUT DX,AL\n        INC DX\n        MOV AL,127",clock)
+        self.assertIn("MOV AL,40H",clock)
         self.assertIn("TEST AL,2",clock)
         self.assertIn("MOV AL,60H",clock)
         self.assertIn("ADD BYTE PTR CS:[CLOCKDATA+4],2",clock)
