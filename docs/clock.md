@@ -6,9 +6,9 @@ second. DOS converts the day counter to calendar date and FAT timestamps.
 The driver does not duplicate the calendar algorithm.
 
 Emulator evidence: fm11-emulator tests/machine_ptm_time.cpp verifies
-PTM -> PIC IRQ0 -> vector 08h; tests/realtime_ptm.cpp verifies 9700 Hz
-and timer 2 latch 194 -> 20 ms. Ptm6840.h models continuous control 50h.
-Program FD39=50h, FD3C=00h, FD3D=C2h; preserve timer 1.
+PTM -> PIC IRQ0 -> vector 08h; tests/realtime_ptm.cpp verifies 19200 Hz
+and timer 2 latch 383 -> 20 ms (384 clocks). Continuous control 40h.
+Program FD39=40h, FD3C=01h, FD3D=7Fh; preserve timer 1.
 FD02=14h enables PTM and USART RxRDY (write-only mask).
 Install INT 08h during RE_INIT, unmask only IRQ0 in PIC, preserve IRQ3/4.
 Read FD39 and FD3C to acknowledge timer 2, then specific PIC EOI 60h.
@@ -20,8 +20,7 @@ HLT remains interrupt driven; timer wakes CPU 50 times per second.
 No RTC initialization or persistence; date/time still set at boot.
 Latched hardware interrupts can coalesce if masked longer than one
 period, so prolonged CLI or host suspension can lose elapsed ticks.
-Actual stock clock frequency and physical hardware precision are not
-verified. No claim of wall-clock synchronization.
+The external clock is established from the FM-11 schematic; physical hardware operation is not yet verified. No claim of wall-clock synchronization.
 
 ## Verification
 
@@ -39,3 +38,5 @@ not actual assembled ISR execution. No local assembler or guest run.
 Maintainer confirmed TIME advances, ECHO redirection produces current FAT
 file timestamp, and midnight advances DATE. COPY of an existing file
 preserves source timestamp by design (COPYPROC.ASM). CLOCK-1 accepted.
+
+The corrected driver requires the PTM hardware update; it is not compatible with the old 9700 Hz emulation.

@@ -1,5 +1,5 @@
 ; MC6840 timer 2 -> 8259 IRQ0 (INT 08h).
-; FM-11 PTM input 9700 Hz; existing emulator uses 194 ticks = 20 ms.
+; FM-11 PTM input 19200 Hz; latch 017Fh gives 384 ticks = 20 ms.
 ; IRQINIT calls CLOCKINIT with IF clear and DS=CS.
 CLOCKINIT PROC NEAR
         PUSH ES
@@ -13,13 +13,13 @@ CLOCKINIT PROC NEAR
         OR AL,1
         OUT 1,AL
         MOV DX,0FD39H
-        MOV AL,50H              ; CR2, continuous 16-bit, interrupt enabled
+        MOV AL,40H              ; CR2, continuous 16-bit, interrupt enabled
         OUT DX,AL
         MOV DX,0FD3CH
-        XOR AL,AL
+        MOV AL,1
         OUT DX,AL
         INC DX
-        MOV AL,194
+        MOV AL,127
         OUT DX,AL
         ; Clear any stale timer-2 status using status then MSB read.
         MOV DX,0FD39H
