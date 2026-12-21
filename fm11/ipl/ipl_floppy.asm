@@ -161,7 +161,10 @@ read_sector:
     out dx,al                 ; sector
     mov dx,FDC_SIDE
     mov ax,di
-    out dx,al                 ; head
+%ifdef MEDIA_2HD
+    or al,0x40                ; C0/H1 onward: MFM only
+%endif
+    out dx,al                 ; head / density
     mov dx,DMA_MASK
     mov al,BOOT_MEDIA
     out dx,al                 ; unmask DMA channel
@@ -207,11 +210,14 @@ read_sector:
     popf
     ret
 
-; The boot ROM loads two 256-byte sectors as one first-stage image.
+; The ROM loads two 256-byte 2D sectors or four 128-byte FM sectors.
 position_head:
     ; Select the same DIP unit for every transfer.
     mov dx,FDC_SIDE+1
     mov al,[cs:boot_unit]
+%ifndef MEDIA_2HD
+    or al,0x80                ; Mini-FDC motor on
+%endif
     out dx,al
     mov dx,FDC_CMD
     call wait_type1_idle
@@ -268,3 +274,4 @@ boot_unit db 0
 
 times 510-($-$$) db 0
     dw 0xaa55
+

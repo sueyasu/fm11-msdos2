@@ -532,12 +532,13 @@ transfer:
     mov al,bl
     or al,4
     out 0x1a,al
-    mov dx,0xfd1d
-    or bl,bl
-    jz .select
     mov dx,0xfd35
-.select:
     mov al,[drive]
+    or bl,bl
+    jnz .select
+    mov dl,0x1d
+    or al,0x80                ; Mini-FDC motor on
+.select:
     out dx,al
     sub dx,5
     mov byte [format_error+1],2
@@ -601,6 +602,13 @@ transfer:
     out dx,al
     add dx,2
     mov al,[head]
+    or si,si
+    jz .side_ready
+    mov ah,al
+    or ah,[cyl]               ; standard C0/H0 is FM, all others MFM
+    jz .side_ready
+    or al,0x40
+.side_ready:
     out dx,al
     mov ax,si
     out 0x1a,al
@@ -645,7 +653,29 @@ transfer:
     mov cx,si
     shr al,cl
     test al,1
+    jnz .success
+    ; FM WRITE TRACK ends at index before the padded DMA stream is
+    ; exhausted. Do not relax terminal count for any sector command.
+    or si,si
     jz .failed_saved
+    cmp byte [fdc_command],0xf0
+    jne .failed_saved
+    mov al,[cyl]
+    or al,[head]
+    jnz .failed_saved
+    ; Require all 26 IDs and data fields (128+18 bytes per field pair).
+    mov bx,[dma_count]
+    sub bx,26*(128+18)
+    jc .failed_saved
+    xor al,al
+    out 0x1c,al               ; reset the 8237 address/count flip-flop
+    in al,0x13                ; remaining CH1 count, low then high
+    mov ah,al
+    in al,0x13
+    xchg al,ah
+    cmp ax,bx
+    ja .failed_saved
+.success:
     clc
     jmp short .mask
 .fail:
@@ -969,3 +999,4 @@ detect_ram:
 
 %define MDC_RUN 1
 %include "fm11/io/mdc.inc"
+

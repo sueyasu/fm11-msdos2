@@ -9,7 +9,7 @@ class DriveMapping(unittest.TestCase):
         ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()
         driver = (ROOT / "fm11/io/driver.asm").read_text()
         self.assertIn("mov dx,0xfd23\n    in al,dx\n    not al\n    and al,3\n    mov [cs:boot_unit],al", ipl)
-        self.assertIn("mov dx,FDC_SIDE+1\n    mov al,[cs:boot_unit]\n    out dx,al", ipl)
+        self.assertIn("mov dx,FDC_SIDE+1\n    mov al,[cs:boot_unit]\n%ifndef MEDIA_2HD\n    or al,0x80                ; Mini-FDC motor on\n%endif\n    out dx,al", ipl)
         self.assertIn("mov al,BOOT_MEDIA\n    mov ah,[cs:boot_unit]", ipl)
         self.assertIn("CMP AL,8\n        JB HPBOOTADD", driver)
         self.assertIn("HPBOOTADD:\n        AND AH,3\n        ADD AL,AH", driver)
@@ -31,3 +31,4 @@ class DriveMapping(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+

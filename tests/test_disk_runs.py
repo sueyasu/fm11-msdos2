@@ -31,6 +31,27 @@ class Runs(unittest.TestCase):
         self.assertIn("mov al,0x80", ipl)
         self.assertIn("add bx,256", ipl)
 
+    def test_floppy_hardware_controls(self):
+        ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        fdc = hw.split("\ntransfer:\n", 1)[1].split("\ntype1:", 1)[0]
+        self.assertIn("mov di,BOOT_MEDIA", ipl)  # 2HD IPL starts on C0/H1.
+        self.assertIn("%ifdef MEDIA_2HD\n    or al,0x40", ipl)
+        self.assertIn("%ifndef MEDIA_2HD\n    or al,0x80", ipl)
+        self.assertIn("mov dl,0x1d\n    or al,0x80", fdc)
+        self.assertIn("or ah,[cyl]", fdc)
+        self.assertIn("jz .side_ready\n    or al,0x40", fdc)
+        # Only a successful standard-FDC FM WRITE TRACK may finish
+        # before DMA terminal count; single-sector and MFM stay strict.
+        self.assertIn("cmp byte [fdc_command],0xf0\n    jne .failed_saved", fdc)
+        self.assertIn("mov al,[cyl]\n    or al,[head]\n    jnz .failed_saved", fdc)
+        self.assertIn("sub bx,26*(128+18)", fdc)
+        self.assertIn("in al,0x13", fdc)
+        self.assertIn("cmp ax,bx\n    ja .failed_saved", fdc)
+        stream_bytes = 26 * (128 + 18)
+        self.assertLessEqual(stream_bytes, 5450)
+        self.assertLess(5450, 10900)
+
     def test_physical_sector_spans(self):
         for side in (16, 26):
             for sector in range(1, side + 1, 2):
@@ -63,3 +84,4 @@ class Runs(unittest.TestCase):
 
 if __name__=="__main__":
     unittest.main()
+
