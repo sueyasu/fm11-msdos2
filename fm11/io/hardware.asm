@@ -369,8 +369,18 @@ transfer_floppy:
     call transfer
     jnc .success
     call invalidate_position
+    ; Type II write-protect is permanent for this request. Only inspect
+    ; the FDC data-command status, not seek status or DMA diagnostics.
+    cmp byte [mode],0x48
+    jne .retryable
+    cmp byte [format_error+1],6
+    jne .retryable
+    test byte [format_error],0x40
+    jnz .give_up
+.retryable:
     dec byte [attempts]
     jnz .retry
+.give_up:
     pop cx
     stc
     jmp short .done

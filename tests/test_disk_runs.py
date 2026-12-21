@@ -31,6 +31,14 @@ class Runs(unittest.TestCase):
         self.assertIn("mov al,0x80", ipl)
         self.assertIn("add bx,256", ipl)
 
+    def test_permanent_write_protect_is_not_retried(self):
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        floppy = hw.split("\ntransfer_floppy:\n", 1)[1].split("\nhdd_prepare:", 1)[0]
+        self.assertIn("cmp byte [mode],0x48\n    jne .retryable", floppy)
+        self.assertIn("cmp byte [format_error+1],6\n    jne .retryable", floppy)
+        self.assertIn("test byte [format_error],0x40\n    jnz .give_up", floppy)
+        self.assertIn("dec byte [attempts]\n    jnz .retry", floppy)
+
     def test_floppy_hardware_controls(self):
         ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
