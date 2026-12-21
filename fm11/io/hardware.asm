@@ -623,72 +623,88 @@ transfer:
 .issue:
     mov byte [format_error+1],5
     out dx,al
+    mov cx,16
+.command_delay:
+    loop .command_delay
+    mov ah,0xfc
+    cmp byte [fdc_command],0xf0
+    jne .mask_ready
+    mov ah,0xe4
+.mask_ready:
     mov bx,8
 .poll_again:
     mov cx,0xffff
 .poll:
     in al,dx
-    test al,0x10
+    test al,ah
     jnz .fdc_error
     test al,3
     jz .complete
     loop .poll
     dec bx
     jnz .poll_again
-.abort:
-    mov [format_error],al
-    mov al,0xd0
-    out dx,al
-    jmp short .failed_saved
+    jmp short .save_error
 .fdc_error:
     mov byte [format_error+1],6
-    jmp short .abort
+.save_error:
+    mov [format_error],al
+    jmp short .failed_saved
 .complete:
-    mov byte [format_error+1],6
-    or al,al
-    jnz .fail
     mov byte [format_error+1],7
+    call .mask_dma
     in al,0x18
     mov [format_error],al
     mov cx,si
     shr al,cl
     test al,1
     jnz .success
-    ; FM WRITE TRACK ends at index before the padded DMA stream is
-    ; exhausted. Do not relax terminal count for any sector command.
-    or si,si
-    jz .failed_saved
+    ; INDEX termination is valid for WRITE TRACK only.
     cmp byte [fdc_command],0xf0
     jne .failed_saved
+    mov cx,128+16*338-22
+    mov dx,0x11
+    or si,si
+    jz .track_count
+    mov dl,0x13
+    mov cx,128+26*338-22
     mov al,[cyl]
     or al,[head]
-    jnz .failed_saved
-    ; Require all 26 IDs and data fields (128+18 bytes per field pair).
+    jnz .track_count
+    mov cx,4418
+.track_count:
     mov bx,[dma_count]
-    sub bx,26*(128+18)
+    sub bx,cx
     jc .failed_saved
     xor al,al
-    out 0x1c,al               ; reset the 8237 address/count flip-flop
-    in al,0x13                ; remaining CH1 count, low then high
+    out 0x1c,al
+    in al,dx
     mov ah,al
-    in al,0x13
+    in al,dx
     xchg al,ah
     cmp ax,bx
     ja .failed_saved
 .success:
     clc
-    jmp short .mask
-.fail:
-    mov [format_error],al
+    ret
 .failed_saved:
+    call .mask_dma
+    mov dx,bp
+    mov al,0xd0
+    out dx,al
+    in al,dx
     stc
-.mask:
-    pushf
+    ret
+.mask_dma:
     mov ax,si
     or al,4
     out 0x1a,al
-    popf
     ret
+.fail:
+    ; Positioning failure: channel was masked on entry.
+    mov [format_error],al
+    stc
+    ret
+
 type1:
     out dx,al
     mov cx,16

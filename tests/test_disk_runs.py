@@ -41,16 +41,36 @@ class Runs(unittest.TestCase):
         self.assertIn("mov dl,0x1d\n    or al,0x80", fdc)
         self.assertIn("or ah,[cyl]", fdc)
         self.assertIn("jz .side_ready\n    or al,0x40", fdc)
-        # Only a successful standard-FDC FM WRITE TRACK may finish
-        # before DMA terminal count; single-sector and MFM stay strict.
+        # Only a successful WRITE TRACK may finish before terminal count.
         self.assertIn("cmp byte [fdc_command],0xf0\n    jne .failed_saved", fdc)
-        self.assertIn("mov al,[cyl]\n    or al,[head]\n    jnz .failed_saved", fdc)
-        self.assertIn("sub bx,26*(128+18)", fdc)
-        self.assertIn("in al,0x13", fdc)
+        self.assertIn("mov ah,0xe4", fdc)
+        self.assertIn("call .mask_dma\n    in al,0x18", fdc)
+        self.assertIn("mov dx,0x11", fdc)
+        self.assertIn("mov dl,0x13", fdc)
+        self.assertIn("sub bx,cx", fdc)
         self.assertIn("cmp ax,bx\n    ja .failed_saved", fdc)
-        stream_bytes = 26 * (128 + 18)
-        self.assertLessEqual(stream_bytes, 5450)
-        self.assertLess(5450, 10900)
+        self.assertIn("mov cx,128+16*338-22", fdc)
+        self.assertIn("mov cx,128+26*338-22", fdc)
+        self.assertIn("mov cx,4418", fdc)
+
+    def test_format_stream_budget(self):
+        fmt = (ROOT / "fm11/utils/format.inc").read_text()
+        self.assertIn("mov al,0f6h", fmt)
+        self.assertIn("mov al,0f5h", fmt)
+        self.assertIn("call format_gap\n    call format_sync", fmt)
+        for sectors, size, prefix, frame, gap, count, rotation in (
+            (16,256,128,338,22,6400,6250),
+            (26,256,128,338,22,10900,10416),
+            (26,128,60,168,10,10900,5208),
+        ):
+            end = prefix + sectors * frame - gap
+            # F7 emits two CRC bytes; ensure all fields fit before INDEX.
+            self.assertLess(end + sectors*2, rotation)
+            # 8237 register = residual bytes - 1 before terminal count.
+            max_residual = count - end - 1
+            self.assertGreaterEqual(max_residual, 0)
+            self.assertEqual(count - (max_residual + 1), end)
+            self.assertEqual(count - (max_residual + 2), end - 1)
 
     def test_physical_sector_spans(self):
         for side in (16, 26):
