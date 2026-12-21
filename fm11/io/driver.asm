@@ -1203,8 +1203,8 @@ HPINIT PROC NEAR
         JNC HPQOK
         JMP HPDONE
 HPQOK:
-        MOV [HPCAP],BX
-        MOV [HPCAP+2],DX
+        MOV WORD PTR [HPCAP],BX
+        MOV WORD PTR [HPCAP+2],DX
         XOR AX,AX
         XOR SI,SI
         MOV CX,1
@@ -1251,7 +1251,7 @@ HPLEGACY:
 HPWHOLE:
         CMP WORD PTR [HPCAP+2],0
         JNE HPWHBAD
-        MOV AX,[HPCAP]
+        MOV AX,WORD PTR [HPCAP]
         SHR AX,1
         MOV [BPBHDD+8],AX
         CLC
@@ -1336,10 +1336,10 @@ HPSTARTOK:
         JNZ HPEND
         JMP HPINVALID
 HPEND:
-        CMP DX,[HPCAP+2]
+        CMP DX,WORD PTR [HPCAP+2]
         JB HPCAPOK
         JA HPINVALIDJ
-        CMP AX,[HPCAP]
+        CMP AX,WORD PTR [HPCAP]
         JBE HPCAPOK
 HPINVALIDJ: JMP HPINVALID
 HPCAPOK:
