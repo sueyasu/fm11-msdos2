@@ -1,5 +1,9 @@
 # Stage 2: native 2HD floppy support
 
+> **開発履歴:** 本書は開発段階の設計・検証記録であり、現行仕様の
+> 説明ではない。現行の利用方法とビルド手順は
+> [README](../README.md) と [build.md](build.md) を参照。
+
 The same IO.SYS supports two units, physical 2D FDD0 and 2HD FDD0.
 The IPL supplies AX=0 (2D) or AX=1 (2HD) at entry to IO.SYS.
 DOS drive A: is the boot medium and B: is the other medium. This

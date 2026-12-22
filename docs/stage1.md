@@ -1,5 +1,9 @@
 # Stage 1: 2D boot design
 
+> **開発履歴:** 本書は開発段階の設計・検証記録であり、現行仕様の
+> 説明ではない。現行の利用方法とビルド手順は
+> [README](../README.md) と [build.md](build.md) を参照。
+
 The FM-11 ROM loads two 256-byte sectors at 07C0:0000. IPL relocates to
 0100:0000 and reads 0x7000 bytes from disk offset 512 to physical 04000h.
 IO.SYS is a fixed 0x2000-byte slot, including the OEM driver, SYSINIT,

@@ -1,5 +1,9 @@
 # Stage 3: HDD and RAM detection
 
+> **開発履歴:** 本書は開発段階の設計・検証記録であり、現行仕様の
+> 説明ではない。現行の利用方法とビルド手順は
+> [README](../README.md) と [build.md](build.md) を参照。
+
 The shared IO.SYS exposes physical 2D FDD0, 2HD FDD0 and one M2233B
 HDD. Boot medium first: 2D boot A/B/C = 2D/2HD/HDD, 2HD boot =
 2HD/2D/HDD, HDD boot = HDD/2D/2HD. Absent devices remain assigned

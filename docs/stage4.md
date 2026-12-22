@@ -1,5 +1,9 @@
 # Stage 4: FORMAT and SYS
 
+> **開発履歴:** 本書は開発段階の設計・検証記録であり、現行仕様の
+> 説明ではない。現行の利用方法とビルド手順は
+> [README](../README.md) と [build.md](build.md) を参照。
+
 The Stage 3 emulator acceptance checks passed. The OEM disk layout
 requires more than the upstream MSVER SYS file-copy implementation.
 

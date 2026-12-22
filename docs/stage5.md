@@ -1,5 +1,9 @@
 # Stage 5: I/O optimization
 
+> **開発履歴:** 本書は開発段階の設計・検証記録であり、現行仕様の
+> 説明ではない。現行の利用方法とビルド手順は
+> [README](../README.md) と [build.md](build.md) を参照。
+
 Stage 4 accepted: SYS in all six cross-media directions, FORMAT and
 FORMAT /S in fast and timed modes (target image mounted).
 
