@@ -132,6 +132,19 @@ class Runs(unittest.TestCase):
         self.assertIn("jnc .dma_ok", fmt)
         self.assertIn("call bounce_copy", hw)
 
+    def test_entry_wrappers_preserve_ax(self):
+        # AX is the sector index/LBA at every hardware entry; the
+        # mode-setting wrappers must not clobber it through AL.
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        for read, write, setter in (
+                ("hdd_raw_read", "hdd_raw_write", "hdd_raw_set"),
+                ("disk_read", "disk_write", "disk_set"),
+                ("floppy_read_pair", "floppy_write_pair", "floppy_set"),
+                ("disk_read_run", "disk_write_run", "disk_run_set")):
+            self.assertIn(f"{read}:\n    push ax\n    mov al,0x44", hw)
+            self.assertIn(f"{write}:\n    push ax\n    mov al,0x48", hw)
+            self.assertIn(f"{setter}:\n    mov [cs:mode],al\n    pop ax", hw)
+
     def test_error_codes_reported_by_cause(self):
         drv = (ROOT / "fm11/io/driver.asm").read_text()
         hw = (ROOT / "fm11/io/hardware.asm").read_text()

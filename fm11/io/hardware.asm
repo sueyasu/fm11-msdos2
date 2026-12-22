@@ -68,12 +68,15 @@ disk_error db 12
 ; one word (retryable in the high byte) to save slot space.
 disk_retryable db 1
 hdd_raw_read:
+    push ax
     mov al,0x44
     jmp short hdd_raw_set
 hdd_raw_write:
+    push ax
     mov al,0x48
 hdd_raw_set:
     mov [cs:mode],al
+    pop ax
 hdd_raw_run:
     dec cx
     cmp cx,7
@@ -125,12 +128,15 @@ boot_side_write:
 ; 2HD index zero is C0/H1/S1; the FM boot side is not exposed to DOS.
 ; Local and serial: AL character, input returns CF=1 if no character.
 disk_read:
+    push ax
     mov al,0x44
     jmp short disk_set
 disk_write:
+    push ax
     mov al,0x48
 disk_set:
     mov [cs:mode],al
+    pop ax
     mov byte [cs:run_count],0
 legacy_disk:
     mov word [cs:disk_lba_hi],0
@@ -143,12 +149,15 @@ legacy_disk:
 ; AX = first physical LBA (even), DL = 0/1, ES:DI = 512-byte buffer.
 ; Both native geometries have an even number of sectors per side.
 floppy_read_pair:
+    push ax
     mov al,0x44
     jmp short floppy_set
 floppy_write_pair:
+    push ax
     mov al,0x48
 floppy_set:
     mov [cs:mode],al
+    pop ax
 floppy_pair:
     cmp dl,1
     ja .invalid
@@ -160,12 +169,15 @@ floppy_pair:
     stc
     ret
 disk_read_run:
+    push ax
     mov al,0x44
     jmp short disk_run_set
 disk_write_run:
+    push ax
     mov al,0x48
 disk_run_set:
     mov [cs:mode],al
+    pop ax
 disk_run:
     cmp dl,8
     ja .invalid
