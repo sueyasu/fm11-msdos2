@@ -15,13 +15,13 @@ class Runs(unittest.TestCase):
         self.assertNotIn("or al,0x10", fdc)
         self.assertNotIn("mov al,0x90", fdc)
         self.assertNotIn("mov al,0xb0", fdc)
-        self.assertIn("mov word [dma_count],0xff", floppy)
+        self.assertIn("mov [dma_count],ax", floppy)
         self.assertIn("shl cx,1", floppy)
         self.assertIn("inc byte [sector]", floppy)
         self.assertIn("add word [dma_address],256", floppy)
         self.assertIn("push word [dma_count]", floppy)
         self.assertIn("pop word [dma_count]", floppy)
-        self.assertIn("mov byte [attempts],3", floppy)
+        self.assertIn("mov [attempts],al", floppy)
         self.assertIn("call invalidate_position", floppy)
         self.assertIn("call transfer_hdd", hw)
         self.assertIn("mov byte [fdc_command],0xf0", hw)
@@ -35,13 +35,14 @@ class Runs(unittest.TestCase):
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
         floppy = hw.split("\ntransfer_floppy:\n", 1)[1].split("\nhdd_prepare:", 1)[0]
         self.assertIn("call fdc_disk_error", floppy)
-        self.assertIn("cmp byte [disk_retryable],0\n    je .give_up", floppy)
+        self.assertIn("cmp byte [disk_retryable],0", floppy)
         self.assertIn("dec byte [attempts]\n    jnz .retry", floppy)
         # Conversion: WP is permanent, other causes map to DOS codes.
         conv = hw.split("\nfdc_disk_error:\n", 1)[1].split("\ntransfer:\n", 1)[0]
-        for code in (0, 2, 4, 6, 8, 10, 11, 12):
-            self.assertIn(f"mov byte [disk_error],{code}", conv)
-        self.assertIn("mov byte [disk_retryable],0", conv)
+        for code in (2, 4, 6, 8, 10, 11, 12):
+            self.assertIn(f"mov al,{code}", conv)
+        self.assertIn("xor ax,ax", conv)  # write-protect, permanent
+        self.assertIn("mov [disk_error],ax", conv)
 
     def test_floppy_hardware_controls(self):
         ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()

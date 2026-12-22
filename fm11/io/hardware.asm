@@ -64,18 +64,21 @@ partition_lengths dw 0,0,0,0
 ; protect, 2=not ready, 4=CRC, 6=seek, 7=unknown media, 8=sector not
 ; found, 10=write fault, 11=read fault, 12=general failure).
 disk_error db 12
-; Internal: nonzero if retrying the failed request can succeed.
+; Internal: nonzero if retrying can succeed. The pair is stored as
+; one word (retryable in the high byte) to save slot space.
 disk_retryable db 1
 hdd_raw_read:
-    mov byte [cs:mode],0x44
-    jmp short hdd_raw_run
+    mov al,0x44
+    jmp short hdd_raw_set
 hdd_raw_write:
-    mov byte [cs:mode],0x48
+    mov al,0x48
+hdd_raw_set:
+    mov [cs:mode],al
 hdd_raw_run:
-    cmp cx,1
-    jb .bad
-    cmp cx,8
+    dec cx
+    cmp cx,7
     ja .bad
+    inc cx
     mov [cs:run_count],cl
     mov [cs:disk_lba_hi],si
     mov byte [cs:hdd_raw],1
@@ -122,11 +125,12 @@ boot_side_write:
 ; 2HD index zero is C0/H1/S1; the FM boot side is not exposed to DOS.
 ; Local and serial: AL character, input returns CF=1 if no character.
 disk_read:
-    mov byte [cs:mode],0x44
-    mov byte [cs:run_count],0
-    jmp near legacy_disk
+    mov al,0x44
+    jmp short disk_set
 disk_write:
-    mov byte [cs:mode],0x48
+    mov al,0x48
+disk_set:
+    mov [cs:mode],al
     mov byte [cs:run_count],0
 legacy_disk:
     mov word [cs:disk_lba_hi],0
@@ -139,10 +143,12 @@ legacy_disk:
 ; AX = first physical LBA (even), DL = 0/1, ES:DI = 512-byte buffer.
 ; Both native geometries have an even number of sectors per side.
 floppy_read_pair:
-    mov byte [cs:mode],0x44
-    jmp short floppy_pair
+    mov al,0x44
+    jmp short floppy_set
 floppy_write_pair:
-    mov byte [cs:mode],0x48
+    mov al,0x48
+floppy_set:
+    mov [cs:mode],al
 floppy_pair:
     cmp dl,1
     ja .invalid
@@ -154,19 +160,21 @@ floppy_pair:
     stc
     ret
 disk_read_run:
-    mov byte [cs:mode],0x44
-    jmp short disk_run
+    mov al,0x44
+    jmp short disk_run_set
 disk_write_run:
-    mov byte [cs:mode],0x48
+    mov al,0x48
+disk_run_set:
+    mov [cs:mode],al
 disk_run:
     cmp dl,8
     ja .invalid
     test ax,1
     jnz .invalid
-    cmp cx,1
-    jb .invalid
-    cmp cx,8
+    dec cx
+    cmp cx,7
     ja .invalid
+    inc cx
     mov [cs:run_count],cl
     push dx
     call decode_unit
@@ -200,14 +208,15 @@ disk_io:
     mov bx,ax
     mov [user_off],di
     mov [user_seg],es
-    mov [media],dl
-    mov [drive],dh
-    mov word [dma_count],0xff
-    mov word [dma_address],0x2000
-    mov byte [dma_bank],0
-    mov byte [fdc_command],0
-    mov byte [disk_error],12
-    mov byte [disk_retryable],1
+    mov [media],dx
+    mov ax,0xff
+    mov [dma_count],ax
+    mov ax,0x2000
+    mov [dma_address],ax
+    xor ax,ax
+    mov [dma_bank],ax
+    mov ax,0x010c
+    mov [disk_error],ax
     cmp byte [run_count],0
     je .single
     xor ax,ax
@@ -225,8 +234,9 @@ disk_io:
 .boot_side:
     mov byte [media],1
     mov word [dma_count],0x7f
-    mov byte [cyl],0
-    mov byte [head],0
+    xor ax,ax
+    mov [cyl],ax
+    mov ax,bx
     inc ax
     mov [sector],al
     jmp .geometry
@@ -263,24 +273,21 @@ disk_io:
     shr ax,cl
     mov [cyl],al
     mov ax,bx
-    and ax,31
-    mov cl,al
+    and al,31
+    mov ah,al
     and al,15
     inc al
     mov [sector],al
-    mov al,cl
-    and al,16
+    mov al,ah
     mov cl,4
     shr al,cl
     mov [head],al
 .check_side:
     ; Reject runs crossing a side, even if a caller bypasses the DOS driver.
-    xor ax,ax
     mov al,[run_count]
-    shl ax,1
-    or ax,ax
+    add al,al
     jnz .span
-    inc ax
+    inc al
 .span:
     add al,[sector]
     dec al
@@ -300,7 +307,8 @@ disk_io:
 .start:
     cmp byte [media],2
     jne .fdc
-    mov byte [attempts],3
+    mov al,3
+    mov [attempts],al
 .retry_hdd:
     call transfer_hdd
     jnc .ok
@@ -314,8 +322,7 @@ disk_io:
     jnz .retry_hdd
     jmp short .bad
 .bad_geometry:
-    mov byte [disk_error],8
-    mov byte [disk_retryable],0
+    mov word [disk_error],0x0008
     jmp short .bad
 .fdc:
     call transfer_floppy
@@ -347,21 +354,19 @@ disk_io:
 ; direction follows mode (48h copy in, 44h copy out). DS=CS on entry
 ; and exit. Destroys AX, CX, SI, DI, ES.
 bounce_copy:
-    cmp byte [mode],0x48
-    jne .out
+    mov si,0x2000
+    mov di,[user_off]
     mov ax,[user_seg]
+    mov es,ax
+    xor ax,ax
     mov ds,ax
-    mov si,[cs:user_off]
+    cmp byte [cs:mode],0x44
+    je .go
+    xchg si,di
+    push es
+    pop ds
     xor ax,ax
     mov es,ax
-    mov di,0x2000
-    jmp short .go
-.out:
-    xor ax,ax
-    mov ds,ax
-    mov si,0x2000
-    mov es,[cs:user_seg]
-    mov di,[cs:user_off]
 .go:
     mov cx,[cs:dma_count]
     inc cx
@@ -378,13 +383,15 @@ transfer_floppy:
     mov cl,[run_count]
     shl cx,1
     jcxz .single
-    mov word [dma_count],0xff
+    mov ax,0xff
+    mov [dma_count],ax
     jmp short .next
 .single:
     inc cx
 .next:
     push cx
-    mov byte [attempts],3
+    mov al,3
+    mov [attempts],al
 .retry:
     call transfer
     jnc .success
@@ -457,12 +464,12 @@ transfer_hdd:
 .done:
     ret
 .protected:
-    mov byte [disk_error],0
+    xor ax,ax
     jmp short .permanent
 .range:
-    mov byte [disk_error],8
+    mov ax,8
 .permanent:
-    mov byte [disk_retryable],0
+    mov [disk_error],ax
     stc
     ret
 
@@ -486,20 +493,20 @@ format_track:
     push es
     push cs
     pop ds
-    mov word [format_error],0100h
-    mov byte [disk_error],12
-    mov byte [disk_retryable],1
+    mov bx,0x0100
+    mov [format_error],bx
     cmp dl,7
     ja .bad_range
     call decode_unit
-    mov [media],dl
-    mov [drive],dh
-    mov [cyl],al
-    mov [head],ah
-    mov byte [sector],1
-    mov byte [mode],0x48
+    mov [media],dx
+    mov [cyl],ax
+    mov ax,0x010c
+    mov [disk_error],ax
+    mov ax,0x0101
+    mov [sector],ax
+    mov ax,0x4800
+    mov [run_count],ax
     mov byte [fdc_command],0xf0
-    mov byte [run_count],0
     mov ax,es
     mov bx,16
     mul bx
@@ -533,8 +540,7 @@ format_track:
     call fdc_disk_error
     jmp short .bad
 .bad_range:
-    mov byte [disk_error],8
-    mov byte [disk_retryable],0
+    mov word [disk_error],0x0008
 .bad:
     stc
 .done:
@@ -572,24 +578,27 @@ invalidate_position:
 ; (including not-ready while the motor spins up).
 fdc_disk_error:
     push ax
-    mov byte [disk_retryable],1
+    mov ah,1
     mov al,[format_error]
     cmp byte [format_error+1],6
     je .data
     cmp byte [format_error+1],3
     je .position
     cmp byte [format_error+1],4
-    je .position
-    ; Idle wait, poll timeout, DMA: absent or not-ready drive, else general.
-    cmp al,0xff
-    je .not_ready
-    test al,0x80
-    jnz .not_ready
-    jmp short .general
+    jne .other
 .position:
     test al,0x80
     jnz .not_ready
-    mov byte [disk_error],6
+    mov al,6
+    jmp short .done
+.other:
+    ; Idle wait, poll timeout, DMA: absent or not-ready, else general.
+    cmp al,0xff
+    je .not_ready
+    test al,0x80
+    jz .general
+.not_ready:
+    mov al,2
     jmp short .done
 .data:
     test al,0x80
@@ -598,40 +607,37 @@ fdc_disk_error:
     jz .not_wp
     cmp byte [mode],0x48
     jne .not_wp
-    mov byte [disk_error],0
-    mov byte [disk_retryable],0
+    xor ax,ax
     jmp short .done
 .not_wp:
     test al,0x10
     jz .not_rnf
-    mov byte [disk_error],8
+    mov al,8
     jmp short .done
 .not_rnf:
     test al,0x08
     jz .not_crc
-    mov byte [disk_error],4
+    mov al,4
     jmp short .done
 .not_crc:
     test al,0x20
     jz .not_wf
     cmp byte [mode],0x48
     jne .not_wf
-    mov byte [disk_error],10
+    mov al,10
     jmp short .done
 .not_wf:
     test al,0x02
     jz .general
-    mov byte [disk_error],11
+    mov al,11
     cmp byte [mode],0x48
     jne .done
-    mov byte [disk_error],10
-    jmp short .done
-.not_ready:
-    mov byte [disk_error],2
+    dec al
     jmp short .done
 .general:
-    mov byte [disk_error],12
+    mov al,12
 .done:
+    mov [disk_error],ax
     pop ax
     ret
 
@@ -964,18 +970,20 @@ local_subcall:
     mov al,bh
     out dx,al
     inc dx
-    cmp bl,0x01
-    je .jp_block
-    cmp bl,0x07
-    je .jp_block
-    cmp bl,0x0d
-    je .jp_block
-    cmp bl,0x15
-    je .jp_block
-    cmp bl,0x08
-    je .jp_block
-    cmp bl,0x09
-    je .jp_block
+    push si
+    mov si,jp_block_cmds
+.jp_scan:
+    cmp byte [cs:si],0
+    je .jp_done
+    cmp bl,[cs:si]
+    je .jp_found
+    inc si
+    jmp short .jp_scan
+.jp_found:
+    pop si
+    jmp short .jp_block
+.jp_done:
+    pop si
     cmp bl,0x34
     je .jp_second
     cmp bl,0x0c
@@ -1052,6 +1060,7 @@ local_subcall:
     ret
 
 
+jp_block_cmds db 0x01,0x07,0x0d,0x15,0x08,0x09,0
 jp_arg2 db 0
 jp_block_count dw 0
 jp_subcall:
@@ -1082,39 +1091,42 @@ detect_ram:
     push bx
     push cx
     push dx
+    push di
     push ds
     push es
     xor ax,ax
     mov ds,ax
-    mov al,[0x0500]
-    mov byte [0x0500],0x5a
+    mov di,0x0500
+    mov al,[di]
+    mov byte [di],0x5a
     mov bx,0x1000
     mov cx,120
 .probe:
     mov es,bx
-    mov dl,[es:0x0500]
-    mov byte [es:0x0500],0x55
-    cmp byte [es:0x0500],0x55
+    mov dl,[es:di]
+    mov byte [es:di],0x55
+    cmp byte [es:di],0x55
     jne .absent
-    cmp byte [0x0500],0x5a
+    cmp byte [di],0x5a
     jne .absent
-    mov byte [es:0x0500],0xaa
-    cmp byte [es:0x0500],0xaa
+    mov byte [es:di],0xaa
+    cmp byte [es:di],0xaa
     jne .absent
-    cmp byte [0x0500],0x5a
+    cmp byte [di],0x5a
     jne .absent
-    mov [es:0x0500],dl
+    mov [es:di],dl
     add bx,0x0200
     loop .probe
     mov bx,0xff00
     jmp short .done
 .absent:
-    mov [es:0x0500],dl
+    mov [es:di],dl
 .done:
-    mov [0x0500],al
+    mov [di],al
     mov ax,bx
     pop es
     pop ds
+    pop di
     pop dx
     pop cx
     pop bx

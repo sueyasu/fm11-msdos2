@@ -48,8 +48,6 @@ dma_program:
 ; AL=channel. Destroys AX.
 dma_mask:
     or al,4
-    out 0x1a,al
-    ret
 dma_unmask:
     out 0x1a,al
     ret
@@ -97,10 +95,7 @@ hdd_drain_ready:
     loop .poll
     dec bx
     jnz .again
-    mov byte [cs:disk_error],2
-    mov byte [cs:disk_retryable],0
-    stc
-    jmp short .done
+    jmp short .timeout
 .drain:
     inc dx
     mov cx,10
@@ -110,8 +105,8 @@ hdd_drain_ready:
     dec dx
     dec bx
     jnz .again
-    mov byte [cs:disk_error],2
-    mov byte [cs:disk_retryable],0
+.timeout:
+    mov word [cs:disk_error],0x0002
     stc
     jmp short .done
 .ready:
@@ -194,8 +189,7 @@ hdd_check_model:
     clc
     jmp short .restore
 .unknown:
-    mov byte [cs:disk_error],7
-    mov byte [cs:disk_retryable],0
+    mov word [cs:disk_error],0x0007
     stc
 .restore:
     pop bx
@@ -288,21 +282,40 @@ hdd_run:
     mov al,0x23
 .command:
     call mdc_command_body
-%ifdef MDC_LBA32
+%ifdef MDC_RUN
+    ; disk_lba and disk_lba_hi are adjacent; emit big-endian.
+    push bx
+    push cx
+    mov bx,disk_lba+3
+    mov cx,4
+.lba_loop:
+    mov al,[cs:bx]
+    out dx,al
+    dec bx
+    loop .lba_loop
+    pop cx
+    pop bx
+%elifdef MDC_LBA32
     mov ax,[cs:disk_lba_hi]
     xchg al,ah
     out dx,al
     mov al,ah
     out dx,al
-%else
-    out dx,al
-    out dx,al
-%endif
     mov ax,si
     mov al,ah
     out dx,al
     mov ax,si
     out dx,al
+%else
+    xor al,al
+    out dx,al
+    out dx,al
+    mov ax,si
+    mov al,ah
+    out dx,al
+    mov ax,si
+    out dx,al
+%endif
 %ifdef MDC_RUN
     mov ax,bp
     inc ax
@@ -331,8 +344,7 @@ hdd_run:
     jmp short .finish
 %ifdef MDC_RUN
 .tc_bad:
-    mov byte [cs:disk_error],12
-    mov byte [cs:disk_retryable],1
+    mov word [cs:disk_error],0x010c
 %endif
 .bad:
     stc
@@ -371,8 +383,7 @@ hdd_wait:
     loop .poll
 %ifdef MDC_RUN
     ; Result never arrived; the retry path drains it if it comes late.
-    mov byte [cs:disk_error],2
-    mov byte [cs:disk_retryable],1
+    mov word [cs:disk_error],0x0102
 %endif
     stc
     jmp short .done
@@ -380,9 +391,6 @@ hdd_wait:
     inc dx
     in al,dx
     mov bl,al
-%ifdef MDC_RUN
-    mov [cs:hdd_result],al
-%endif
     mov cx,9
 .drain:
     in al,dx
@@ -397,8 +405,7 @@ hdd_wait:
     jmp short .done
 .error:
 %ifdef MDC_RUN
-    mov byte [cs:disk_error],12
-    mov byte [cs:disk_retryable],1
+    mov word [cs:disk_error],0x010c
 %endif
     stc
 .done:
@@ -407,10 +414,6 @@ hdd_wait:
     pop bx
     ret
 hdd_model db 0
-%ifdef MDC_RUN
-; Last MDC result byte 0, retained for diagnostics.
-hdd_result db 0
-%endif
 
 %ifdef MDC_RUN
 ; Model, total physical records (little-endian dword).

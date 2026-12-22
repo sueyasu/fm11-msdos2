@@ -100,9 +100,8 @@ class Transport(unittest.TestCase):
         self.assertIn('hdd_drain_ready:', mdc)
         self.assertGreaterEqual(mdc.count('call hdd_drain_ready'), 3)
         self.assertIn('mov bx,64', mdc)
-        self.assertIn('mov byte [cs:disk_error],2', mdc)
-        self.assertIn('mov byte [cs:disk_error],7', mdc)
-        self.assertIn('hdd_result db 0', mdc)
+        self.assertIn('mov word [cs:disk_error],0x0002', mdc)
+        self.assertIn('mov word [cs:disk_error],0x0007', mdc)
         self.assertIn('mdc_command:', mdc)
         self.assertGreaterEqual(mdc.count('call mdc_command'), 2)
 
