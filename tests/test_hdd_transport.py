@@ -96,6 +96,13 @@ class Transport(unittest.TestCase):
         self.assertIn('call dma_program', mdc)
         self.assertIn('call dma_terminal', mdc)
         self.assertIn('out 0x14,al', mdc)
+        # Command-ready wait with stale-result drain before every command.
+        self.assertIn('hdd_drain_ready:', mdc)
+        self.assertGreaterEqual(mdc.count('call hdd_drain_ready'), 3)
+        self.assertIn('mov bx,64', mdc)
+        self.assertIn('mov byte [cs:disk_error],2', mdc)
+        self.assertIn('mov byte [cs:disk_error],7', mdc)
+        self.assertIn('hdd_result db 0', mdc)
 
 if __name__ == '__main__':
     unittest.main()

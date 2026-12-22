@@ -34,10 +34,14 @@ class Runs(unittest.TestCase):
     def test_permanent_write_protect_is_not_retried(self):
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
         floppy = hw.split("\ntransfer_floppy:\n", 1)[1].split("\nhdd_prepare:", 1)[0]
-        self.assertIn("cmp byte [mode],0x48\n    jne .retryable", floppy)
-        self.assertIn("cmp byte [format_error+1],6\n    jne .retryable", floppy)
-        self.assertIn("test byte [format_error],0x40\n    jnz .give_up", floppy)
+        self.assertIn("call fdc_disk_error", floppy)
+        self.assertIn("cmp byte [disk_retryable],0\n    je .give_up", floppy)
         self.assertIn("dec byte [attempts]\n    jnz .retry", floppy)
+        # Conversion: WP is permanent, other causes map to DOS codes.
+        conv = hw.split("\nfdc_disk_error:\n", 1)[1].split("\ntransfer:\n", 1)[0]
+        for code in (0, 2, 4, 6, 8, 10, 11, 12):
+            self.assertIn(f"mov byte [disk_error],{code}", conv)
+        self.assertIn("mov byte [disk_retryable],0", conv)
 
     def test_floppy_hardware_controls(self):
         ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()

@@ -60,6 +60,12 @@ hdd_stale db 0
 db 'HDP3'
 ; 005Fh: four validated volume lengths (512-byte sectors); zero absent.
 partition_lengths dw 0,0,0,0
+; 0067h: last disk failure as an MS-DOS device error code (0=write
+; protect, 2=not ready, 4=CRC, 6=seek, 7=unknown media, 8=sector not
+; found, 10=write fault, 11=read fault, 12=general failure).
+disk_error db 12
+; Internal: nonzero if retrying the failed request can succeed.
+disk_retryable db 1
 hdd_raw_read:
     mov byte [cs:mode],0x44
     jmp short hdd_raw_run
@@ -200,6 +206,8 @@ disk_io:
     mov word [dma_address],0x2000
     mov byte [dma_bank],0
     mov byte [fdc_command],0
+    mov byte [disk_error],12
+    mov byte [disk_retryable],1
     cmp byte [run_count],0
     je .single
     xor ax,ax
@@ -213,7 +221,7 @@ disk_io:
     jne .normal
     cmp ax,4
     jb .boot_side
-    jmp .bad
+    jmp .bad_geometry
 .boot_side:
     mov byte [media],1
     mov word [dma_count],0x7f
@@ -232,7 +240,7 @@ disk_io:
     je .mini
     cmp ax,3978
     jb .hd_valid
-    jmp .bad
+    jmp .bad_geometry
 .hd_valid:
     xor dx,dx
     mov cx,26
@@ -249,7 +257,7 @@ disk_io:
 .mini:
     cmp ax,1280
     jb .mini_valid
-    jmp .bad
+    jmp .bad_geometry
 .mini_valid:
     mov cl,5
     shr ax,cl
@@ -283,7 +291,7 @@ disk_io:
 .limit:
     cmp al,cl
     jbe .geometry
-    jmp .bad
+    jmp .bad_geometry
 .geometry:
     ; Fixed DMA bounce at physical 02000h, below IO.SYS load address.
     cmp byte [mode],0x48
@@ -308,14 +316,18 @@ disk_io:
 .retry_hdd:
     call transfer_hdd
     jnc .ok
+    ; Permanent failures (bounds, protection, unknown model, controller
+    ; never ready) are not retried. Retryable failures re-run SENSE;
+    ; hdd_drain_ready first collects any late result phase.
+    cmp byte [disk_retryable],0
+    je .bad
     mov byte [hdd_ready],0
-    ; Do not retry a command if the controller is still busy.
-    mov dx,0xfdc0
-    in al,dx
-    test al,0x80
-    jz .bad
     dec byte [attempts]
     jnz .retry_hdd
+    jmp short .bad
+.bad_geometry:
+    mov byte [disk_error],8
+    mov byte [disk_retryable],0
     jmp short .bad
 .fdc:
     call transfer_floppy
@@ -369,15 +381,10 @@ transfer_floppy:
     call transfer
     jnc .success
     call invalidate_position
-    ; Type II write-protect is permanent for this request. Only inspect
-    ; the FDC data-command status, not seek status or DMA diagnostics.
-    cmp byte [mode],0x48
-    jne .retryable
-    cmp byte [format_error+1],6
-    jne .retryable
-    test byte [format_error],0x40
-    jnz .give_up
-.retryable:
+    call fdc_disk_error
+    ; Write-protect is permanent for this request.
+    cmp byte [disk_retryable],0
+    je .give_up
     dec byte [attempts]
     jnz .retry
 .give_up:
@@ -416,7 +423,7 @@ transfer_hdd:
     cmp byte [hdd_raw],0
     jne .bounds
     cmp byte [legacy_protect],0
-    jne .bad
+    jne .protected
 .bounds:
     ; Exclusive end = start + physical sector count. Compare full 32 bits.
     mov ax,[dma_count]
@@ -426,12 +433,12 @@ transfer_hdd:
     add ax,[disk_lba]
     mov dx,[disk_lba_hi]
     adc dx,0
-    jc .bad
+    jc .range
     cmp dx,[hdd_capacity+2]
-    ja .bad
+    ja .range
     jb .valid
     cmp ax,[hdd_capacity]
-    ja .bad
+    ja .range
 .valid:
     mov ax,[disk_lba]
     mov bx,0x2000
@@ -441,7 +448,13 @@ transfer_hdd:
     call hdd_run
 .done:
     ret
-.bad:
+.protected:
+    mov byte [disk_error],0
+    jmp short .permanent
+.range:
+    mov byte [disk_error],8
+.permanent:
+    mov byte [disk_retryable],0
     stc
     ret
 
@@ -466,8 +479,10 @@ format_track:
     push cs
     pop ds
     mov word [format_error],0100h
+    mov byte [disk_error],12
+    mov byte [disk_retryable],1
     cmp dl,7
-    ja .bad
+    ja .bad_range
     call decode_unit
     mov [media],dl
     mov [drive],dh
@@ -483,10 +498,10 @@ format_track:
     add ax,di
     adc dx,0
     cmp dx,15
-    ja .bad
+    ja .bad_range
     mov bx,ax
     add bx,cx
-    jc .bad
+    jc .bad_range
     mov [dma_address],ax
     mov [dma_bank],dl
     dec cx
@@ -502,6 +517,11 @@ format_track:
     ; Do not leave stale position on error (normal sector path shares cache).
     jnc .done
     call invalidate_position
+    call fdc_disk_error
+    jmp short .bad
+.bad_range:
+    mov byte [disk_error],8
+    mov byte [disk_retryable],0
 .bad:
     stc
 .done:
@@ -531,6 +551,75 @@ position_index:
 invalidate_position:
     call position_index
     mov byte [pos+bx],0xff
+    ret
+
+; Convert the last FDC failure (format_error phase + raw status, mode)
+; to an MS-DOS device error code in disk_error. Write-protect is the
+; only permanent floppy failure; everything else may succeed on retry
+; (including not-ready while the motor spins up).
+fdc_disk_error:
+    push ax
+    mov byte [disk_retryable],1
+    mov al,[format_error]
+    cmp byte [format_error+1],6
+    je .data
+    cmp byte [format_error+1],3
+    je .position
+    cmp byte [format_error+1],4
+    je .position
+    ; Idle wait, poll timeout, DMA: absent or not-ready drive, else general.
+    cmp al,0xff
+    je .not_ready
+    test al,0x80
+    jnz .not_ready
+    jmp short .general
+.position:
+    test al,0x80
+    jnz .not_ready
+    mov byte [disk_error],6
+    jmp short .done
+.data:
+    test al,0x80
+    jnz .not_ready
+    test al,0x40
+    jz .not_wp
+    cmp byte [mode],0x48
+    jne .not_wp
+    mov byte [disk_error],0
+    mov byte [disk_retryable],0
+    jmp short .done
+.not_wp:
+    test al,0x10
+    jz .not_rnf
+    mov byte [disk_error],8
+    jmp short .done
+.not_rnf:
+    test al,0x08
+    jz .not_crc
+    mov byte [disk_error],4
+    jmp short .done
+.not_crc:
+    test al,0x20
+    jz .not_wf
+    cmp byte [mode],0x48
+    jne .not_wf
+    mov byte [disk_error],10
+    jmp short .done
+.not_wf:
+    test al,0x02
+    jz .general
+    mov byte [disk_error],11
+    cmp byte [mode],0x48
+    jne .done
+    mov byte [disk_error],10
+    jmp short .done
+.not_ready:
+    mov byte [disk_error],2
+    jmp short .done
+.general:
+    mov byte [disk_error],12
+.done:
+    pop ax
     ret
 
 transfer:

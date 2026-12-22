@@ -71,9 +71,66 @@ dma_terminal:
     ret
 %endif ; MDC_RUN
 
+%ifdef MDC_RUN
+; Wait until the MDC accepts a command, draining any stale result phase
+; left by a timed-out command so it is never read as the next result
+; (in particular as a SENSE model code). Bounded like the FDC idle
+; wait, which covers spin-up and internal retries. On timeout CF=1,
+; disk_error=2 and the failure is permanent for this request: the
+; controller had the full wait and never became ready.
+; Preserves all registers.
+hdd_drain_ready:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov dx,0xfdc0
+    mov bx,64
+.again:
+    mov cx,0xffff
+.poll:
+    in al,dx
+    test al,0x40
+    jnz .drain
+    test al,0x80
+    jnz .ready
+    loop .poll
+    dec bx
+    jnz .again
+    mov byte [cs:disk_error],2
+    mov byte [cs:disk_retryable],0
+    stc
+    jmp short .done
+.drain:
+    inc dx
+    mov cx,10
+.drain_loop:
+    in al,dx
+    loop .drain_loop
+    dec dx
+    dec bx
+    jnz .again
+    mov byte [cs:disk_error],2
+    mov byte [cs:disk_retryable],0
+    stc
+    jmp short .done
+.ready:
+    clc
+.done:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+%endif ; MDC_RUN
+
 ; The second-stage IPL inherits binary mode from the MBR and needs only READ.
 %ifndef MDC_STAGE2
 hdd_set_binary:
+%ifdef MDC_RUN
+    call hdd_drain_ready
+    jc .done
+%endif
     mov dx,0xfdc2
     mov al,0x20
     out dx,al
@@ -86,9 +143,17 @@ hdd_set_binary:
     xor al,al
     out dx,al
     jmp hdd_wait
+%ifdef MDC_RUN
+.done:
+    ret
+%endif
 
 ; SENSE result byte 4 identifies the MDC model.
 hdd_check_model:
+%ifdef MDC_RUN
+    call hdd_drain_ready
+    jc .done
+%endif
     mov dx,0xfdc2
     mov al,0x20
     out dx,al
@@ -122,6 +187,8 @@ hdd_check_model:
     clc
     jmp short .restore
 .unknown:
+    mov byte [cs:disk_error],7
+    mov byte [cs:disk_retryable],0
     stc
 .restore:
     pop bx
@@ -170,8 +237,10 @@ hdd_run:
     mov di,cx
 %ifdef MDC_RUN
     mov bp,dx
-%endif
-%ifdef MDC_RUN
+    mov al,2
+    call dma_mask
+    call hdd_drain_ready
+    jc .bad
     mov cx,bp
     mov dx,di
     xor dh,dh
@@ -250,7 +319,7 @@ hdd_run:
 %ifdef MDC_RUN
     mov al,2
     call dma_terminal
-    jnc .bad
+    jnc .tc_bad
 %else
     in al,0x18
     test al,4
@@ -258,6 +327,11 @@ hdd_run:
 %endif
     clc
     jmp short .finish
+%ifdef MDC_RUN
+.tc_bad:
+    mov byte [cs:disk_error],12
+    mov byte [cs:disk_retryable],1
+%endif
 .bad:
     stc
 .finish:
@@ -293,12 +367,20 @@ hdd_wait:
     test al,0x40
     jnz .ready
     loop .poll
+%ifdef MDC_RUN
+    ; Result never arrived; the retry path drains it if it comes late.
+    mov byte [cs:disk_error],2
+    mov byte [cs:disk_retryable],1
+%endif
     stc
     jmp short .done
 .ready:
     inc dx
     in al,dx
     mov bl,al
+%ifdef MDC_RUN
+    mov [cs:hdd_result],al
+%endif
     mov cx,9
 .drain:
     in al,dx
@@ -312,6 +394,10 @@ hdd_wait:
     clc
     jmp short .done
 .error:
+%ifdef MDC_RUN
+    mov byte [cs:disk_error],12
+    mov byte [cs:disk_retryable],1
+%endif
     stc
 .done:
     pop dx
@@ -319,6 +405,10 @@ hdd_wait:
     pop bx
     ret
 hdd_model db 0
+%ifdef MDC_RUN
+; Last MDC result byte 0, retained for diagnostics.
+hdd_result db 0
+%endif
 
 %ifdef MDC_RUN
 ; Model, total physical records (little-endian dword).
