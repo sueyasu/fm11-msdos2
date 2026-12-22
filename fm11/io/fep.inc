@@ -219,7 +219,7 @@ FEP_4J2:
         MOV BYTE PTR [FEP_READING],1
         ; Flush bytes must remain committed, not be absorbed into
         ; the new reading. Save them on stack while staging this key.
-        MOV AX,[FEP_COUNT]
+        MOV AL,[FEP_COUNT]
         XOR AH,AH
         PUSH AX
         MOV AX,WORD PTR [FEP_QUEUE]
@@ -755,7 +755,7 @@ FEP_WIDE_PRINT:
         XOR AH,AH
         MOV BX,AX
         SUB BX,20H
-        MOV AH,[FEP_WIDE_TABLE+BX]
+        MOV AH,BYTE PTR [FEP_WIDE_TABLE+BX]
         CMP AL,'0'
         JB FEP_WIDE_SYMBOL
         CMP AL,'9'
