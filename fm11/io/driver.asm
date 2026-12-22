@@ -73,6 +73,8 @@ BOOTPART DB 0
 BOOTUNIT DB 0
 ACTUNIT DB 0
 ACTMEDIA DB 0
+; Last block failure as an MS-DOS device error code, for BFAIL.
+DISKERR DB 12
 ACTTOTAL DW 640
 HWREAD DD 07A00000H
 HWWRITE DD 07A00004H
@@ -306,7 +308,7 @@ JLOCAL20:
 CLKREAD:
         CMP WORD PTR ES:[BX+18],6
         JAE JLOCAL21
-        JMP BADCOMMAND
+        JMP BADLENGTH
 JLOCAL21:
         MOV WORD PTR ES:[BX+18],6
         LES DI,ES:[BX+14]
@@ -320,7 +322,7 @@ JLOCAL21:
 CLKWRITE:
         CMP WORD PTR ES:[BX+18],6
         JAE JLOCAL22
-        JMP BADCOMMAND
+        JMP BADLENGTH
 JLOCAL22:
         MOV WORD PTR ES:[BX+18],6
         LES DI,ES:[BX+14]
@@ -488,13 +490,21 @@ BDONE:  JMP FINISH
 BFAIL:  LES BX,[REQPTR]
         SUB BP,CX
         MOV ES:[BX+18],BP
-        MOV WORD PTR ES:[BX+3],810CH
+        ; Report the cause recorded by VOLIO / the hardware layer
+        ; (0067h) instead of collapsing every failure to general.
+        MOV AL,[DISKERR]
+        XOR AH,AH
+        OR AX,8100H
+        MOV ES:[BX+3],AX
         JMP FINISH
 BERR:   MOV WORD PTR ES:[BX+18],0
         MOV WORD PTR ES:[BX+3],8108H
         JMP FINISH
 BADCOMMAND:
         MOV WORD PTR ES:[BX+3],8103H
+        JMP FINISH
+BADLENGTH:
+        MOV WORD PTR ES:[BX+3],8105H
 FINISH:
 IF DIAGNOSTICS
         CALL TRACE_REQ_OUT
@@ -552,6 +562,7 @@ VOLWRITE PROC NEAR
         RET
 VOLWRITE ENDP
 VOLIO PROC NEAR
+        MOV BYTE PTR [DISKERR],12
         PUSH AX
         PUSH BX
         PUSH SI
@@ -559,26 +570,26 @@ VOLIO PROC NEAR
         CMP DL,8
         JB VOFLOPPY
         CMP DL,11
-        JA VOBAD
+        JA VOUNIT
         PUSH ES
         MOV BX,HWSEG
         MOV ES,BX
         CMP BYTE PTR ES:[5AH],0
         POP ES
-        JNE VOBAD
+        JNE VOSTALE
         XOR DH,DH
         MOV BX,DX
         SHL BX,1
         CMP BYTE PTR [HPABSENT+BX-16],0
-        JNE VOBAD
+        JNE VOABSENT
         MOV SI,[BPBTAB+BX]
         MOV BX,[SI+8]
         SUB BX,AX
-        JC VOBAD
+        JC VORANGE
         CMP CX,BX
-        JA VOBAD
+        JA VORANGE
         OR CX,CX
-        JZ VOBAD
+        JZ VORANGE
         XOR SI,SI
         SHL AX,1
         RCL SI,1
@@ -588,7 +599,7 @@ VOLIO PROC NEAR
         SHL BX,1
         ADD AX,[HPBASE+BX]
         ADC SI,[HPBASE+BX+2]
-        JC VOBAD
+        JC VORANGE
         OR BP,BP
         JNZ VOWRITE
         CALL DWORD PTR CS:[HWRAWREAD]
@@ -605,8 +616,30 @@ VOFLOPPY:
 VOFWRITE:
         CALL DWORD PTR CS:[HWWRITERUN]
         JMP SHORT VODONE
-VOBAD:  STC
-VODONE: POP DX
+VOUNIT: MOV BYTE PTR [DISKERR],1
+        JMP SHORT VOFAIL
+VOABSENT:
+        MOV BYTE PTR [DISKERR],1
+        JMP SHORT VOFAIL
+VORANGE:
+        MOV BYTE PTR [DISKERR],8
+        JMP SHORT VOFAIL
+VOSTALE:
+        MOV BYTE PTR [DISKERR],12
+VOFAIL: STC
+        JMP SHORT VOPOP
+VODONE: JNC VOPOP
+        ; Hardware failure: adopt its cause code (07A0:0067h).
+        PUSH BX
+        PUSH ES
+        MOV BX,HWSEG
+        MOV ES,BX
+        MOV BL,ES:[67H]
+        MOV [DISKERR],BL
+        POP ES
+        POP BX
+        STC
+VOPOP:  POP DX
         POP SI
         POP BX
         POP AX

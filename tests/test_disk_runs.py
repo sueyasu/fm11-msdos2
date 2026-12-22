@@ -120,6 +120,23 @@ class Runs(unittest.TestCase):
                         remaining-=n
                     self.assertEqual(pos,end)
 
+    def test_error_codes_reported_by_cause(self):
+        drv = (ROOT / "fm11/io/driver.asm").read_text()
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        # BFAIL reports the recorded cause, not always general failure.
+        self.assertNotIn("810CH", drv)
+        self.assertIn("MOV AL,[DISKERR]", drv)
+        self.assertIn("OR AX,8100H", drv)
+        # VOLIO causes and hardware cause adoption at 0067h.
+        self.assertIn("VOUNIT: MOV BYTE PTR [DISKERR],1", drv)
+        self.assertIn("MOV BYTE PTR [DISKERR],8", drv)
+        self.assertIn("MOV BL,ES:[67H]", drv)
+        self.assertIn("disk_error db 12", hw)
+        # Clock short request is bad structure length, not unknown command.
+        self.assertIn("MOV WORD PTR ES:[BX+3],8105H", drv)
+        self.assertIn("MOV WORD PTR ES:[BX+3],8103H", drv)
+        self.assertIn("MOV WORD PTR ES:[BX+3],8108H", drv)
+
 if __name__=="__main__":
     unittest.main()
 
