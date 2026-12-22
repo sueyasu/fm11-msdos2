@@ -124,6 +124,24 @@ hdd_drain_ready:
     ret
 %endif ; MDC_RUN
 
+; Issue an MDC command: select FDC2, write AL to the command port and
+; the two leading zero argument bytes. Returns DX=0xfdc1, AL=0.
+; Destroys AX, DX.
+mdc_command:
+    push ax
+    mov dx,0xfdc2
+    mov al,0x20
+    out dx,al
+    pop ax
+mdc_command_body:
+    mov dx,0xfdc0
+    out dx,al
+    inc dx
+    xor al,al
+    out dx,al
+    out dx,al
+    ret
+
 ; The second-stage IPL inherits binary mode from the MBR and needs only READ.
 %ifndef MDC_STAGE2
 hdd_set_binary:
@@ -131,13 +149,8 @@ hdd_set_binary:
     call hdd_drain_ready
     jc .done
 %endif
-    mov dx,0xfdc2
-    mov al,0x20
-    out dx,al
-    mov dx,0xfdc0
     mov al,0x11
-    out dx,al
-    inc dx
+    call mdc_command
     mov al,0x70
     out dx,al
     xor al,al
@@ -154,14 +167,8 @@ hdd_check_model:
     call hdd_drain_ready
     jc .done
 %endif
-    mov dx,0xfdc2
-    mov al,0x20
-    out dx,al
-    mov dx,0xfdc0
     mov al,0x14
-    out dx,al
-    inc dx
-    xor al,al
+    call mdc_command
     out dx,al
     out dx,al
     call hdd_wait
@@ -274,18 +281,13 @@ hdd_run:
     mov al,2
     out 0x1a,al
 %endif
-    mov dx,0xfdc0
     mov ax,di
     cmp al,0x46
     mov al,0x22
     je .command
     mov al,0x23
 .command:
-    out dx,al
-    inc dx
-    xor al,al
-    out dx,al
-    out dx,al
+    call mdc_command_body
 %ifdef MDC_LBA32
     mov ax,[cs:disk_lba_hi]
     xchg al,ah

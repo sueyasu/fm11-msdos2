@@ -296,19 +296,7 @@ disk_io:
     ; Fixed DMA bounce at physical 02000h, below IO.SYS load address.
     cmp byte [mode],0x48
     jne .start
-    mov ax,[user_seg]
-    mov ds,ax
-    mov si,[cs:user_off]
-    xor ax,ax
-    mov es,ax
-    mov di,0x2000
-    mov cx,[cs:dma_count]
-    inc cx
-    shr cx,1
-    cld
-    rep movsw
-    push cs
-    pop ds
+    call bounce_copy
 .start:
     cmp byte [media],2
     jne .fdc
@@ -338,16 +326,7 @@ disk_io:
 .ok:
     cmp byte [mode],0x44
     jne .good
-    xor ax,ax
-    mov ds,ax
-    mov si,0x2000
-    mov es,[cs:user_seg]
-    mov di,[cs:user_off]
-    mov cx,[cs:dma_count]
-    inc cx
-    shr cx,1
-    cld
-    rep movsw
+    call bounce_copy
 .good:
     clc
 .done:
@@ -364,6 +343,35 @@ disk_io:
 ; Split a validated DOS run into independent physical sector commands.
 ; Keep the full bounce-buffer length for the caller's copy. The legacy
 ; single-sector path also covers 128-byte slices on the 2HD boot side.
+; Copy between the user buffer and the fixed bounce buffer at 02000h;
+; direction follows mode (48h copy in, 44h copy out). DS=CS on entry
+; and exit. Destroys AX, CX, SI, DI, ES.
+bounce_copy:
+    cmp byte [mode],0x48
+    jne .out
+    mov ax,[user_seg]
+    mov ds,ax
+    mov si,[cs:user_off]
+    xor ax,ax
+    mov es,ax
+    mov di,0x2000
+    jmp short .go
+.out:
+    xor ax,ax
+    mov ds,ax
+    mov si,0x2000
+    mov es,[cs:user_seg]
+    mov di,[cs:user_off]
+.go:
+    mov cx,[cs:dma_count]
+    inc cx
+    shr cx,1
+    cld
+    rep movsw
+    push cs
+    pop ds
+    ret
+
 transfer_floppy:
     push word [dma_count]
     xor cx,cx
@@ -499,9 +507,14 @@ format_track:
     adc dx,0
     cmp dx,15
     ja .bad_range
+    or cx,cx
+    jz .bad_range
     mov bx,ax
     add bx,cx
-    jc .bad_range
+    jnc .dma_ok
+    or bx,bx
+    jnz .bad_range
+.dma_ok:
     mov [dma_address],ax
     mov [dma_bank],dl
     dec cx
@@ -641,8 +654,18 @@ transfer:
     sub dx,5
     mov byte [format_error+1],2
     call idle
-    jnc $+5
-    jmp near .fail
+    jnc .idle_ok
+    cmp al,0xff
+    je .fail
+    ; BUSY stuck from an earlier failure: force interrupt once,
+    ; forget the position, and wait for idle again.
+    mov al,0xd0
+    out dx,al
+    in al,dx
+    mov byte [pos+di],0xff
+    call idle
+    jc .fail
+.idle_ok:
     cmp byte [pos+di],0xff
     jne .known
     mov byte [format_error+1],3

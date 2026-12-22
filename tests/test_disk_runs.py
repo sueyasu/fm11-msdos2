@@ -120,6 +120,17 @@ class Runs(unittest.TestCase):
                         remaining-=n
                     self.assertEqual(pos,end)
 
+    def test_busy_recovery_and_format_bounds(self):
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        fdc = hw.split("\ntransfer:\n", 1)[1].split("\ntype1:", 1)[0]
+        self.assertIn("mov al,0xd0", fdc)
+        self.assertIn("cmp al,0xff\n    je .fail", fdc)
+        fmt = hw.split("\nformat_track:\n", 1)[1].split("\n; The FDC track register", 1)[0]
+        # Exact 64 KiB page end is valid; zero length is not.
+        self.assertIn("or cx,cx\n    jz .bad_range", fmt)
+        self.assertIn("jnc .dma_ok", fmt)
+        self.assertIn("call bounce_copy", hw)
+
     def test_error_codes_reported_by_cause(self):
         drv = (ROOT / "fm11/io/driver.asm").read_text()
         hw = (ROOT / "fm11/io/hardware.asm").read_text()

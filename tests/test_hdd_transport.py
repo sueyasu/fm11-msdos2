@@ -103,6 +103,8 @@ class Transport(unittest.TestCase):
         self.assertIn('mov byte [cs:disk_error],2', mdc)
         self.assertIn('mov byte [cs:disk_error],7', mdc)
         self.assertIn('hdd_result db 0', mdc)
+        self.assertIn('mdc_command:', mdc)
+        self.assertGreaterEqual(mdc.count('call mdc_command'), 2)
 
 if __name__ == '__main__':
     unittest.main()
