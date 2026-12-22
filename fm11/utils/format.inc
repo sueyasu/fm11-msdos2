@@ -438,9 +438,6 @@ build_track:
     mov [track_ptr],bx
     mov di,bx
     mov cx,[track_length]
-    mov al,4eh
-    rep stosb
-    mov di,bx
     mov word [sector_bytes],256
     mov byte [size_code],1
     cmp byte [format_media],1
@@ -452,11 +449,47 @@ build_track:
     mov word [sector_bytes],128
     mov byte [size_code],0
 .geometry:
+    mov al,4eh
+    cmp byte [size_code],0
+    jne .fill
+    mov al,0ffh
+.fill:
+    rep stosb
+    mov di,bx
+    cmp byte [size_code],0
+    je .fm_index
+    mov cx,80
+    mov al,4eh
+    rep stosb
+    mov cx,12
+    xor ax,ax
+    rep stosb
+    mov cx,3
+    mov al,0f6h
+    rep stosb
+    mov al,0fch
+    stosb
+    mov cx,32
+    mov al,4eh
+    jmp short .index_gap
+.fm_index:
+    xor ax,ax
+    stosb
+    mov cx,40
+    mov al,0ffh
+    rep stosb
+    mov cx,6
+    xor ax,ax
+    rep stosb
+    mov al,0fch
+    stosb
+    mov cx,12
+    mov al,0ffh
+.index_gap:
+    rep stosb
     mov bl,1
 .sector:
-    xor ax,ax
-    mov cx,5
-    rep stosb
+    call format_sync
     mov al,0feh
     stosb
     mov al,[track_cyl]
@@ -469,9 +502,8 @@ build_track:
     stosb
     mov al,0f7h
     stosb
-    xor ax,ax
-    mov cx,5
-    rep stosb
+    call format_gap
+    call format_sync
     mov al,0fbh
     stosb
     mov cx,[sector_bytes]
@@ -479,9 +511,33 @@ build_track:
     rep stosb
     mov al,0f7h
     stosb
+    call format_gap
     inc bl
     cmp bl,[track_sectors]
     jbe .sector
+    ret
+
+format_sync:
+    xor ax,ax
+    mov cx,6
+    cmp byte [size_code],0
+    je .emit
+    mov cx,12
+    rep stosb
+    mov cx,3
+    mov al,0f5h
+.emit:
+    rep stosb
+    ret
+format_gap:
+    mov cx,10
+    mov al,0ffh
+    cmp byte [size_code],0
+    je .emit
+    mov cx,22
+    mov al,4eh
+.emit:
+    rep stosb
     ret
 
 ipl_table dw ipl2d,ipl2hd,iplhdd
@@ -511,3 +567,4 @@ track_error dw 0
 track_error_msg db 13,10,'WRITE TRACK failed: C/H=',24h
 phase_msg db ' phase=',24h
 status_msg db ' status=',24h
+

@@ -91,6 +91,19 @@ class Transport(unittest.TestCase):
         self.assertIn('cmp ax,[hdd_capacity]', hw)
         self.assertIn('mov ax,[cs:disk_lba_hi]', mdc)
         self.assertIn('cmp byte [legacy_protect],0',hw)
+        # Shared DMA helpers serve IO.SYS; IPLs keep inline channel 2.
+        self.assertIn('dma_program:', mdc)
+        self.assertIn('call dma_program', mdc)
+        self.assertIn('call dma_terminal', mdc)
+        self.assertIn('out 0x14,al', mdc)
+        # Command-ready wait with stale-result drain before every command.
+        self.assertIn('hdd_drain_ready:', mdc)
+        self.assertGreaterEqual(mdc.count('call hdd_drain_ready'), 3)
+        self.assertIn('mov bx,64', mdc)
+        self.assertIn('mov word [cs:disk_error],0x0002', mdc)
+        self.assertIn('mov word [cs:disk_error],0x0007', mdc)
+        self.assertIn('mdc_command:', mdc)
+        self.assertGreaterEqual(mdc.count('call mdc_command'), 2)
 
 if __name__ == '__main__':
     unittest.main()

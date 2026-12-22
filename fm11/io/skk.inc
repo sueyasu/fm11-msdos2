@@ -752,7 +752,7 @@ SKK_J21:
         XOR BX,BX
         XOR SI,SI
 SKK_READ_LOOP:
-        MOV AX,[FEP_COMP+SI]
+        MOV AX,WORD PTR [FEP_COMP+SI]
         CMP AL,82H
         JE SKK_READ_HIRA
         CMP AL,83H

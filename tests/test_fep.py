@@ -187,7 +187,7 @@ class Fep(unittest.TestCase):
         self.assertIn("FEP_BLUE DB 1,0,0,0,1,80H,2,7FH,1,8FH,2",s)
         self.assertIn("CALL FEP_BOOT_STATUS",p)
         self.assertIn("FEPSTATUS",p)
-        self.assertIn("cmp bl,0x15",h)
+        self.assertIn("jp_block_cmds db 0x01,0x07,0x0d,0x15,0x08,0x09,0",h)
     def test_source(self):
         d=(ROOT/"fm11/io/driver.asm").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()

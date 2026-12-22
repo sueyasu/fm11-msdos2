@@ -5,32 +5,165 @@
 %ifdef MDC_RUN
 %define MDC_LBA32 1
 %endif
-; The second-stage IPL inherits binary mode from the MBR and needs only READ.
-%ifndef MDC_STAGE2
-hdd_set_binary:
+%ifdef MDC_RUN
+; Shared 8237 DMA programming for FDD channels 0/1 and MDC channel 2.
+; Address port = 10h+2*channel, count port = +1, bank port = 20h+channel.
+; dma_program: AL=channel, BX=address, CX=count-1, DH=bank, DL=mode byte
+; (direction bits plus channel). Masks the channel, programs address,
+; count, bank and mode, and clears stale terminal count. The caller
+; unmasks with dma_unmask after controller-specific setup.
+; Destroys AX, DX. Preserves BX, CX, SI, DI, BP.
+dma_program:
+    push si
+    push di
+    mov si,dx
+    xor ah,ah
+    mov di,ax
+    call dma_mask
+    xor al,al
+    out 0x1c,al
+    mov dx,di
+    shl dx,1
+    add dx,0x10
+    mov ax,bx
+    out dx,al
+    mov al,ah
+    out dx,al
+    inc dx
+    mov ax,cx
+    out dx,al
+    mov al,ah
+    out dx,al
+    mov dx,di
+    add dx,0x20
+    mov ax,si
+    mov al,ah
+    out dx,al
+    mov ax,si
+    out 0x1b,al
+    in al,0x18
+    pop di
+    pop si
+    ret
+; AL=channel. Destroys AX.
+dma_mask:
+    or al,4
+dma_unmask:
+    out 0x1a,al
+    ret
+; AL=channel. CF=1 if terminal count reached; AH=raw DMA status.
+; Destroys AX, CX.
+; IO.SYS only: the IPLs keep the inline channel-2 sequence below
+; because stage 2 has no room for the generic helpers.
+dma_terminal:
+    mov cl,al
+    in al,0x18
+    mov ah,al
+    shr al,cl
+    test al,1
+    jnz .reached
+    clc
+    ret
+.reached:
+    stc
+    ret
+%endif ; MDC_RUN
+
+%ifdef MDC_RUN
+; Wait until the MDC accepts a command, draining any stale result phase
+; left by a timed-out command so it is never read as the next result
+; (in particular as a SENSE model code). Bounded like the FDC idle
+; wait, which covers spin-up and internal retries. On timeout CF=1,
+; disk_error=2 and the failure is permanent for this request: the
+; controller had the full wait and never became ready.
+; Preserves all registers.
+hdd_drain_ready:
+    push ax
+    push bx
+    push cx
+    push dx
+    mov dx,0xfdc0
+    mov bx,64
+.again:
+    mov cx,0xffff
+.poll:
+    in al,dx
+    test al,0x40
+    jnz .drain
+    test al,0x80
+    jnz .ready
+    loop .poll
+    dec bx
+    jnz .again
+    jmp short .timeout
+.drain:
+    inc dx
+    mov cx,10
+.drain_loop:
+    in al,dx
+    loop .drain_loop
+    dec dx
+    dec bx
+    jnz .again
+.timeout:
+    mov word [cs:disk_error],0x0002
+    stc
+    jmp short .done
+.ready:
+    clc
+.done:
+    pop dx
+    pop cx
+    pop bx
+    pop ax
+    ret
+%endif ; MDC_RUN
+
+; Issue an MDC command: select FDC2, write AL to the command port and
+; the two leading zero argument bytes. Returns DX=0xfdc1, AL=0.
+; Destroys AX, DX.
+mdc_command:
+    push ax
     mov dx,0xfdc2
     mov al,0x20
     out dx,al
+    pop ax
+mdc_command_body:
     mov dx,0xfdc0
-    mov al,0x11
     out dx,al
     inc dx
+    xor al,al
+    out dx,al
+    out dx,al
+    ret
+
+; The second-stage IPL inherits binary mode from the MBR and needs only READ.
+%ifndef MDC_STAGE2
+hdd_set_binary:
+%ifdef MDC_RUN
+    call hdd_drain_ready
+    jc .done
+%endif
+    mov al,0x11
+    call mdc_command
     mov al,0x70
     out dx,al
     xor al,al
     out dx,al
     jmp hdd_wait
+%ifdef MDC_RUN
+.done:
+    ret
+%endif
 
 ; SENSE result byte 4 identifies the MDC model.
 hdd_check_model:
-    mov dx,0xfdc2
-    mov al,0x20
-    out dx,al
-    mov dx,0xfdc0
+%ifdef MDC_RUN
+    call hdd_drain_ready
+    jc .done
+%endif
     mov al,0x14
-    out dx,al
-    inc dx
-    xor al,al
+    call mdc_command
     out dx,al
     out dx,al
     call hdd_wait
@@ -56,6 +189,7 @@ hdd_check_model:
     clc
     jmp short .restore
 .unknown:
+    mov word [cs:disk_error],0x0007
     stc
 .restore:
     pop bx
@@ -104,7 +238,16 @@ hdd_run:
     mov di,cx
 %ifdef MDC_RUN
     mov bp,dx
-%endif
+    mov al,2
+    call dma_mask
+    call hdd_drain_ready
+    jc .bad
+    mov cx,bp
+    mov dx,di
+    xor dh,dh
+    mov al,2
+    call dma_program
+%else
     mov al,6
     out 0x1a,al
     xor al,al
@@ -113,54 +256,66 @@ hdd_run:
     out 0x14,al
     mov al,ah
     out 0x14,al
-%ifdef MDC_RUN
-    mov ax,bp
-    out 0x15,al
-    mov al,ah
-    out 0x15,al
-    xor al,al
-%else
     mov al,0xff
     out 0x15,al
     xor al,al
     out 0x15,al
-%endif
     out 0x22,al
     mov ax,di
     out 0x1b,al
     in al,0x18
+%endif
     mov dx,0xfdc2
     mov al,0x20
     out dx,al
+%ifdef MDC_RUN
+    mov al,2
+    call dma_unmask
+%else
     mov al,2
     out 0x1a,al
-    mov dx,0xfdc0
+%endif
     mov ax,di
     cmp al,0x46
     mov al,0x22
     je .command
     mov al,0x23
 .command:
+    call mdc_command_body
+%ifdef MDC_RUN
+    ; disk_lba and disk_lba_hi are adjacent; emit big-endian.
+    push bx
+    push cx
+    mov bx,disk_lba+3
+    mov cx,4
+.lba_loop:
+    mov al,[cs:bx]
     out dx,al
-    inc dx
-    xor al,al
-    out dx,al
-    out dx,al
-%ifdef MDC_LBA32
+    dec bx
+    loop .lba_loop
+    pop cx
+    pop bx
+%elifdef MDC_LBA32
     mov ax,[cs:disk_lba_hi]
     xchg al,ah
     out dx,al
     mov al,ah
     out dx,al
-%else
-    out dx,al
-    out dx,al
-%endif
     mov ax,si
     mov al,ah
     out dx,al
     mov ax,si
     out dx,al
+%else
+    xor al,al
+    out dx,al
+    out dx,al
+    mov ax,si
+    mov al,ah
+    out dx,al
+    mov ax,si
+    out dx,al
+%endif
 %ifdef MDC_RUN
     mov ax,bp
     inc ax
@@ -176,17 +331,32 @@ hdd_run:
 %endif
     call hdd_wait
     jc .bad
+%ifdef MDC_RUN
+    mov al,2
+    call dma_terminal
+    jnc .tc_bad
+%else
     in al,0x18
     test al,4
     jz .bad
+%endif
     clc
     jmp short .finish
+%ifdef MDC_RUN
+.tc_bad:
+    mov word [cs:disk_error],0x010c
+%endif
 .bad:
     stc
 .finish:
     pushf
+%ifdef MDC_RUN
+    mov al,2
+    call dma_mask
+%else
     mov al,6
     out 0x1a,al
+%endif
     popf
 %ifdef MDC_RUN
     pop bp
@@ -211,6 +381,10 @@ hdd_wait:
     test al,0x40
     jnz .ready
     loop .poll
+%ifdef MDC_RUN
+    ; Result never arrived; the retry path drains it if it comes late.
+    mov word [cs:disk_error],0x0102
+%endif
     stc
     jmp short .done
 .ready:
@@ -230,6 +404,9 @@ hdd_wait:
     clc
     jmp short .done
 .error:
+%ifdef MDC_RUN
+    mov word [cs:disk_error],0x010c
+%endif
     stc
 .done:
     pop dx
