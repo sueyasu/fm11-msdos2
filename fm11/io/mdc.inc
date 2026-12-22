@@ -5,6 +5,72 @@
 %ifdef MDC_RUN
 %define MDC_LBA32 1
 %endif
+%ifdef MDC_RUN
+; Shared 8237 DMA programming for FDD channels 0/1 and MDC channel 2.
+; Address port = 10h+2*channel, count port = +1, bank port = 20h+channel.
+; dma_program: AL=channel, BX=address, CX=count-1, DH=bank, DL=mode byte
+; (direction bits plus channel). Masks the channel, programs address,
+; count, bank and mode, and clears stale terminal count. The caller
+; unmasks with dma_unmask after controller-specific setup.
+; Destroys AX, DX. Preserves BX, CX, SI, DI, BP.
+dma_program:
+    push si
+    push di
+    mov si,dx
+    xor ah,ah
+    mov di,ax
+    call dma_mask
+    xor al,al
+    out 0x1c,al
+    mov dx,di
+    shl dx,1
+    add dx,0x10
+    mov ax,bx
+    out dx,al
+    mov al,ah
+    out dx,al
+    inc dx
+    mov ax,cx
+    out dx,al
+    mov al,ah
+    out dx,al
+    mov dx,di
+    add dx,0x20
+    mov ax,si
+    mov al,ah
+    out dx,al
+    mov ax,si
+    out 0x1b,al
+    in al,0x18
+    pop di
+    pop si
+    ret
+; AL=channel. Destroys AX.
+dma_mask:
+    or al,4
+    out 0x1a,al
+    ret
+dma_unmask:
+    out 0x1a,al
+    ret
+; AL=channel. CF=1 if terminal count reached; AH=raw DMA status.
+; Destroys AX, CX.
+; IO.SYS only: the IPLs keep the inline channel-2 sequence below
+; because stage 2 has no room for the generic helpers.
+dma_terminal:
+    mov cl,al
+    in al,0x18
+    mov ah,al
+    shr al,cl
+    test al,1
+    jnz .reached
+    clc
+    ret
+.reached:
+    stc
+    ret
+%endif ; MDC_RUN
+
 ; The second-stage IPL inherits binary mode from the MBR and needs only READ.
 %ifndef MDC_STAGE2
 hdd_set_binary:
@@ -105,6 +171,13 @@ hdd_run:
 %ifdef MDC_RUN
     mov bp,dx
 %endif
+%ifdef MDC_RUN
+    mov cx,bp
+    mov dx,di
+    xor dh,dh
+    mov al,2
+    call dma_program
+%else
     mov al,6
     out 0x1a,al
     xor al,al
@@ -113,27 +186,25 @@ hdd_run:
     out 0x14,al
     mov al,ah
     out 0x14,al
-%ifdef MDC_RUN
-    mov ax,bp
-    out 0x15,al
-    mov al,ah
-    out 0x15,al
-    xor al,al
-%else
     mov al,0xff
     out 0x15,al
     xor al,al
     out 0x15,al
-%endif
     out 0x22,al
     mov ax,di
     out 0x1b,al
     in al,0x18
+%endif
     mov dx,0xfdc2
     mov al,0x20
     out dx,al
+%ifdef MDC_RUN
+    mov al,2
+    call dma_unmask
+%else
     mov al,2
     out 0x1a,al
+%endif
     mov dx,0xfdc0
     mov ax,di
     cmp al,0x46
@@ -176,17 +247,28 @@ hdd_run:
 %endif
     call hdd_wait
     jc .bad
+%ifdef MDC_RUN
+    mov al,2
+    call dma_terminal
+    jnc .bad
+%else
     in al,0x18
     test al,4
     jz .bad
+%endif
     clc
     jmp short .finish
 .bad:
     stc
 .finish:
     pushf
+%ifdef MDC_RUN
+    mov al,2
+    call dma_mask
+%else
     mov al,6
     out 0x1a,al
+%endif
     popf
 %ifdef MDC_RUN
     pop bp

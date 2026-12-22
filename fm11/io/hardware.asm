@@ -539,9 +539,8 @@ transfer:
     xor bx,bx
     mov bl,[media]
     mov si,bx
-    mov al,bl
-    or al,4
-    out 0x1a,al
+    mov ax,si
+    call dma_mask
     mov dx,0xfd35
     mov al,[drive]
     or bl,bl
@@ -583,29 +582,13 @@ transfer:
     mov [pos+di],al
 .positioned:
     mov bp,dx
-    xor al,al
-    out 0x1c,al
-    mov dx,0x10
-    shl si,1
-    add dx,si
-    mov ax,[dma_address]
-    out dx,al
-    mov al,ah
-    out dx,al
-    inc dx
-    mov ax,[dma_count]
-    out dx,al
-    mov al,ah
-    out dx,al
-    shr si,1
-    mov dx,0x20
-    add dx,si
-    mov al,[dma_bank]
-    out dx,al
+    mov bx,[dma_address]
+    mov cx,[dma_count]
+    mov dh,[dma_bank]
+    mov dl,[mode]
     mov ax,si
-    or al,[mode]
-    out 0x1b,al
-    in al,0x18
+    or dl,al
+    call dma_program
     mov dx,bp
     add dx,2
     mov al,[sector]
@@ -621,7 +604,7 @@ transfer:
 .side_ready:
     out dx,al
     mov ax,si
-    out 0x1a,al
+    call dma_unmask
     mov dx,bp
     mov al,[fdc_command]
     or al,al
@@ -636,9 +619,16 @@ transfer:
     mov cx,16
 .command_delay:
     loop .command_delay
-    mov ah,0xfc
+    ; READ must not fail on record type / deleted data mark (bits 5-6);
+    ; WRITE keeps the full mask, WRITE TRACK its own.
+    mov ah,0x9c
     cmp byte [fdc_command],0xf0
+    je .track_mask
+    cmp byte [mode],0x48
     jne .mask_ready
+    mov ah,0xfc
+    jmp short .mask_ready
+.track_mask:
     mov ah,0xe4
 .mask_ready:
     mov bx,8
@@ -661,13 +651,12 @@ transfer:
     jmp short .failed_saved
 .complete:
     mov byte [format_error+1],7
-    call .mask_dma
-    in al,0x18
-    mov [format_error],al
-    mov cx,si
-    shr al,cl
-    test al,1
-    jnz .success
+    mov ax,si
+    call dma_mask
+    mov ax,si
+    call dma_terminal
+    mov [format_error],ah
+    jc .success
     ; INDEX termination is valid for WRITE TRACK only.
     cmp byte [fdc_command],0xf0
     jne .failed_saved
@@ -697,17 +686,13 @@ transfer:
     clc
     ret
 .failed_saved:
-    call .mask_dma
+    mov ax,si
+    call dma_mask
     mov dx,bp
     mov al,0xd0
     out dx,al
     in al,dx
     stc
-    ret
-.mask_dma:
-    mov ax,si
-    or al,4
-    out 0x1a,al
     ret
 .fail:
     ; Positioning failure: channel was masked on entry.

@@ -91,6 +91,11 @@ class Transport(unittest.TestCase):
         self.assertIn('cmp ax,[hdd_capacity]', hw)
         self.assertIn('mov ax,[cs:disk_lba_hi]', mdc)
         self.assertIn('cmp byte [legacy_protect],0',hw)
+        # Shared DMA helpers serve IO.SYS; IPLs keep inline channel 2.
+        self.assertIn('dma_program:', mdc)
+        self.assertIn('call dma_program', mdc)
+        self.assertIn('call dma_terminal', mdc)
+        self.assertIn('out 0x14,al', mdc)
 
 if __name__ == '__main__':
     unittest.main()

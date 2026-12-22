@@ -52,7 +52,13 @@ class Runs(unittest.TestCase):
         # Only a successful WRITE TRACK may finish before terminal count.
         self.assertIn("cmp byte [fdc_command],0xf0\n    jne .failed_saved", fdc)
         self.assertIn("mov ah,0xe4", fdc)
-        self.assertIn("call .mask_dma\n    in al,0x18", fdc)
+        # READ mask excludes record-type/deleted-mark bits.
+        self.assertIn("mov ah,0x9c", fdc)
+        self.assertIn("cmp byte [mode],0x48\n    jne .mask_ready\n    mov ah,0xfc", fdc)
+        self.assertIn("call dma_mask", fdc)
+        self.assertIn("call dma_program", fdc)
+        self.assertIn("call dma_unmask", fdc)
+        self.assertIn("call dma_terminal", fdc)
         self.assertIn("mov dx,0x11", fdc)
         self.assertIn("mov dl,0x13", fdc)
         self.assertIn("sub bx,cx", fdc)
