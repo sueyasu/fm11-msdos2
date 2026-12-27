@@ -87,6 +87,18 @@ class Runs(unittest.TestCase):
         self.assertIn("MOV DX,0FD3CH", clock)
         self.assertNotIn("0FD3EH", clock)
 
+    def test_subsystem_deadlines(self):
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        sub = hw.split("local_subcall:", 1)[1].split("sub_wait:", 1)[0]
+        self.assertEqual(sub.count("call sub_wait"), 3)
+        self.assertNotIn("mov cx,0xffff", sub)
+        self.assertIn("jnc .install\n    xor al,al\n    out dx,al", sub)
+        wait = hw.split("sub_wait:", 1)[1].split(".ok:", 1)[0]
+        self.assertIn("call sub_timer_start", wait)
+        self.assertIn("call disk_timer_pending", wait)
+        self.assertIn("mov ax,0xaf04", hw)
+        self.assertIn("mov ax,0x9f8c", hw)
+
     def test_format_stream_budget(self):
         fmt = (ROOT / "fm11/utils/format.inc").read_text()
         self.assertIn("mov al,0f6h", fmt)

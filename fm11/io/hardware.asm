@@ -943,22 +943,15 @@ local_subcall:
     push dx
     mov bx,ax
     mov dx,SUB_CPU_CTRL
-    mov cx,0xffff
-.wait_ready:
-    in al,dx
-    test al,0x80
-    jz .halt
-    loop .wait_ready
+    xor al,al
+    call sub_wait
+    jnc .halt
     jmp .failed
 .halt:
     mov al,0x80
     out dx,al
-    mov cx,0xffff
-.wait_halt:
-    in al,dx
-    test al,0x80
-    jnz .install
-    loop .wait_halt
+    call sub_wait
+    jnc .install
     xor al,al
     out dx,al
     jmp .failed
@@ -1041,13 +1034,8 @@ local_subcall:
     xor al,al
     mov dx,SUB_CPU_CTRL
     out dx,al
-    mov cx,0xffff
-.wait_complete:
-    in al,dx
-    test al,0x80
-    jz .completed
-    loop .wait_complete
-    jmp .failed
+    call sub_wait
+    jc .failed
 .completed:
     mov dx,SUB_MAILBOX+3
     in al,dx
@@ -1062,6 +1050,26 @@ local_subcall:
     pop dx
     pop cx
     pop bx
+    ret
+
+; DX=FD05, AL=expected bit 7 (0 or 0x80). CF=1 on timeout.
+; Serialized foreground disk/console requests share T3; IRQs don't use it.
+sub_wait:
+    mov cl,al
+    in al,dx
+    xor al,cl
+    jns .ok
+    call sub_timer_start
+.poll:
+    in al,dx
+    xor al,cl
+    jns .ok
+    call disk_timer_pending
+    jz .poll
+    stc
+    ret
+.ok:
+    ; XOR above cleared CF.
     ret
 
 
@@ -1139,18 +1147,28 @@ detect_ram:
 
 %define MDC_RUN 1
 ; PTM timer 3: 19200 Hz / 8, 15 s, continuous, no IRQ.
-; Reload clears stale timeout. AL clobbered, AH and DX preserved.
+; Reload clears stale timeout. All registers and flags preserved.
 ; Clock IRQ only reads the PTM; no ISR writes the shared MSB latch.
 ; Pending preserves registers and returns ZF=1 before expiry.
 disk_timer_start:
+    push ax
+    mov ax,0x9f8c
+    jmp short timer_load
+sub_timer_start:
+    push ax
+    mov ax,0xaf04           ; 1199 = 0.5 s at 2400 Hz
+timer_load:
     push dx
+    pushf
+    cli
     mov dx,0xfd3e
-    mov al,0x8c
     out dx,al
     inc dx
-    mov al,0x9f
+    mov al,ah
     out dx,al
+    popf
     pop dx
+    pop ax
     ret
 disk_timer_pending:
     push ax
