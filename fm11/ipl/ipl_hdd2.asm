@@ -106,5 +106,32 @@ disk_lba_hi dw 0
 %define MDC_STAGE2 1
 %define MDC_LBA32 1
 %include "fm11/io/mdc.inc"
+; PTM timer 3: 19200 Hz / 8, 15 s, continuous, no IRQ.
+; Reload clears stale timeout. Preserve registers; pending returns ZF=1.
+disk_timer_start:
+    push ax
+    push dx
+    pushf
+    cli
+    mov dx,0xfd3e
+    mov ax,0x9f8c
+    out dx,al
+    inc dx
+    mov al,ah
+    out dx,al
+    popf
+    pop dx
+    pop ax
+    ret
+disk_timer_pending:
+    push ax
+    push dx
+    mov dx,0xfd39
+    in al,dx
+    test al,4
+    pop dx
+    pop ax
+    ret
+
 times 510-($-$$) db 0
 dw 0aa55h

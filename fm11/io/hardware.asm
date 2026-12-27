@@ -164,7 +164,7 @@ floppy_pair:
     test ax,1
     jnz .invalid
     mov byte [cs:run_count],1
-    jmp near legacy_disk
+    jmp short legacy_disk
 .invalid:
     stc
     ret
@@ -590,13 +590,12 @@ invalidate_position:
 ; (including not-ready while the motor spins up).
 fdc_disk_error:
     push ax
-    mov ah,1
-    mov al,[format_error]
-    cmp byte [format_error+1],6
+    mov ax,[format_error]
+    cmp ah,6
     je .data
-    cmp byte [format_error+1],3
+    cmp ah,3
     je .position
-    cmp byte [format_error+1],4
+    cmp ah,4
     jne .other
 .position:
     test al,0x80
@@ -605,8 +604,6 @@ fdc_disk_error:
     jmp short .done
 .other:
     ; Idle wait, poll timeout, DMA: absent or not-ready, else general.
-    cmp al,0xff
-    je .not_ready
     test al,0x80
     jz .general
 .not_ready:
@@ -620,7 +617,7 @@ fdc_disk_error:
     cmp byte [mode],0x48
     jne .not_wp
     xor ax,ax
-    jmp short .done
+    jmp short .store
 .not_wp:
     test al,0x10
     jz .not_rnf
@@ -649,6 +646,8 @@ fdc_disk_error:
 .general:
     mov al,12
 .done:
+    mov ah,1
+.store:
     mov [disk_error],ax
     pop ax
     ret
@@ -761,18 +760,15 @@ transfer:
 .track_mask:
     mov ah,0xe4
 .mask_ready:
-    mov bx,8
-.poll_again:
-    mov cx,0xffff
+    call disk_timer_start
 .poll:
     in al,dx
     test al,ah
     jnz .fdc_error
     test al,3
     jz .complete
-    loop .poll
-    dec bx
-    jnz .poll_again
+    call disk_timer_pending
+    jz .poll
     jmp short .save_error
 .fdc_error:
     mov byte [format_error+1],6
@@ -843,18 +839,15 @@ type1:
 .done:
     ret
 idle:
-    mov bx,64
-.again:
-    mov cx,0xffff
+    call disk_timer_start
 .poll:
     in al,dx
     cmp al,0xff
     je .absent
     test al,1
     jz .done
-    loop .poll
-    dec bx
-    jnz .again
+    call disk_timer_pending
+    jz .poll
 .absent:
     stc
 .done:
@@ -1145,5 +1138,29 @@ detect_ram:
     ret
 
 %define MDC_RUN 1
+; PTM timer 3: 19200 Hz / 8, 15 s, continuous, no IRQ.
+; Reload clears stale timeout. AL clobbered, AH and DX preserved.
+; Clock IRQ only reads the PTM; no ISR writes the shared MSB latch.
+; Pending preserves registers and returns ZF=1 before expiry.
+disk_timer_start:
+    push dx
+    mov dx,0xfd3e
+    mov al,0x8c
+    out dx,al
+    inc dx
+    mov al,0x9f
+    out dx,al
+    pop dx
+    ret
+disk_timer_pending:
+    push ax
+    push dx
+    mov dx,0xfd39
+    in al,dx
+    test al,4
+    pop dx
+    pop ax
+    ret
+
 %include "fm11/io/mdc.inc"
 

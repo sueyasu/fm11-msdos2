@@ -72,6 +72,21 @@ class Runs(unittest.TestCase):
         self.assertIn("mov cx,128+26*338-22", fdc)
         self.assertIn("mov cx,4418", fdc)
 
+    def test_disk_deadlines(self):
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()
+        for text in (hw, ipl):
+            self.assertIn("call disk_timer_start", text)
+            self.assertIn("call disk_timer_pending", text)
+            self.assertIn("mov dx,0xfd3e", text)
+            self.assertIn("mov dx,0xfd39", text)
+            self.assertIn("test al,4", text)
+            self.assertNotIn(".poll_again:", text)
+        # Timer 2 continues to drive the DOS clock; disk waits own T3 only.
+        clock = (ROOT / "fm11/io/clock.inc").read_text()
+        self.assertIn("MOV DX,0FD3CH", clock)
+        self.assertNotIn("0FD3EH", clock)
+
     def test_format_stream_budget(self):
         fmt = (ROOT / "fm11/utils/format.inc").read_text()
         self.assertIn("mov al,0f6h", fmt)

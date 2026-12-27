@@ -11,6 +11,19 @@ relocate:
     xor ax,ax
     mov ss,ax
     mov sp,3f00h
+    ; Release PTM reset, select CR3, external clock /8, no IRQ.
+    mov dx,0xfd39
+    mov al,1
+    out dx,al
+    dec dx
+    mov al,0x80
+    out dx,al
+    inc dx
+    xor al,al
+    out dx,al
+    dec dx
+    inc ax
+    out dx,al
     push cs
     pop ds
     mov ax,0100h
@@ -54,6 +67,33 @@ halt:
     hlt
     jmp .wait
 %include "fm11/io/mdc.inc"
+; PTM timer 3: 19200 Hz / 8, 15 s, continuous, no IRQ.
+; Reload clears stale timeout. Preserve registers; pending returns ZF=1.
+disk_timer_start:
+    push ax
+    push dx
+    pushf
+    cli
+    mov dx,0xfd3e
+    mov ax,0x9f8c
+    out dx,al
+    inc dx
+    mov al,ah
+    out dx,al
+    popf
+    pop dx
+    pop ax
+    ret
+disk_timer_pending:
+    push ax
+    push dx
+    mov dx,0xfd39
+    in al,dx
+    test al,4
+    pop dx
+    pop ax
+    ret
+
 times 446-($-$$) db 0
 times 64 db 0
 dw 0aa55h

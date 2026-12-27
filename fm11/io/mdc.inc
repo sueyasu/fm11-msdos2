@@ -60,12 +60,7 @@ dma_terminal:
     in al,0x18
     mov ah,al
     shr al,cl
-    test al,1
-    jnz .reached
-    clc
-    ret
-.reached:
-    stc
+    shr al,1                 ; selected terminal count -> CF
     ret
 %endif ; MDC_RUN
 
@@ -79,23 +74,27 @@ dma_terminal:
 ; Preserves all registers.
 hdd_drain_ready:
     push ax
-    push bx
     push cx
     push dx
     mov dx,0xfdc0
-    mov bx,64
-.again:
-    mov cx,0xffff
+    call disk_timer_start
 .poll:
     in al,dx
     test al,0x40
     jnz .drain
     test al,0x80
     jnz .ready
-    loop .poll
-    dec bx
-    jnz .again
-    jmp short .timeout
+.check:
+    call disk_timer_pending
+    jz .poll
+    mov word [cs:disk_error],0x0002
+    stc
+.ready:
+    ; TEST on command-ready clears CF; timeout falls through with CF=1.
+    pop dx
+    pop cx
+    pop ax
+    ret
 .drain:
     inc dx
     mov cx,10
@@ -103,20 +102,7 @@ hdd_drain_ready:
     in al,dx
     loop .drain_loop
     dec dx
-    dec bx
-    jnz .again
-.timeout:
-    mov word [cs:disk_error],0x0002
-    stc
-    jmp short .done
-.ready:
-    clc
-.done:
-    pop dx
-    pop cx
-    pop bx
-    pop ax
-    ret
+    jmp short .check
 %endif ; MDC_RUN
 
 ; Issue an MDC command: select FDC2, write AL to the command port and
@@ -215,15 +201,11 @@ hdd_check_model:
     ret
 %endif ; MDC_STAGE2
 
-hdd_sector:
 %ifdef MDC_RUN
-    push dx
-    mov dx,0xff
-    call hdd_run
-    pop dx
-    ret
 ; DX = DMA byte count minus one, bank 0, length up to 4096.
 hdd_run:
+%else
+hdd_sector:
 %endif
     push ax
     push bx
@@ -375,12 +357,13 @@ hdd_wait:
     push cx
     push dx
     mov dx,0xfdc0
-    mov cx,0xffff
+    call disk_timer_start
 .poll:
     in al,dx
     test al,0x40
     jnz .ready
-    loop .poll
+    call disk_timer_pending
+    jz .poll
 %ifdef MDC_RUN
     ; Result never arrived; the retry path drains it if it comes late.
     mov word [cs:disk_error],0x0102
@@ -401,7 +384,6 @@ hdd_wait:
     loop .drain
     test bl,0x80
     jnz .error
-    clc
     jmp short .done
 .error:
 %ifdef MDC_RUN
