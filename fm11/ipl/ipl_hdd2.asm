@@ -54,7 +54,7 @@ boot:
     jnz .vbr2
     inc word [disk_lba_hi]
 .vbr2:
-    add bx,256
+    inc bh                   ; BX += 256, BL unchanged
     call hdd_sector
     jc halt
     xor bx,bx
@@ -86,7 +86,7 @@ boot:
     jnz .advance
     inc word [disk_lba_hi]
 .advance:
-    add bx,256
+    inc bh                   ; BX += 256, BL unchanged
     cmp bx,0d000h
     jb .load
     ; AL=2 identifies HDD, AH=80h|slot identifies partition boot.
