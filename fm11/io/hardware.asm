@@ -891,26 +891,27 @@ local_in:
     ret
 serial_out:
     push ax
-    push cx
     push dx
     mov ah,al
     mov dx,0xfd07
-    mov cx,0xffff
+    in al,dx
+    test al,1
+    jnz .ready
+    call sub_timer_start        ; shared 0.5-second PTM deadline
 .wait:
     in al,dx
     test al,1
     jnz .ready
-    loop .wait
+    call disk_timer_pending
+    jz .wait
     stc
     jmp short .done
 .ready:
     dec dx
     mov al,ah
-    out dx,al
-    clc
+    out dx,al                  ; TEST cleared CF; DEC/MOV/OUT preserve it
 .done:
     pop dx
-    pop cx
     pop ax
     ret
 serial_in:

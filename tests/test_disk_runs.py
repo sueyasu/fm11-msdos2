@@ -94,6 +94,14 @@ class Runs(unittest.TestCase):
                              for line in (ROOT / "fm11" / name).read_text().splitlines())
             self.assertIn("out dx,al\ninc dx\nmov al,ah\nout dx,al\nmov dl,0x39\nin al,dx\nmov dl,0x3e\nin al,dx\npopf", code, name)
 
+    def test_serial_output_deadline(self):
+        hw = (ROOT / "fm11/io/hardware.asm").read_text()
+        serial = hw.split("serial_out:", 1)[1].split("serial_in:", 1)[0]
+        self.assertIn("call sub_timer_start", serial)
+        self.assertIn("call disk_timer_pending", serial)
+        self.assertIn("jz .wait\n    stc", serial)
+        self.assertNotIn("loop .wait", serial)
+
     def test_subsystem_deadlines(self):
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
         sub = hw.split("local_subcall:", 1)[1].split("sub_wait:", 1)[0]
