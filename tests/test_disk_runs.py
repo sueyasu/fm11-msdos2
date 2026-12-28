@@ -87,6 +87,13 @@ class Runs(unittest.TestCase):
         self.assertIn("MOV DX,0FD3CH", clock)
         self.assertNotIn("0FD3EH", clock)
 
+    def test_legacy_ptm_acknowledgement(self):
+        for name in ("io/hardware.asm", "ipl/ipl_floppy.asm", "ipl/ipl_hdd.asm",
+                     "ipl/ipl_mbr.asm", "ipl/ipl_hdd2.asm"):
+            code = "\n".join(line.split(";", 1)[0].strip()
+                             for line in (ROOT / "fm11" / name).read_text().splitlines())
+            self.assertIn("out dx,al\ninc dx\nmov al,ah\nout dx,al\nmov dl,0x39\nin al,dx\nmov dl,0x3e\nin al,dx\npopf", code, name)
+
     def test_subsystem_deadlines(self):
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
         sub = hw.split("local_subcall:", 1)[1].split("sub_wait:", 1)[0]

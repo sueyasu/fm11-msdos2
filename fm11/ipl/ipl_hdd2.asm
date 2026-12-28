@@ -11,7 +11,7 @@ boot:
     mov es,ax
     mov di,446
     xor bp,bp
-    mov byte [active],0ffh
+    ; MBR loads a fresh second stage; active is initialized to FFh in its image.
 .scan:
     cmp byte [es:di],80h
     jne .next
@@ -107,18 +107,22 @@ disk_lba_hi dw 0
 %define MDC_LBA32 1
 %include "fm11/io/mdc.inc"
 ; PTM timer 3: 19200 Hz / 8, 15 s, continuous, no IRQ.
-; Reload clears stale timeout. Preserve registers; pending returns ZF=1.
+; Explicitly acknowledge stale timeout. Preserve registers; pending returns ZF=1.
 disk_timer_start:
     push ax
     push dx
     pushf
-    cli
+    ; MBR enters with IF clear; no interrupt can interleave the PTM access.
     mov dx,0xfd3e
     mov ax,0x9f8c
     out dx,al
     inc dx
     mov al,ah
     out dx,al
+    mov dl,0x39             ; acknowledge any stale T3 timeout
+    in al,dx
+    mov dl,0x3e             ; status then counter MSB clears flag
+    in al,dx
     popf
     pop dx
     pop ax

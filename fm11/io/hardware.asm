@@ -1147,7 +1147,7 @@ detect_ram:
 
 %define MDC_RUN 1
 ; PTM timer 3: 19200 Hz / 8, 15 s, continuous, no IRQ.
-; Reload clears stale timeout. All registers and flags preserved.
+; Explicitly acknowledge stale timeout. All registers and flags preserved.
 ; Clock IRQ only reads the PTM; no ISR writes the shared MSB latch.
 ; Pending preserves registers and returns ZF=1 before expiry.
 disk_timer_start:
@@ -1166,6 +1166,10 @@ timer_load:
     inc dx
     mov al,ah
     out dx,al
+    mov dl,0x39             ; acknowledge any stale T3 timeout
+    in al,dx
+    mov dl,0x3e             ; status then counter MSB clears flag
+    in al,dx
     popf
     pop dx
     pop ax
