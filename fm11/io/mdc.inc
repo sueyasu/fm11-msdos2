@@ -105,8 +105,9 @@ hdd_drain_ready:
     jmp short .check
 %endif ; MDC_RUN
 
-; Issue an MDC command: select FDC2, write AL to the command port and
-; the two leading zero argument bytes. Returns DX=0xfdc1, AL=0.
+; Issue an MDC command: select FDC2 and write AL to the command port.
+; Returns DX=0xfdc1, AL=0; the caller supplies ALL parameters.
+; SET CMASK and SENSE take two bytes, READ/WRITE take eight.
 ; Destroys AX, DX.
 mdc_command:
     push ax
@@ -119,8 +120,6 @@ mdc_command_body:
     out dx,al
     inc dx
     xor al,al
-    out dx,al
-    out dx,al
     ret
 
 ; The second-stage IPL inherits binary mode from the MBR and needs only READ.
@@ -264,6 +263,8 @@ hdd_sector:
     mov al,0x23
 .command:
     call mdc_command_body
+    out dx,al                 ; drive 0
+    out dx,al                 ; reserved
 %ifdef MDC_RUN
     ; disk_lba and disk_lba_hi are adjacent; emit big-endian.
     push bx

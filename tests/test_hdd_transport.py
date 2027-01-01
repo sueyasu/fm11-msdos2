@@ -83,6 +83,26 @@ class Transport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 fixture.verify(path,4,True)
 
+    def test_mdc_command_parameter_counts(self):
+        # SET CMASK must receive 70h,00h, not 00h,00h followed by
+        # ignored bytes. Otherwise the first 32 physical sectors work
+        # in CHS mode and the next one fails (DOS logical LBA 0010h).
+        mdc = (ROOT/'fm11/io/mdc.inc').read_text()
+        helper = mdc.split('mdc_command_body:',1)[1].split('    ret',1)[0]
+        self.assertEqual(helper.count('out dx,al'),1)  # command only
+        cmask = mdc.split('hdd_set_binary:',1)[1].split('hdd_check_model:',1)[0]
+        self.assertIn('mov al,0x11\n    call mdc_command\n    mov al,0x70\n    out dx,al\n    xor al,al\n    out dx,al\n    jmp hdd_wait',cmask)
+        sense = mdc.split('hdd_check_model:',1)[1].split('call hdd_wait',1)[0]
+        self.assertIn('mov al,0x14\n    call mdc_command\n    out dx,al\n    out dx,al',sense)
+        # READ/WRITE still include the two leading zero bytes before
+        # their four-byte address and two-byte transfer size.
+        self.assertIn('call mdc_command_body\n    out dx,al                 ; drive 0\n    out dx,al                 ; reserved\n%ifdef MDC_RUN',mdc)
+        # All three first-stage/resident users get the corrected helper.
+        for p in ('ipl/ipl_hdd.asm','ipl/ipl_mbr.asm','io/hardware.asm'):
+            src=(ROOT/'fm11'/p).read_text()
+            self.assertIn('call hdd_set_binary',src)
+            self.assertIn('fm11/io/mdc.inc',src)
+
     def test_source_contract(self):
         hw = (ROOT/'fm11/io/hardware.asm').read_text()
         mdc = (ROOT/'fm11/io/mdc.inc').read_text()
