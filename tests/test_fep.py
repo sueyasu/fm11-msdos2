@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/"tools"))
-from gen_romaji import mapping,generate
+from gen_romaji import mapping,generate,packed_rows
 
 def convert(s):
     table=mapping()
@@ -55,7 +55,40 @@ class Fep(unittest.TestCase):
                 trail=idx+0x3f
                 if trail>=0x7f: trail+=1
                 self.assertEqual(bytes((0x83,trail)).decode("shift_jis"),chr(ord(c)+0x60))
-        self.assertIn(b"DB 0,0,0,0,0,0",generate())
+        self.assertTrue(generate().endswith(b"DB 0\n"))
+
+    def test_packed_table(self):
+        # Decode the exact generated assembly bytes independently, including
+        # row boundaries, all four-letter keys and both kana lengths.
+        import re
+        data = bytes(int(n) for line in generate().decode().splitlines()
+                     if line.strip().startswith("DB ")
+                     for n in re.findall(r"\d+",line))
+        self.assertEqual(data,b"".join(packed_rows())+b"\0")
+        self.assertLessEqual(len(data),600)
+        decoded={}
+        pos=0
+        while data[pos]:
+            key=bytearray()
+            while True:
+                c=data[pos]
+                pos+=1
+                key.append(c&127)
+                if c&128:
+                    break
+            c=data[pos]
+            pos+=1
+            kana=bytes((0x82,(c&127)+0x9e))
+            if c&128:
+                kana+=bytes((0x82,data[pos]+0x9e))
+                pos+=1
+            k=key.decode("ascii")
+            self.assertNotIn(k,decoded)
+            decoded[k]=kana.decode("shift_jis")
+        self.assertEqual(pos,len(data)-1)
+        self.assertEqual(list(decoded),sorted(mapping()))
+        self.assertEqual(decoded,mapping())
+
     def test_examples(self):
         for src,dst in [("ni","に"),("na","な"),("nu","ぬ"),("ne","ね"),("no","の"),("nya","にゃ"),("nihongo","にほんご"),("gakkou","がっこう"),
                         ("kyou","きょう"),("shashin","しゃしん"),

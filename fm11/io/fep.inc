@@ -925,28 +925,42 @@ FEP_SYJ15:
         XOR CX,CX
         MOV CL,[FEP_LEN]
 FEP_COMPARE:
-        MOV AL,[FEP_ROM+BX]
-        CMP AL,[BX+SI]
+        MOV AH,[BX+SI]
+        MOV AL,AH
+        AND AL,7FH
+        CMP AL,[FEP_ROM+BX]
         JNE FEP_ROW_NEXT
         INC BX
+        TEST AH,80H             ; last key byte in this row?
+        JNZ FEP_KEY_END
         LOOP FEP_COMPARE
-        CMP BX,4
-        JE FEP_EXACT
-        CMP BYTE PTR [BX+SI],0
-        JNE FEP_MATCH_DONE
-FEP_EXACT:
-        MOV AL,[SI+4]
+        ; All input matched, but the row's key is longer.
+        RET
+FEP_KEY_END:
+        CMP CX,1
+        JNE FEP_ROW_NEXT        ; row key ended before input
+        MOV AL,[BX+SI]
+        AND AL,7FH
         CALL FEP_KANA
-        MOV AL,[SI+5]
-        OR AL,AL
+        TEST BYTE PTR [BX+SI],80H
         JZ FEP_MATCH_CLEAR
+        MOV AL,[BX+SI+1]
         CALL FEP_KANA
 FEP_MATCH_CLEAR:
         MOV BYTE PTR [FEP_LEN],0
 FEP_MATCH_DONE:
         RET
 FEP_ROW_NEXT:
-        ADD SI,6
+        ; Skip key through its tagged last byte, then one or two kana.
+        MOV AL,[SI]
+        INC SI
+        TEST AL,80H
+        JZ FEP_ROW_NEXT
+        MOV AL,[SI]
+        INC SI
+        TEST AL,80H
+        JZ FEP_ROW
+        INC SI
         JMP FEP_ROW
 FEP_UNKNOWN:
         MOV AL,[FEP_ROM]
