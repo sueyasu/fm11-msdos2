@@ -29,7 +29,7 @@ check:
 	$(PYTHON) tools/import_upstream.py --check
 	$(PYTHON) -c 'from tools.build_core import check_elliott; check_elliott()'
 	$(PYTHON) tools/vendor_skk.py
-test-build: $(SYSTEM)/FDISK.COM $(SYSTEM)/HDDTEST.COM build/ipl_mbr.bin build/ipl_hdd2.bin
+test-build: $(SYS) $(FORMAT) $(SYSTEM)/FDISK.COM $(SYSTEM)/HDDTEST.COM build/ipl_mbr.bin build/ipl_hdd2.bin
 	$(PYTHON) tests/test_chkdsk_images.py
 	$(PYTHON) tests/test_standard_utilities.py
 	$(PYTHON) tests/test_hdd_image.py
@@ -39,6 +39,7 @@ test-build: $(SYSTEM)/FDISK.COM $(SYSTEM)/HDDTEST.COM build/ipl_mbr.bin build/ip
 	$(PYTHON) tests/test_floppy_images.py
 	$(PYTHON) tests/test_floppy_pair_geometry.py
 	$(PYTHON) tests/test_disk_runs.py
+	$(PYTHON) tests/test_mfm_utilities.py
 	$(PYTHON) tests/test_drive_mapping.py
 	$(PYTHON) tests/test_buffer_defaults.py
 	$(PYTHON) tests/test_irq_input.py
@@ -91,37 +92,41 @@ build/ipl_hdd.bin: fm11/ipl/ipl_hdd.asm fm11/io/mdc.inc
 	mkdir -p build
 	$(NASM) -f bin $< -o $@
 
-# The old utilities embed a mixed-density IPL and use the v4 ABI.
-# Do not generate them against the new IPL until MFM-4.
-sys format $(SYS) $(FORMAT):
-	@echo "SYS/FORMAT temporarily disabled: MFM-4 required." >&2
-	@false
+sys: $(SYS)
+$(SYS): fm11/utils/sys.asm build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin
+	mkdir -p $(SYSTEM)
+	$(NASM) -f bin $< -o $@
+
+format: $(FORMAT)
+$(FORMAT): fm11/utils/sys.asm fm11/utils/format.inc build/ipl_2d.bin build/ipl_2hd.bin build/ipl_hdd.bin
+	mkdir -p $(SYSTEM)
+	$(NASM) -D FORMAT_BUILD=1 -f bin $< -o $@
 
 boot-hdd: $(IMAGES)/fm11_msdos2_hdd.img
-$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
-	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
+$(IMAGES)/fm11_msdos2_hdd.img: build/ipl_hdd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
+	$(PYTHON) tools/mk_boot_floppy.py --media hdd --ipl build/ipl_hdd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 boot-2hd: $(HD_IMAGES)
-$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
-	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
+$(HD_IMAGES) &: build/ipl_2hd.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
+	$(PYTHON) tools/mk_boot_floppy.py --media 2hd --ipl build/ipl_2hd.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 boot-2d: $(IMAGE_OUTPUTS)
-$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
-	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
+$(IMAGE_OUTPUTS) &: build/ipl_2d.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io $(SYSTEM)/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output $(IMAGES)
 
 # Separate diagnostic image: does not change normal IO.SYS or rebuild DOS.
 DIAG_IMAGES := build/images/diag/fm11_msdos2_2d.d88 build/images/diag/fm11_msdos2_2d.raw
 build/system-diag/IO.SYS: $(IO_INPUTS) $(CORE_OUTPUTS) $(CORE_WORK)
 	$(PYTHON) tools/build_io.py --dosbox "$(DOSBOX)" --nasm "$(NASM)" --diagnostics
 boot-2d-diag: $(DIAG_IMAGES)
-$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
-	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output build/images/diag
+$(DIAG_IMAGES) &: build/ipl_2d.bin build/system-diag/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS) tools/mk_boot_floppy.py tools/mk_hdd_test.py tools/boot_layout.py Makefile
+	$(PYTHON) tools/mk_boot_floppy.py --ipl build/ipl_2d.bin --io build/system-diag/IO.SYS --dos $(SYSTEM)/MSDOS.SYS --command $(SYSTEM)/COMMAND.COM --chkdsk $(CHKDSK) --sys $(SYS) --format $(FORMAT) --fdisk $(FDISK) --utilities-dir $(SYSTEM) --output build/images/diag
 
 # JP-3 independent Japanese kernel/shell and Japanese console.
 .PHONY: japanese verify-japanese
 JP_SYSTEM := build/system-ja
 JP_IMAGES := build/images/ja
-JP_FILES := $(addprefix $(JP_SYSTEM)/,MSDOS.SYS COMMAND.COM CHKDSK.COM FDISK.COM $(STANDARD_NAMES))
+JP_FILES := $(addprefix $(JP_SYSTEM)/,MSDOS.SYS COMMAND.COM CHKDSK.COM SYS.COM FORMAT.COM FDISK.COM $(STANDARD_NAMES))
 $(JP_SYSTEM)/%: $(SYSTEM)/%
 	mkdir -p $(JP_SYSTEM)
 	cp $< $@
@@ -230,7 +235,7 @@ $(SYSTEM)/HDDTEST.COM: fm11/utils/hddtest.asm
 
 # Partitioned HDD development images; never replace an existing image.
 .PHONY: hdd-partition-tools
-hdd-partition-tools: build/ipl_mbr.bin build/ipl_hdd2.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(FDISK) $(STANDARD_UTILS)
+hdd-partition-tools: build/ipl_mbr.bin build/ipl_hdd2.bin $(SYSTEM)/IO.SYS $(CORE_OUTPUTS) $(CHKDSK) $(SYS) $(FORMAT) $(FDISK) $(STANDARD_UTILS)
 build/ipl_mbr.bin: fm11/ipl/ipl_mbr.asm fm11/io/mdc.inc
 	mkdir -p build
 	$(NASM) -f bin $< -o $@

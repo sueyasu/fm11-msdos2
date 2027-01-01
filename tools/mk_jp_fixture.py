@@ -100,6 +100,8 @@ def main():
     args = [(ROOT/"build"/("ipl_"+a.media+".bin")).read_bytes()]
     args += [(system/n).read_bytes() for n in ("IO.SYS","MSDOS.SYS","COMMAND.COM")]
     opts = dict(chkdsk=(system/"CHKDSK.COM").read_bytes(),
+                syscom=(system/"SYS.COM").read_bytes(),
+                formatcom=(system/"FORMAT.COM").read_bytes(),
                 utilities=standard_commands(system))
     opts["utilities"].append(("FDISK.COM",(system/"FDISK.COM").read_bytes()))
     opts["utilities"].extend(development_files(system,release=a.skk))
@@ -142,7 +144,7 @@ def main():
                               "hdd": (whole_hdd_total(a.hdd_model or 9),12,128,8)}[a.media]
     block = spc*512
     used = sum((len(z)+block-1)//block for z in args[1:]+
-               [opts["chkdsk"]]+
+               [opts[k] for k in ("chkdsk","syscom","formatcom")]+
                [z for _,z in opts["utilities"]])
     # CONFIG.SYS occupies one cluster for either dictionary list.
     used += (len(dictionary_config(a.media, True, word=word))+block-1)//block

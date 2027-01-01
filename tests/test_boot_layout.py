@@ -26,13 +26,13 @@ class Layout(unittest.TestCase):
         sysasm=(ROOT/"fm11/utils/sys.asm").read_text()
         self.assertIn("limits dw 17408,19456,20480",sysasm)
         self.assertIn("mov cx,34",sysasm)
-        self.assertIn("FM11SYS4",sysasm)
+        self.assertIn("FM11SYS5",sysasm)
         self.assertIn("FM11SYS5",(ROOT/"fm11/io/hardware.asm").read_text())
         self.assertIn("JP_CALL DD 07A00045H",(ROOT/"fm11/io/ansi.inc").read_text())
         for name in ("sys.asm","format.inc"):
             src=(ROOT/"fm11/utils"/name).read_text().lower()
             self.assertNotIn("0700h:",src)
-            self.assertIn("07a0h:0024h",src)
+            self.assertNotIn("07a0h:0024h",src)
         self.assertIn("07a0h:002dh",(ROOT/"fm11/utils/format.inc").read_text().lower())
 
     def test_cache(self):

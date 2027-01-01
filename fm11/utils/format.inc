@@ -35,7 +35,7 @@ format_volume:
     cmp byte [format_media],0
     je .track
     mov byte [cylinders],77
-    mov byte [track_sectors],26
+    mov byte [track_sectors],8
     mov word [track_length],10900
 .track:
     call build_track
@@ -63,12 +63,12 @@ format_volume:
     pop es
     mov di,buffer
     xor ax,ax
-    mov cx,256
+    mov cx,512
     rep stosw
     mov si,[ipl]
     mov ax,[si+22]
     shl ax,1
-    add ax,73
+    add ax,[si+14]
     mov bx,[si+17]
     mov cl,4
     shr bx,cl
@@ -77,9 +77,15 @@ format_volume:
     mov dx,0
 .clear:
     mov cx,1
+    cmp byte [format_media],1
+    jne .clear_run
+    ; All metadata boundaries are even in the native 2HD BPB.
+    ; Clear whole physical sectors, without read-modify-write.
+    inc cx
+.clear_run:
     mov bx,buffer
     call absolute_write
-    inc dx
+    add dx,cx
     cmp dx,[metadata_end]
     jb .clear
     ; Both FAT copies begin with media descriptor and reserved entries.
@@ -87,8 +93,12 @@ format_volume:
     mov al,[si+21]
     mov [buffer],al
     mov word [buffer+1],0ffffh
-    mov dx,73
+    mov dx,[si+14]
     mov cx,1
+    cmp byte [format_media],1
+    jne .fat_write
+    inc cx                    ; 2HD FAT begins on a physical sector
+.fat_write:
     mov bx,buffer
     call absolute_write
     mov si,[ipl]
@@ -98,7 +108,7 @@ format_volume:
     ; A nonbootable disk must never load erased reserved sectors as code.
     mov di,buffer
     xor ax,ax
-    mov cx,256
+    mov cx,512
     rep stosw
     mov si,[ipl]
     add si,3
@@ -117,22 +127,11 @@ format_volume:
     xor dx,dx
     mov bx,buffer
     mov cx,1
-    call absolute_write
     cmp byte [format_media],1
-    jne .flush
-    mov di,buffer
-    xor ax,ax
-.boot_side:
-    mov dl,[target]
-    call 07a0h:0024h
-    jnc .side_ok
-    jmp bad
-.side_ok:
-    add di,128
-    inc ax
-    cmp ax,4
-    jb .boot_side
-.flush:
+    jne .write_ipl
+    inc cx
+.write_ipl:
+    call absolute_write
     mov ah,0dh
     int 21h
     ret
@@ -442,22 +441,13 @@ build_track:
     mov byte [size_code],1
     cmp byte [format_media],1
     jne .geometry
-    cmp byte [track_cyl],0
-    jne .geometry
-    cmp byte [track_head],0
-    jne .geometry
-    mov word [sector_bytes],128
-    mov byte [size_code],0
+    mov word [sector_bytes],1024
+    mov byte [size_code],3
 .geometry:
+    ; All tracks use MFM, including C0/H0.
     mov al,4eh
-    cmp byte [size_code],0
-    jne .fill
-    mov al,0ffh
-.fill:
     rep stosb
     mov di,bx
-    cmp byte [size_code],0
-    je .fm_index
     mov cx,80
     mov al,4eh
     rep stosb
@@ -471,21 +461,6 @@ build_track:
     stosb
     mov cx,32
     mov al,4eh
-    jmp short .index_gap
-.fm_index:
-    xor ax,ax
-    stosb
-    mov cx,40
-    mov al,0ffh
-    rep stosb
-    mov cx,6
-    xor ax,ax
-    rep stosb
-    mov al,0fch
-    stosb
-    mov cx,12
-    mov al,0ffh
-.index_gap:
     rep stosb
     mov bl,1
 .sector:
@@ -519,24 +494,15 @@ build_track:
 
 format_sync:
     xor ax,ax
-    mov cx,6
-    cmp byte [size_code],0
-    je .emit
     mov cx,12
     rep stosb
     mov cx,3
     mov al,0f5h
-.emit:
     rep stosb
     ret
 format_gap:
-    mov cx,10
-    mov al,0ffh
-    cmp byte [size_code],0
-    je .emit
     mov cx,22
     mov al,4eh
-.emit:
     rep stosb
     ret
 

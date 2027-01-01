@@ -17,8 +17,9 @@ class VerifyImagesTests(unittest.TestCase):
         files["IO.SYS"] = b"I"*17408
         files["FDISK.COM"] = b"F"*4877
         args = [bytes(ipl)] + [files[name] for name in FILES[:3]]
-        opts = dict(chkdsk=files["CHKDSK.COM"],
-                    utilities=[(n,files[n]) for n in (*FILES[4:], "FDISK.COM")])
+        opts = dict(chkdsk=files["CHKDSK.COM"],syscom=files["SYS.COM"],
+                    formatcom=files["FORMAT.COM"],
+                    utilities=[(n,files[n]) for n in (*FILES[6:], "FDISK.COM")])
         raw = make_hdd(*args,**opts) if media=="hdd" else make(*args,hd=media=="2hd",**opts)
         return raw, bytes(ipl), files
 

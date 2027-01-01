@@ -120,8 +120,7 @@ class Runs(unittest.TestCase):
         self.assertIn("call format_gap\n    call format_sync", fmt)
         for sectors, size, prefix, frame, gap, count, rotation in (
             (16,256,128,338,22,6400,6250),
-            (26,256,128,338,22,10900,10416),
-            (26,128,60,168,10,10900,5208),
+            (8,1024,128,1106,22,10900,10416),
         ):
             end = prefix + sectors * frame - gap
             # F7 emits two CRC bytes; ensure all fields fit before INDEX.

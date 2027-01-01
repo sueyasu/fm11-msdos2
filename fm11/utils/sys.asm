@@ -199,7 +199,7 @@ start:
     jmp bad
 .cluster_ok:
     mov ax,[si+19]
-    sub ax,73
+    sub ax,[si+14]
     sub ax,[si+22]
     sub ax,[si+22]
     mov bx,[si+17]
@@ -290,9 +290,14 @@ start:
     jmp .done
 .copy_system:
 %endif
+    ; The fixed 36 KiB system payload follows the complete IPL sector.
+    ; Derive its start from the native BPB (1 for 2D/HDD, 2 for 2HD).
+    mov si,[ipl]
+    mov ax,[si+14]
+    sub ax,72
+    mov [reserved],ax
     mov si,names
     mov bp,3
-    mov word [reserved],1
 .copy:
     call set_names
     call load_file
@@ -334,27 +339,25 @@ start:
     int 21h
     mov bx,[ipl]
     mov cx,1
+    cmp bx,ipl2hd
+    jne .install_ipl
+    ; Write the complete 1024-byte physical IPL sector at C0/H0/S1.
+    ; Zero the second logical record rather than copying the next IPL.
+    push cs
+    pop es
+    mov si,bx
+    mov di,buffer
+    mov cx,256
+    cld
+    rep movsw
+    xor ax,ax
+    mov cx,256
+    rep stosw
+    mov bx,buffer
+    mov cx,2
+.install_ipl:
     xor dx,dx
     call absolute_write
-    cmp word [ipl],ipl2hd
-    jne .done
-    ; 2HD C0/H0 is outside INT 26h. Four 128-byte sectors.
-    mov di,ipl2hd
-    xor ax,ax
-.physical:
-    push ax
-    push di
-    mov dl,[target]
-    call 07a0h:0024h
-    pop di
-    pop ax
-    jnc .physical_ok
-    jmp bad
-.physical_ok:
-    add di,128
-    inc ax
-    cmp ax,4
-    jb .physical
 .done:
 %ifdef FORMAT_BUILD
     mov ah,0dh
@@ -479,7 +482,30 @@ load_file:
     pop bp
     pop di
     pop si
+    cmp bp,3
+    jne .return
+    cmp word [length],17408
+    jne .incompatible
+    push si
+    push di
+    push cx
+    push es
+    push cs
+    pop es
+    mov si,signature
+    mov di,buffer+14848+1ch
+    mov cx,8
+    cld
+    repe cmpsb
+    pop es
+    pop cx
+    pop di
+    pop si
+    jne .incompatible
+.return:
     ret
+.incompatible:
+    jmp bad
 store_file:
     push si
     push di
@@ -565,7 +591,7 @@ error:
     int 21h
     mov ax,4c01h
     int 21h
-signature db 'FM11SYS4'
+signature db 'FM11SYS5'
 target db 0
 partition db 0
 %ifndef FORMAT_BUILD

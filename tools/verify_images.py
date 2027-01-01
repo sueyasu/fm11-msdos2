@@ -13,7 +13,7 @@ GEOMETRY = {
     "hdd": (20160, 12, 128, 8, 0xf8, 0),
 }
 FILES = ("IO.SYS", "MSDOS.SYS", "COMMAND.COM", "CHKDSK.COM",
-         "EDLIN.COM", "DEBUG.COM",
+         "SYS.COM", "FORMAT.COM", "EDLIN.COM", "DEBUG.COM",
          "MORE.COM", "FC.EXE", "FIND.EXE", "SORT.EXE", "EXE2BIN.EXE")
 
 
