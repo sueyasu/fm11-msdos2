@@ -9,11 +9,11 @@ from boot_layout import IO_SIZE, DOS_LIMIT, RESERVED
 ROOT = Path(__file__).resolve().parents[1]
 GEOMETRY = {
     "2d": (640, 2, 64, 1, 0xf9, 0),
-    "2hd": (1989, 6, 64, 1, 0xf9, 3328),
+    "2hd": (2464, 4, 64, 2, 0xf9, 0),
     "hdd": (20160, 12, 128, 8, 0xf8, 0),
 }
 FILES = ("IO.SYS", "MSDOS.SYS", "COMMAND.COM", "CHKDSK.COM",
-         "SYS.COM", "FORMAT.COM", "EDLIN.COM", "DEBUG.COM",
+         "EDLIN.COM", "DEBUG.COM",
          "MORE.COM", "FC.EXE", "FIND.EXE", "SORT.EXE", "EXE2BIN.EXE")
 
 
@@ -32,7 +32,7 @@ def require(condition, reason):
 
 
 def decode_d88(image, hd):
-    tracks, sectors = (154, 26) if hd else (80, 16)
+    tracks, sectors = (154, 8) if hd else (80, 16)
     require(len(image) >= 0x2b0, "short D88 header")
     require(image[0x1b] == (0x20 if hd else 0), "D88 density")
     require(struct.unpack_from("<I", image, 0x1c)[0] == len(image), "D88 length")
@@ -41,12 +41,12 @@ def decode_d88(image, hd):
     for track in range(tracks):
         require(struct.unpack_from("<I", image, 0x20+4*track)[0] == pos,
                 f"D88 track {track} offset")
-        size = 128 if hd and track == 0 else 256
+        size = 1024 if hd else 256
         for sector in range(1, sectors+1):
             require(pos+16+size <= len(image), "truncated D88 sector")
             header = struct.unpack_from("<BBBBHBBB5sH", image, pos)
-            require(header == (track//2, track%2, sector, int(size==256),
-                               sectors, 0x40 if size==128 else 0, 0, 0,
+            require(header == (track//2, track%2, sector, 3 if hd else 1,
+                               sectors, 0, 0, 0,
                                bytes(5), size), f"D88 CHRN/header {track}/{sector}")
             raw.extend(image[pos+16:pos+16+size])
             pos += 16+size
@@ -59,20 +59,21 @@ def verify_volume(raw, media, ipl, files, *, geometry=None):
     total, fs, roots, spc, marker, prefix = GEOMETRY[media] if geometry is None else geometry
     require(len(raw) == prefix+total*512, "raw image length")
     require(len(ipl) == 512 and ipl[510:] == bytes((0x55, 0xaa)), "IPL signature")
-    if prefix:
-        require(raw[:prefix] == ipl+bytes(prefix-512), "2HD boot side")
     disk = raw[prefix:]
+    boot_sectors = 2 if media == "2hd" else 1
+    reserved = RESERVED + boot_sectors - 1
+    require(not any(disk[512:boot_sectors*512]), "IPL sector padding")
     require(disk[:512] == ipl, "logical IPL mismatch")
     require(struct.unpack_from("<HBHBHHBH", disk, 11) ==
-            (512, spc, RESERVED, 2, roots, total, marker, fs), "BPB mismatch")
+            (512, spc, reserved, 2, roots, total, marker, fs), "BPB mismatch")
     io, dos = files["IO.SYS"], files["MSDOS.SYS"]
     require(len(io)==IO_SIZE and 0<len(dos)<=DOS_LIMIT, "system binary size")
-    require(disk[512:RESERVED*512] == io+dos+bytes(DOS_LIMIT-len(dos)),
+    require(disk[boot_sectors*512:reserved*512] == io+dos+bytes(DOS_LIMIT-len(dos)),
             "reserved system payload mismatch")
-    fat = disk[RESERVED*512:(RESERVED+fs)*512]
+    fat = disk[reserved*512:(reserved+fs)*512]
     require(fat[:3] == bytes((marker, 255, 255)), "FAT reserved entries")
-    root = (RESERVED+2*fs)*512
-    require(fat == disk[(RESERVED+fs)*512:root], "FAT copies differ")
+    root = (reserved+2*fs)*512
+    require(fat == disk[(reserved+fs)*512:root], "FAT copies differ")
     data = root+roots*32
     clusters = (len(disk)-data)//(spc*512)
 

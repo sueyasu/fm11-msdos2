@@ -151,7 +151,7 @@ class SKK(unittest.TestCase):
         data,count=fit_dictionary(ranked,1536)
         self.assertEqual(count,3)
         self.assertEqual(decode_entries(data),l)
-        for media,expected in (("2d",286208),("2hd",972800)):
+        for media,expected in (("2d",286208),("2hd",1217536)):
             self.assertEqual(capacity(media),expected)
             raw=make_floppy(media,data)
             verify_floppy(media,raw,data)
@@ -188,14 +188,14 @@ class SKK(unittest.TestCase):
 
     def test_cache_unit_tags(self):
         def tag(unit,lba):
-            return lba if unit==8 else 0x8000 | (unit<<11) | lba
+            return lba if unit==8 else 0x8000 | (unit<<12) | lba
         tags={tag(unit,lba) for unit in range(9)
-              for lba in range(20160 if unit==8 else 1989 if unit>=4 else 640)}
-        self.assertEqual(len(tags),20160+4*1989+4*640)
+              for lba in range(20160 if unit==8 else 2464 if unit>=4 else 640)}
+        self.assertEqual(len(tags),20160+4*2464+4*640)
         self.assertNotIn(0xffff,tags)
         for unit in range(8):
-            self.assertEqual(tag(unit,0)&0xf800,0x8000|(unit<<11))
-            self.assertEqual(tag(unit,1988)&0xf800,0x8000|(unit<<11))
+            self.assertEqual(tag(unit,0)&0xf000,0x8000|(unit<<12))
+            self.assertEqual(tag(unit,2463)&0xf000,0x8000|(unit<<12))
         self.assertLess(tag(8,20159),0x8000)
 
     def test_verified_contiguous_run(self):

@@ -310,7 +310,7 @@ SKK_UNIT_TAG:
         CMP DL,8
         JAE SKK_UNIT_HDD
         XOR DH,DH
-        MOV CL,11
+        MOV CL,12
         SHL DX,CL
         OR DX,8000H
         JMP SHORT SKK_UNIT_SCAN
@@ -329,7 +329,7 @@ SKK_UNIT_LOOP:
         JZ SKK_UNIT_DROP
         JMP SHORT SKK_UNIT_NEXT
 SKK_UNIT_FLOPPY:
-        AND AX,0F800H
+        AND AX,0F000H
         CMP AX,DX
         JNE SKK_UNIT_NEXT
 SKK_UNIT_DROP:
@@ -372,7 +372,7 @@ SKK_SECTOR PROC NEAR
         JAE SKK_SECTOR_TAG
         XOR DX,DX
         MOV DL,[SKK_UNIT]
-        MOV CL,11
+        MOV CL,12
         SHL DX,CL
         OR DX,8000H
         OR SI,DX

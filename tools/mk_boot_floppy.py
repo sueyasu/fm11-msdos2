@@ -38,9 +38,10 @@ def dos_name(name):
     if not dot or not 1 <= len(stem) <= 8 or not 1 <= len(ext) <= 3 or not all(c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_' for c in stem+ext):
         raise ValueError(f'Invalid DOS 8.3 name: {name}')
     return (stem.ljust(8)+ext.ljust(3)).encode('ascii')
-def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, media, chkdsk=None, syscom=None, formatcom=None, utilities=()):
+def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, media, chkdsk=None, syscom=None, formatcom=None, utilities=(), *, boot_sectors=1):
+    reserved = RESERVED + boot_sectors - 1
     TOTAL, FAT_SECTORS = total, fat_sectors
-    ROOT_START = RESERVED + FATS * FAT_SECTORS
+    ROOT_START = reserved + FATS * FAT_SECTORS
     DATA_START = ROOT_START + root_entries * 32 // SECTOR
     clusters = (TOTAL - DATA_START) // spc
     if not 0 < clusters < 4085 or (clusters + 2)*3 > FAT_SECTORS*SECTOR*2:
@@ -53,12 +54,13 @@ def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, me
         raise ValueError(f"MSDOS.SYS size: {len(dos)} bytes; expected 1..{DOS_LIMIT}")
     if ipl[510:512]!=b"\x55\xaa":
         raise ValueError("IPL boot signature missing")
-    if struct.unpack_from("<HBHBHHBH",ipl,11)!=(512,spc,RESERVED,2,root_entries,TOTAL,media,FAT_SECTORS):
+    if struct.unpack_from("<HBHBHHBH",ipl,11)!=(512,spc,reserved,2,root_entries,TOTAL,media,FAT_SECTORS):
         raise ValueError("IPL BPB mismatch")
     raw=bytearray(TOTAL*SECTOR)
     raw[:512]=ipl
-    raw[512:512+len(io)]=io
-    raw[512+len(io):512+len(io)+len(dos)]=dos
+    start=boot_sectors*SECTOR
+    raw[start:start+len(io)]=io
+    raw[start+len(io):start+len(io)+len(dos)]=dos
     fat=bytearray(FAT_SECTORS*SECTOR)
     fat[:3]=bytes((media,0xff,0xff))
     def setfat(n,v):
@@ -96,17 +98,13 @@ def make_volume(ipl, io, dos, command, total, fat_sectors, root_entries, spc, me
         raw[e+11]=attr
         struct.pack_into("<HHHI",raw,e+22,0,0x21,start,len(data))
     for j in range(FATS):
-        off=(RESERVED+j*FAT_SECTORS)*SECTOR
+        off=(reserved+j*FAT_SECTORS)*SECTOR
         raw[off:off+len(fat)]=fat
     return bytes(raw)
 
 def make(ipl, io, dos, command, hd=False, chkdsk=None, syscom=None, formatcom=None, utilities=()):
-    total, fat_sectors = (1989,6) if hd else (640,2)
-    raw=make_volume(ipl,io,dos,command,total,fat_sectors,64,1,0xf9,chkdsk,syscom,formatcom,utilities)
-    # 2HD FM boot side lies outside the logical DOS volume.
-    if hd:
-        return ipl + bytes(26*128-len(ipl)) + raw
-    return raw
+    total, fat_sectors = (2464,4) if hd else (640,2)
+    return make_volume(ipl,io,dos,command,total,fat_sectors,64,2 if hd else 1,0xf9,chkdsk,syscom,formatcom,utilities,boot_sectors=2 if hd else 1)
 
 def make_hdd(ipl, io, dos, command, chkdsk=None, syscom=None, formatcom=None, utilities=(), *, model=9):
     return make_volume(whole_hdd_ipl(ipl, model),io,dos,command,whole_hdd_total(model),12,128,8,0xf8,chkdsk,syscom,formatcom,utilities)
@@ -116,13 +114,13 @@ def d88(raw, hd=False):
     out[:10]=b"FM11 DOS21"
     if hd:
         out[0x1b]=0x20
-    tracks, sectors = (154,26) if hd else (80,16)
+    tracks, sectors = (154,8) if hd else (80,16)
     off=0
     for track in range(tracks):
         struct.pack_into("<I",out,0x20+4*track,len(out))
-        size=128 if hd and track==0 else 256
+        size=1024 if hd else 256
         for sec in range(sectors):
-            out.extend(struct.pack("<BBBBHBBB5sH",track//2,track%2,sec+1,0 if size==128 else 1,sectors,0x40 if size==128 else 0,0,0,b"\0"*5,size))
+            out.extend(struct.pack("<BBBBHBBB5sH",track//2,track%2,sec+1,3 if hd else 1,sectors,0,0,0,b"\0"*5,size))
             out.extend(raw[off:off+size])
             off+=size
     if off!=len(raw):
@@ -165,3 +163,4 @@ def main():
     print(f"{a.media.upper()} FAT12 images created")
 if __name__=="__main__":
     main()
+

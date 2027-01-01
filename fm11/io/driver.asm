@@ -40,12 +40,12 @@ BPB DW 512
     DB 0F9H
     DW 2
 BPBHD DW 512
-    DB 1
-    DW 73
     DB 2
-    DW 64,1989
+    DW 74
+    DB 2
+    DW 64,2464
     DB 0F9H
-    DW 6
+    DW 4
 BPBHDD DW 512
     DB 8
     DW 73
@@ -454,7 +454,7 @@ BRLIMIT:
         MOV CX,8
         CMP BYTE PTR [ACTMEDIA],0
         JE BRDIV
-        MOV CX,13
+        MOV CX,16
 BRDIV:  DIV CX
         SUB CX,DX
         CMP BX,CX
@@ -568,28 +568,42 @@ VOLIO PROC NEAR
         PUSH SI
         PUSH DX
         CMP DL,8
-        JB VOFLOPPY
+        JAE VO_NEAR0_1
+        JMP VOFLOPPY
+VO_NEAR0_1:
         CMP DL,11
-        JA VOUNIT
+        JBE VO_NEAR1_1
+        JMP VOUNIT
+VO_NEAR1_1:
         PUSH ES
         MOV BX,HWSEG
         MOV ES,BX
         CMP BYTE PTR ES:[5AH],0
         POP ES
-        JNE VOSTALE
+        JE VO_NEAR2_1
+        JMP VOSTALE
+VO_NEAR2_1:
         XOR DH,DH
         MOV BX,DX
         SHL BX,1
         CMP BYTE PTR [HPABSENT+BX-16],0
-        JNE VOABSENT
+        JE VO_NEAR3_1
+        JMP VOABSENT
+VO_NEAR3_1:
         MOV SI,[BPBTAB+BX]
         MOV BX,[SI+8]
         SUB BX,AX
-        JC VORANGE
+        JNC VO_NEAR4_1
+        JMP VORANGE
+VO_NEAR4_1:
         CMP CX,BX
-        JA VORANGE
+        JBE VO_NEAR5_1
+        JMP VORANGE
+VO_NEAR5_1:
         OR CX,CX
-        JZ VORANGE
+        JNZ VO_NEAR6_1
+        JMP VORANGE
+VO_NEAR6_1:
         XOR SI,SI
         SHL AX,1
         RCL SI,1
@@ -599,23 +613,45 @@ VOLIO PROC NEAR
         SHL BX,1
         ADD AX,[HPBASE+BX]
         ADC SI,[HPBASE+BX+2]
-        JC VORANGE
+        JNC VO_NEAR4_2
+        JMP VORANGE
+VO_NEAR4_2:
         OR BP,BP
         JNZ VOWRITE
         CALL DWORD PTR CS:[HWRAWREAD]
-        JMP SHORT VODONE
+        JMP VODONE
 VOWRITE:
         CALL DWORD PTR CS:[HWRAWWRITE]
-        JMP SHORT VODONE
+        JMP VODONE
 VOFLOPPY:
+        CMP DL,4
+        JB VOMINI
+        MOV BX,2464
+        SUB BX,AX
+        JNC VO_NEAR4_3
+        JMP VORANGE
+VO_NEAR4_3:
+        CMP CX,BX
+        JBE VO_NEAR5_2
+        JMP VORANGE
+VO_NEAR5_2:
+        CMP CX,1
+        JB VORANGE
+        CMP CX,8
+        JBE VO_NEAR5_3
+        JMP VORANGE
+VO_NEAR5_3:
+        CALL HDVOLIO
+        JMP VODONE
+VOMINI:
         SHL AX,1
         OR BP,BP
         JNZ VOFWRITE
         CALL DWORD PTR CS:[HWREADRUN]
-        JMP SHORT VODONE
+        JMP VODONE
 VOFWRITE:
         CALL DWORD PTR CS:[HWWRITERUN]
-        JMP SHORT VODONE
+        JMP VODONE
 VOUNIT: MOV BYTE PTR [DISKERR],1
         JMP SHORT VOFAIL
 VOABSENT:
@@ -645,6 +681,125 @@ VOPOP:  POP DX
         POP AX
         RET
 VOLIO ENDP
+
+; 2HD native 1024-byte sectors; DOS sees 512-byte logical records.
+; AX=logical LBA, CX=count (1..8), DL=unit, BP=write flag.
+; Physical scratch 0000:3000..33FF is below IO.SYS (HPINIT also
+; uses it during cold boot). Hardware DMA bounce remains at 02000.
+HDVOLIO PROC NEAR
+        PUSH CX
+        PUSH DI
+        PUSH ES
+        MOV SI,AX
+HDV_LOOP:
+        TEST SI,1
+        JNZ HDV_HALF
+        CMP CX,2
+        JB HDV_HALF
+        ; Full aligned physical sector: transfer directly, no pre-read.
+        MOV AX,SI
+        PUSH CX
+        MOV CX,1
+        CALL HDV_XFER
+        POP CX
+        JNC HDV_FULL_OK
+        JMP HDV_FAIL
+HDV_FULL_OK:
+        ADD SI,2
+        ADD DI,1024
+        SUB CX,2
+        JMP SHORT HDV_NEXT
+HDV_HALF:
+        ; Read the complete physical sector before copying one half.
+        PUSH ES
+        PUSH DI
+        PUSH CX
+        XOR AX,AX
+        MOV ES,AX
+        MOV DI,3000H
+        MOV AX,SI
+        AND AX,0FFFEH
+        MOV CX,1
+        CALL DWORD PTR CS:[HWREADRUN]
+        POP CX
+        POP DI
+        POP ES
+        JNC HDV_READ_OK
+        JMP HDV_FAIL
+HDV_READ_OK:
+        PUSH DS
+        PUSH ES
+        PUSH SI
+        PUSH DI
+        PUSH CX
+        TEST SI,1
+        MOV SI,3000H
+        JZ HDV_FIRST
+        ADD SI,512
+HDV_FIRST:
+        XOR AX,AX
+        MOV DS,AX
+        OR BP,BP
+        JZ HDV_COPY
+        ; Write half: user -> scratch, preserving the other half.
+        XCHG SI,DI
+        PUSH DS
+        PUSH ES
+        POP DS
+        POP ES
+HDV_COPY:
+        MOV CX,256
+        CLD
+        REP MOVSW
+        POP CX
+        POP DI
+        POP SI
+        POP ES
+        POP DS
+        OR BP,BP
+        JZ HDV_HALF_DONE
+        PUSH ES
+        PUSH DI
+        PUSH CX
+        XOR AX,AX
+        MOV ES,AX
+        MOV DI,3000H
+        MOV AX,SI
+        AND AX,0FFFEH
+        MOV CX,1
+        CALL DWORD PTR CS:[HWWRITERUN]
+        POP CX
+        POP DI
+        POP ES
+        JC HDV_FAIL
+HDV_HALF_DONE:
+        INC SI
+        ADD DI,512
+        DEC CX
+HDV_NEXT:
+        OR CX,CX
+        JZ HDV_SUCCESS
+        JMP HDV_LOOP
+HDV_SUCCESS:
+        CLC
+        JMP SHORT HDV_POP
+HDV_FAIL:
+        STC
+HDV_POP:
+        POP ES
+        POP DI
+        POP CX
+        RET
+HDVOLIO ENDP
+HDV_XFER PROC NEAR
+        OR BP,BP
+        JNZ HDV_WRITE
+        CALL DWORD PTR CS:[HWREADRUN]
+        RET
+HDV_WRITE:
+        CALL DWORD PTR CS:[HWWRITERUN]
+        RET
+HDV_XFER ENDP
 
 PEEKKEY PROC NEAR
         PUSH SI

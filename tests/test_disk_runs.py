@@ -27,9 +27,9 @@ class Runs(unittest.TestCase):
         self.assertIn("mov byte [fdc_command],0xf0", hw)
         ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()
         self.assertNotIn("MULTI_SECTOR", ipl)
-        self.assertIn("mov ax,0xff", ipl)
+        self.assertIn("mov ax,PHYS_BYTES-1", ipl)
         self.assertIn("mov al,0x80", ipl)
-        self.assertIn("add bx,256", ipl)
+        self.assertIn("add bx,PHYS_BYTES", ipl)
 
     def test_permanent_write_protect_is_not_retried(self):
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
@@ -48,12 +48,12 @@ class Runs(unittest.TestCase):
         ipl = (ROOT / "fm11/ipl/ipl_floppy.asm").read_text()
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
         fdc = hw.split("\ntransfer:\n", 1)[1].split("\ntype1:", 1)[0]
-        self.assertIn("mov di,BOOT_MEDIA", ipl)  # 2HD IPL starts on C0/H1.
+        self.assertIn("xor di,di", ipl)  # Both formats start on C0/H0.
         self.assertIn("%ifdef MEDIA_2HD\n    or al,0x40", ipl)
         self.assertIn("%ifndef MEDIA_2HD\n    or al,0x80", ipl)
         self.assertIn("mov dl,0x1d\n    or al,0x80", fdc)
-        self.assertIn("or ah,[cyl]", fdc)
-        self.assertIn("jz .side_ready\n    or al,0x40", fdc)
+        self.assertNotIn("or ah,[cyl]", fdc)
+        self.assertIn("or al,0x40", fdc)
         # Only a successful WRITE TRACK may finish before terminal count.
         self.assertIn("cmp byte [fdc_command],0xf0\n    jne .failed_saved", fdc)
         self.assertIn("mov ah,0xe4", fdc)
@@ -69,8 +69,7 @@ class Runs(unittest.TestCase):
         self.assertIn("sub bx,cx", fdc)
         self.assertIn("cmp ax,bx\n    ja .failed_saved", fdc)
         self.assertIn("mov cx,128+16*338-22", fdc)
-        self.assertIn("mov cx,128+26*338-22", fdc)
-        self.assertIn("mov cx,4418", fdc)
+        self.assertIn("mov cx,128+8*1106-22", fdc)
 
     def test_disk_deadlines(self):
         hw = (ROOT / "fm11/io/hardware.asm").read_text()
@@ -134,7 +133,7 @@ class Runs(unittest.TestCase):
             self.assertEqual(count - (max_residual + 2), end - 1)
 
     def test_physical_sector_spans(self):
-        for side in (16, 26):
+        for side in (16,):
             for sector in range(1, side + 1, 2):
                 for count in range(1, min(8, (side-sector+1)//2) + 1):
                     commands = [(sector+i, 0x2000+256*i, 0xff)
@@ -144,7 +143,7 @@ class Runs(unittest.TestCase):
                     self.assertLessEqual(commands[-1][1]+256, 0x3000)
 
     def test_runs(self):
-        for total, side, skip in ((640,8,0),(1989,13,1),(20160,None,0)):
+        for total, side, skip in ((640,8,0),(2464,16,0),(20160,None,0)):
             for start in range(total):
                 for requested in (1,2,7,8,9,13,16,33):
                     remaining=min(requested,total-start)

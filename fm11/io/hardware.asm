@@ -16,8 +16,8 @@ call near serial_in
 retf
 call near detect_ram
 retf
-; OEM SYS extension: signature at 001Ch, entry at 0024h.
-db 'FM11SYS4'
+; OEM SYS ABI v5: obsolete FM boot-side write entry at 0024h rejects.
+db 'FM11SYS5'
 call near boot_side_write
 retf
 ; Actual boot DOS unit (0..11) at 0028h; SYS/FORMAT ABI.
@@ -25,12 +25,13 @@ boot_media db 0
 db 'FMT2'
 call near format_track
 retf
-; Stage 5-A: 512-byte floppy transfer, ABI entries 0031h/0035h.
+; Legacy 2D-only 512-byte floppy transfer, ABI entries 0031h/0035h.
 call near floppy_read_pair
 retf
 call near floppy_write_pair
 retf
-; AX=even physical LBA, DL=DOS unit 0..8, CX=logical sector count (1..8).
+; AX=even 256-byte index (2D/HDD) or twice 1024-byte physical LBA (2HD).
+; DL=DOS unit 0..8, CX=logical count (2D/HDD) or 1 (2HD physical).
 call near disk_read_run
 retf
 call near disk_write_run
@@ -107,25 +108,10 @@ hdd_query:
     pop ds
     ret
 boot_side_write:
-    ; AX=128-byte IPL slice, DL=2HD DOS unit (4..7), ES:DI=buffer.
-    cmp dl,4
-    jb .invalid
-    cmp dl,7
-    ja .invalid
-    push dx
-    mov dh,dl
-    and dh,3
-    mov dl,3
-    mov byte [cs:mode],0x48
-    mov byte [cs:run_count],0
-    call disk_io
-    pop dx
-    ret
-.invalid:
+    ; No separate FM boot side in v5. Fail safely for obsolete callers.
     stc
     ret
-; Disk: AX=256-byte sector index, DL=media (0=2D, 1=2HD, 2=HDD), ES:DI=buffer.
-; 2HD index zero is C0/H1/S1; the FM boot side is not exposed to DOS.
+; Legacy 256-byte transport applies to 2D/HDD only.
 ; Local and serial: AL character, input returns CF=1 if no character.
 disk_read:
     push ax
@@ -146,8 +132,7 @@ legacy_disk:
     call disk_io
     pop dx
     ret
-; AX = first physical LBA (even), DL = 0/1, ES:DI = 512-byte buffer.
-; Both native geometries have an even number of sectors per side.
+; AX = first physical LBA (even), DL = 0 (2D only), ES:DI = 512-byte buffer.
 floppy_read_pair:
     push ax
     mov al,0x44
@@ -159,8 +144,8 @@ floppy_set:
     mov [cs:mode],al
     pop ax
 floppy_pair:
-    cmp dl,1
-    ja .invalid
+    or dl,dl
+    jnz .invalid
     test ax,1
     jnz .invalid
     mov byte [cs:run_count],1
@@ -236,22 +221,11 @@ disk_io:
     shl ax,1
     dec ax
     mov [dma_count],ax
-    mov ax,bx
 .single:
-    cmp dl,3
-    jne .normal
-    cmp ax,4
-    jb .boot_side
-    jmp .bad_geometry
-.boot_side:
-    mov byte [media],1
-    mov word [dma_count],0x7f
-    xor ax,ax
-    mov [cyl],ax
     mov ax,bx
-    inc ax
-    mov [sector],al
-    jmp .geometry
+    cmp dl,2
+    jbe .normal
+    jmp .bad_geometry
 .normal:
     cmp dl,2
     jne .floppy
@@ -260,14 +234,22 @@ disk_io:
 .floppy:
     cmp dl,0
     je .mini
-    cmp ax,3978
+    ; 2HD uses one native 1024-byte sector per call. Only the new
+    ; run API may request it; driver deblocks DOS's 512-byte records.
+    cmp byte [run_count],1
+    je .hd_count_ok
+    jmp .bad_geometry
+.hd_count_ok:
+    shr ax,1
+    cmp ax,1232
     jb .hd_valid
     jmp .bad_geometry
 .hd_valid:
+    mov byte [run_count],0
+    mov word [dma_count],0x3ff
     xor dx,dx
-    mov cx,26
+    mov cx,8
     div cx
-    inc ax                 ; skip C0/H0 FM boot side
     inc dx
     mov [sector],dl
     mov dl,al
@@ -275,7 +257,7 @@ disk_io:
     mov [head],dl
     shr ax,1
     mov [cyl],al
-    jmp short .check_side
+    jmp short .geometry
 .mini:
     cmp ax,1280
     jb .mini_valid
@@ -303,12 +285,7 @@ disk_io:
 .span:
     add al,[sector]
     dec al
-    mov cl,16
-    cmp byte [media],0
-    je .limit
-    mov cl,26
-.limit:
-    cmp al,cl
+    cmp al,16
     jbe .geometry
     jmp .bad_geometry
 .geometry:
@@ -361,7 +338,7 @@ disk_io:
     ret
 ; Split a validated DOS run into independent physical sector commands.
 ; Keep the full bounce-buffer length for the caller's copy. The legacy
-; single-sector path also covers 128-byte slices on the 2HD boot side.
+; single-sector path also covers native 1024-byte 2HD transactions.
 ; Copy between the user buffer and the fixed bounce buffer at 02000h;
 ; direction follows mode (48h copy in, 44h copy out). DS=CS on entry
 ; and exit. Destroys AX, CX, SI, DI, ES.
@@ -726,9 +703,6 @@ transfer:
     mov al,[head]
     or si,si
     jz .side_ready
-    mov ah,al
-    or ah,[cyl]               ; standard C0/H0 is FM, all others MFM
-    jz .side_ready
     or al,0x40
 .side_ready:
     out dx,al
@@ -791,11 +765,7 @@ transfer:
     or si,si
     jz .track_count
     mov dl,0x13
-    mov cx,128+26*338-22
-    mov al,[cyl]
-    or al,[head]
-    jnz .track_count
-    mov cx,4418
+    mov cx,128+8*1106-22
 .track_count:
     mov bx,[dma_count]
     sub bx,cx

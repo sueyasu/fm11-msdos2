@@ -8,9 +8,14 @@ org 0
 SER_STATUS equ 0xFD07
 %ifdef MEDIA_2HD
 BOOT_MEDIA equ 1
-TOTAL_SECTORS equ 1989
-FAT_SECTORS equ 6
-SIDE_SECTORS equ 26
+TOTAL_SECTORS equ 2464
+FAT_SECTORS equ 4
+SIDE_SECTORS equ 8
+PHYS_BYTES equ 1024
+LOGICAL_SPT equ 16
+CLUSTER_SECTORS equ 2
+RESERVED_SECTORS equ 74
+FIRST_SECTOR equ 2
 DMA_ADDR equ 0x12
 DMA_COUNT equ 0x13
 DMA_BANK equ 0x21
@@ -20,6 +25,11 @@ BOOT_MEDIA equ 0
 TOTAL_SECTORS equ 640
 FAT_SECTORS equ 2
 SIDE_SECTORS equ 16
+PHYS_BYTES equ 256
+LOGICAL_SPT equ 8
+CLUSTER_SECTORS equ 1
+RESERVED_SECTORS equ 73
+FIRST_SECTOR equ 3
 DMA_ADDR equ 0x10
 DMA_COUNT equ 0x11
 DMA_BANK equ 0x20
@@ -37,14 +47,14 @@ start:
     db 0x90
     db 'FM11DOS '
     dw 512
-    db 1
-    dw 73
+    db CLUSTER_SECTORS
+    dw RESERVED_SECTORS
     db 2
     dw 64
     dw TOTAL_SECTORS
     db 0xf9
     dw FAT_SECTORS
-    dw SIDE_SECTORS/2,2
+    dw LOGICAL_SPT,2
     dw 0
 
 relocate:
@@ -107,12 +117,12 @@ boot:
     mov [cs:boot_unit],al
     mov bx,0x4000             ; 8237 CH0 physical DMA destination
     xor bp,bp                 ; cylinder
-    mov di,BOOT_MEDIA         ; 2HD logical sector zero starts on C0/H1
-    mov si,3                  ; physical sector 3, after 512-byte IPL
+    xor di,di                 ; both formats start at C0/H0
+    mov si,FIRST_SECTOR       ; skip full IPL physical sector(s)
 .loop:
     call read_sector
     jc halt
-    add bx,256
+    add bx,PHYS_BYTES
     cmp bx,0xD000
     je loaded
     inc si
@@ -157,7 +167,7 @@ read_sector:
     mov al,ah
     out dx,al
     mov dx,DMA_COUNT
-    mov ax,0xff
+    mov ax,PHYS_BYTES-1
     out dx,al
     mov al,ah
     out dx,al
@@ -175,7 +185,7 @@ read_sector:
     mov dx,FDC_SIDE
     mov ax,di
 %ifdef MEDIA_2HD
-    or al,0x40                ; C0/H1 onward: MFM only
+    or al,0x40                ; all 2HD tracks MFM
 %endif
     out dx,al                 ; head / density
     mov dx,DMA_MASK
@@ -217,7 +227,7 @@ read_sector:
     popf
     ret
 
-; The ROM loads two 256-byte 2D sectors or four 128-byte FM sectors.
+; The ROM loads the 2D IPL or the first 1024-byte MFM sector.
 position_head:
     ; Select the same DIP unit for every transfer.
     mov dx,FDC_SIDE+1

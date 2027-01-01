@@ -91,7 +91,7 @@ def main():
     try:
         s=a.system
         utils=[(name,(s/name).read_bytes()) for name in
-               ("CHKDSK.COM","SYS.COM","FORMAT.COM","FDISK.COM")]+standard_commands(s)
+               ("CHKDSK.COM","FDISK.COM")]+standard_commands(s)
         core={name:(s/name).read_bytes() for name in ("IO.SYS","MSDOS.SYS","COMMAND.COM")}
         slot_utilities=None
         if a.skk:

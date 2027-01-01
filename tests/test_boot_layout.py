@@ -13,20 +13,21 @@ class Layout(unittest.TestCase):
         self.assertEqual((DRIVER_LIMIT,HARDWARE_LIMIT,IO_SIZE,RESERVED,LOAD_END),
                          (14848,2560,17408,73,0xd000))
         driver=(ROOT/"fm11/io/driver.asm").read_text()
-        self.assertEqual(driver.count("DW 73"),3)
+        self.assertEqual(driver.count("DW 73"),2)
+        self.assertIn("DW 74",driver)
         self.assertIn("HWSEG EQU 07A0H",driver)
         self.assertIn("MOV WORD PTR [CURRENT_DOS_LOCATION],0840H",driver)
         self.assertIn("MOV WORD PTR [FINAL_DOS_LOCATION],0840H",driver)
         self.assertIn("MOV WORD PTR ES:[BX+16],0840H",driver)
         for name in ("ipl_floppy.asm","ipl_hdd.asm"):
             src=(ROOT/"fm11/ipl"/name).read_text().lower()
-            self.assertIn("dw 73",src)
+            self.assertIn("dw reserved_sectors" if name=="ipl_floppy.asm" else "dw 73",src)
             self.assertIn("cmp bx,0xd000",src)
         sysasm=(ROOT/"fm11/utils/sys.asm").read_text()
         self.assertIn("limits dw 17408,19456,20480",sysasm)
         self.assertIn("mov cx,34",sysasm)
         self.assertIn("FM11SYS4",sysasm)
-        self.assertIn("FM11SYS4",(ROOT/"fm11/io/hardware.asm").read_text())
+        self.assertIn("FM11SYS5",(ROOT/"fm11/io/hardware.asm").read_text())
         self.assertIn("JP_CALL DD 07A00045H",(ROOT/"fm11/io/ansi.inc").read_text())
         for name in ("sys.asm","format.inc"):
             src=(ROOT/"fm11/utils"/name).read_text().lower()
@@ -56,3 +57,4 @@ class Layout(unittest.TestCase):
         self.assertEqual(struct.unpack_from("<H",flat,0x24)[0],0x400)
 if __name__=="__main__":
     unittest.main()
+

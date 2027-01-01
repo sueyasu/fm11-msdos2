@@ -12,20 +12,21 @@ class ChkdskImageTests(unittest.TestCase):
         payload = bytes(range(256))*41 + b"CHKDSK"
         for media, total, fats, roots, spc, marker, prefix in (
             ("2d", 640, 2, 64, 1, 0xf9, 0),
-            ("2hd", 1989, 6, 64, 1, 0xf9, 3328),
+            ("2hd", 2464, 4, 64, 2, 0xf9, 0),
             ("hdd", 20160, 12, 128, 8, 0xf8, 0),
         ):
             with self.subTest(media=media):
+                reserved=74 if media=="2hd" else 73
                 ipl=bytearray(512)
-                struct.pack_into("<HBHBHHBH",ipl,11,512,spc,73,2,roots,total,marker,fats)
+                struct.pack_into("<HBHBHHBH",ipl,11,512,spc,reserved,2,roots,total,marker,fats)
                 ipl[510:]=b"\x55\xaa"
                 args=(bytes(ipl),b"I"*17408,b"D"*17051,b"C"*15957)
                 raw=(make_hdd(*args,chkdsk=payload,syscom=b'SYS',formatcom=b'FORMAT') if media=="hdd" else
                      make(*args,hd=media=="2hd",chkdsk=payload,syscom=b'SYS',formatcom=b'FORMAT'))
                 disk=raw[prefix:]
-                root=(73+2*fats)*512
+                root=(reserved+2*fats)*512
                 start=root+roots*32
-                fat=disk[73*512:(73+fats)*512]
+                fat=disk[reserved*512:(reserved+fats)*512]
                 entry=disk[root+96:root+128]
                 self.assertEqual(disk[root+128:root+139],b'SYS     COM')
                 self.assertEqual(disk[root+160:root+171],b'FORMAT  COM')
@@ -49,7 +50,7 @@ class ChkdskImageTests(unittest.TestCase):
                     cluster=value>>4 if cluster&1 else value&0xfff
                 self.assertGreaterEqual(cluster,0xff8)
                 self.assertEqual(recovered[:size],payload)
-                self.assertEqual(disk[512:17920],args[1])
+                self.assertEqual(disk[(reserved-72)*512:(reserved-72)*512+len(args[1])],args[1])
 
 if __name__=="__main__":
     unittest.main()

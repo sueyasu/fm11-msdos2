@@ -21,20 +21,21 @@ class StandardUtilities(unittest.TestCase):
             self.assertEqual(hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest(), entry["sha"])
         for media, total, fats, roots, spc, marker, prefix in (
             ("2d",640,2,64,1,0xf9,0),
-            ("2hd",1989,6,64,1,0xf9,3328),
+            ("2hd",2464,4,64,2,0xf9,0),
             ("hdd",20160, 12, 128,8,0xf8,0),
         ):
             with self.subTest(media=media):
+                reserved=74 if media=="2hd" else 73
                 ipl=bytearray(512)
-                struct.pack_into("<HBHBHHBH",ipl,11,512,spc,73,2,roots,total,marker,fats)
+                struct.pack_into("<HBHBHHBH",ipl,11,512,spc,reserved,2,roots,total,marker,fats)
                 ipl[510:]=b"\x55\xaa"
                 args=(bytes(ipl),b"I"*17408,b"D"*17051,b"C"*15957)
                 opts=dict(chkdsk=b"K"*6330,syscom=b"S"*22000,formatcom=b"F"*25000,utilities=utilities)
                 disk=(make_hdd(*args,**opts) if media=="hdd" else make(*args,hd=media=="2hd",**opts))[prefix:]
-                root=(73+2*fats)*512
+                root=(reserved+2*fats)*512
                 start=root+roots*32
-                fat=disk[73*512:(73+fats)*512]
-                self.assertEqual(fat,disk[(73+fats)*512:root])
+                fat=disk[reserved*512:(reserved+fats)*512]
+                self.assertEqual(fat,disk[(reserved+fats)*512:root])
                 entries={disk[i:i+11]:disk[i:i+32] for i in range(root,start,32) if disk[i]}
                 used=set()
                 for name,data in utilities:

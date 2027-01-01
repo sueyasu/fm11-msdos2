@@ -16,15 +16,16 @@ FILENAME = b"SKK     DIC"
 
 def layout(media):
     total, fats, roots, spc, marker, prefix = GEOMETRY[media]
-    if media not in MEDIA or spc != 1:
+    if media not in MEDIA:
         raise ValueError("Not a supported dictionary floppy")
-    root = RESERVED + 2*fats
+    root = RESERVED + (media=="2hd") + 2*fats
     data = root + roots//16
     return total, fats, roots, marker, prefix, root, data
 
 def capacity(media):
     total, _, _, _, _, _, data = layout(media)
-    return (total-data)*PAGE
+    spc = GEOMETRY[media][3]
+    return ((total-data)//spc)*spc*PAGE
 
 def ranked_entries(small, medium, large):
     # S/M choose reading priority, L supplies full candidate lists and order.
@@ -77,10 +78,10 @@ def boot_sector(media):
     # Same nonbootable stub as native FORMAT, without loading system code.
     sector[:11] = b"\xeb\x1e\x90FM11DICT"
     struct.pack_into("<HBHBHHBH", sector, 11,
-                     PAGE, 1, RESERVED, 2, roots, total, marker, fats)
+                     PAGE, GEOMETRY[media][3], RESERVED+(media=="2hd"), 2, roots, total, marker, fats)
     # BPB trailing geometry mirrors existing IPL values: physical media
-    # uses 512-byte logical sectors (8/13 per logical side).
-    struct.pack_into("<HHI",sector,24,8 if media=="2d" else 13,2,0)
+    # uses 512-byte logical sectors (8/16 per logical side).
+    struct.pack_into("<HHI",sector,24,8 if media=="2d" else 16,2,0)
     sector[32:36] = b"\xfa\xf4\xeb\xfd"
     sector[510:512] = b"\x55\xaa"
     return bytes(sector)
@@ -95,7 +96,9 @@ def make_floppy(media, dictionary):
     disk[:PAGE] = boot_sector(media)
     fat = bytearray(fats*PAGE)
     fat[:3] = bytes((marker,255,255))
-    count = len(dictionary)//PAGE
+    spc = GEOMETRY[media][3]
+    block = PAGE*spc
+    count = (len(dictionary)+block-1)//block
     for cluster in range(2,count+2):
         value = 0xfff if cluster == count+1 else cluster+1
         pos = cluster+cluster//2
@@ -103,14 +106,13 @@ def make_floppy(media, dictionary):
         new = ((old&15)|(value<<4)) if cluster&1 else ((old&0xf000)|value)
         fat[pos:pos+2] = new.to_bytes(2,"little")
     for n in range(2):
-        start = (RESERVED+n*fats)*PAGE
+        start = (RESERVED+(media=="2hd")+n*fats)*PAGE
         disk[start:start+len(fat)] = fat
     entry = root*PAGE
     disk[entry:entry+11] = FILENAME
     disk[entry+11] = 0x20
     struct.pack_into("<HHHI",disk,entry+22,0,0x21,2,len(dictionary))
     disk[data*PAGE:data*PAGE+len(dictionary)] = dictionary
-    # 2HD C0/H0 is a separate 3328-byte physical boot side, unused here.
     return bytes(prefix)+bytes(disk)
 
 def verify_floppy(media, raw, dictionary):
@@ -118,10 +120,14 @@ def verify_floppy(media, raw, dictionary):
     if len(raw)!=prefix+total*PAGE or any(raw[:prefix]):
         raise ValueError("Bad physical geometry/unused boot side")
     disk=raw[prefix:]
-    if disk[:PAGE]!=boot_sector(media) or any(disk[PAGE:RESERVED*PAGE]):
+    reserved=RESERVED+(media=="2hd")
+    spc=GEOMETRY[media][3]
+    block=PAGE*spc
+    clusters=(total-data)//spc
+    if disk[:PAGE]!=boot_sector(media) or any(disk[PAGE:reserved*PAGE]):
         raise ValueError("Invalid nonbootable BPB or reserved area")
-    fat=disk[RESERVED*PAGE:(RESERVED+fats)*PAGE]
-    if fat[:3]!=bytes((marker,255,255)) or fat!=disk[(RESERVED+fats)*PAGE:root*PAGE]:
+    fat=disk[reserved*PAGE:(reserved+fats)*PAGE]
+    if fat[:3]!=bytes((marker,255,255)) or fat!=disk[(reserved+fats)*PAGE:root*PAGE]:
         raise ValueError("Invalid FAT copies")
     entry=disk[root*PAGE:root*PAGE+32]
     if (entry[:11]!=FILENAME or entry[11]!=0x20 or
@@ -130,7 +136,7 @@ def verify_floppy(media, raw, dictionary):
     cluster,size=struct.unpack_from("<HI",entry,26)
     if cluster!=2 or size!=len(dictionary) or size%PAGE or not size or size>capacity(media):
         raise ValueError("Invalid dictionary file extent")
-    count=size//PAGE
+    count=(size+block-1)//block
     recovered=bytearray()
     used=set()
     def next_cluster(n):
@@ -138,15 +144,15 @@ def verify_floppy(media, raw, dictionary):
         value=int.from_bytes(fat[pos:pos+2],"little")
         return value>>4 if n&1 else value&0xfff
     for _ in range(count):
-        if not 2<=cluster<total-data+2 or cluster in used:
+        if not 2<=cluster<clusters+2 or cluster in used:
             raise ValueError("Invalid FAT chain")
         used.add(cluster)
-        offset=(data+cluster-2)*PAGE
-        recovered.extend(disk[offset:offset+PAGE])
+        offset=data*PAGE+(cluster-2)*block
+        recovered.extend(disk[offset:offset+block])
         cluster=next_cluster(cluster)
-    if not 0xff8<=cluster<=0xfff or recovered!=dictionary:
+    if not 0xff8<=cluster<=0xfff or recovered[:size]!=dictionary or any(recovered[size:]):
         raise ValueError("Dictionary chain/content mismatch")
-    for n in range(2,total-data+2):
+    for n in range(2,clusters+2):
         if (next_cluster(n)!=0)!=(n in used):
             raise ValueError("Orphan allocation")
     decode_entries(dictionary)
