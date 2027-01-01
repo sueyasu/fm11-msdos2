@@ -402,25 +402,6 @@ track_failure:
     call print_hex_byte
     jmp bad
 
-print_hex_byte:
-    push ax
-    mov cl,4
-    shr al,cl
-    call print_nibble
-    pop ax
-    and al,0fh
-print_nibble:
-    and al,0fh
-    add al,'0'
-    cmp al,'9'
-    jbe .digit
-    add al,7
-.digit:
-    mov dl,al
-    mov ah,2
-    int 21h
-    ret
-
 build_track:
     push cs
     pop es

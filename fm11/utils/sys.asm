@@ -547,6 +547,10 @@ store_file:
     pop si
     ret
 absolute_write:
+    ; Snapshot the original request before DOS or the physical API can
+    ; change any registers. These values are only displayed on error.
+    mov [write_lba],dx
+    mov [write_count],cx
     push ax
     push bx
     push cx
@@ -559,14 +563,16 @@ absolute_write:
     je .dos_write
     call whole_raw_write
     jnc .ok
-    jmp bad
+    mov word [write_status],0ffffh ; no DOS status on raw HDD path
+    jmp write_failure
 .dos_write:
 %endif
     mov al,[target]
     int 26h
-    pop ax ; discard FLAGS left by INT 26h, preserving live CF
+    pop si ; discard FLAGS left by INT 26h, retaining returned AX and CF
     jnc .ok
-    jmp bad
+    mov [write_status],ax
+    jmp write_failure
 .ok:
     pop bp
     pop di
@@ -576,6 +582,60 @@ absolute_write:
     pop bx
     pop ax
     ret
+; The resident cause is meaningful when the hardware was actually called.
+; DOS status is authoritative for DOS writes (including errors before I/O).
+write_failure:
+    mov ax,07a0h
+    mov es,ax
+    mov al,[es:67h]
+    mov [write_hw_error],al
+    mov dx,write_lba_msg
+    mov ah,9
+    int 21h
+    mov ax,[write_lba]
+    call print_hex_word
+    mov dx,write_count_msg
+    mov ah,9
+    int 21h
+    mov ax,[write_count]
+    call print_hex_word
+    mov dx,write_status_msg
+    mov ah,9
+    int 21h
+    mov ax,[write_status]
+    call print_hex_word
+    mov dx,write_hw_msg
+    mov ah,9
+    int 21h
+    mov al,[write_hw_error]
+    call print_hex_byte
+    jmp bad
+
+print_hex_word:
+    push ax
+    mov al,ah
+    call print_hex_byte
+    pop ax
+    ; Fall through for the low byte.
+print_hex_byte:
+    push ax
+    mov cl,4
+    shr al,cl
+    call print_nibble
+    pop ax
+    and al,0fh
+print_nibble:
+    and al,0fh
+    add al,'0'
+    cmp al,'9'
+    jbe .digit
+    add al,7
+.digit:
+    mov dl,al
+    mov ah,2
+    int 21h
+    ret
+
 usage:
     mov dx,help
     jmp error
@@ -601,6 +661,14 @@ ipl dw 0
 length dw 0
 reserved dw 0
 unused dw 0
+write_lba dw 0
+write_count dw 0
+write_status dw 0
+write_hw_error db 0
+write_lba_msg db 13,10,'Write failed: LBA=',24h
+write_count_msg db ' count=',24h
+write_status_msg db ' DOS=',24h
+write_hw_msg db ' HW=',24h
 source_path db 'A:',92,12 dup(0)
 dest_path db 'B:',92,12 dup(0)
 names db 'IO.SYS',0,0,0,0,0,0

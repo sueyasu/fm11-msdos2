@@ -61,6 +61,19 @@ class MfmUtilities(unittest.TestCase):
                 self.assertEqual(end%2,0)
                 self.assertEqual((total-end)//spc,1189)
 
+    def test_absolute_write_failure_diagnostics(self):
+        writer = self.sys.split("\nabsolute_write:",1)[1].split("\nwrite_failure:",1)[0]
+        self.assertIn("mov [write_lba],dx",writer)
+        self.assertIn("mov [write_count],cx",writer)
+        self.assertIn("int 26h\n    pop si",writer)
+        self.assertIn("jnc .ok\n    mov [write_status],ax",writer)
+        self.assertIn("mov word [write_status],0ffffh",writer)
+        handler=self.sys.split("\nwrite_failure:",1)[1].split("\nusage:",1)[0]
+        self.assertIn("mov al,[es:67h]",handler)
+        for val in ("write_lba", "write_count", "write_status"):
+            self.assertIn(f"mov ax,[{val}]\n    call print_hex_word",handler)
+        self.assertEqual((self.sys+self.fmt).count("\nprint_hex_byte:"),1)
+
     def test_native_mfm_write_track(self):
         self.assertIn("mov byte [track_sectors],8",self.fmt)
         self.assertIn("mov word [sector_bytes],1024",self.fmt)
