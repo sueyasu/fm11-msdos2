@@ -36,6 +36,7 @@ SKK_CUR_PAGE DW 0
 SKK_CUR_OFF DW 0
 SKK_ID DB 36 DUP(0)
 SKK_DIRTY DB 0
+SKK_RESERVED DW 0       ; first FAT sector from the selected volume BPB
 SKK_FATS DW 0
 SKK_ROOT DW 0
 SKK_ROOT_END DW 0
@@ -430,10 +431,12 @@ SKK_J2:
         XOR AX,AX
         MOV AL,[SI+2]
         MOV [SKK_SPC],AX
+        MOV AX,[SI+3]
+        MOV [SKK_RESERVED],AX
         MOV AX,[SI+11]
         MOV [SKK_FATS],AX
         SHL AX,1
-        ADD AX,73
+        ADD AX,[SKK_RESERVED]
         MOV [SKK_ROOT],AX
         MOV DX,[SI+6]
         MOV CL,4
@@ -596,7 +599,7 @@ SKK_FAT_NEXT PROC NEAR
         JB SKK_J16
         JMP NEAR PTR SKK_FAT_BAD
 SKK_J16:
-        ADD AX,73
+        ADD AX,[SKK_RESERVED]
         AND BX,511
         CALL SKK_SECTOR
         JC SKK_FAT_DONE
@@ -610,7 +613,7 @@ SKK_FAT_CROSS:
         MOV DL,ES:[BX+DI]
         INC AX
         MOV BX,[SKK_FATS]
-        ADD BX,73
+        ADD BX,[SKK_RESERVED]
         CMP AX,BX
         JAE SKK_FAT_BAD
 

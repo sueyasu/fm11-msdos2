@@ -211,6 +211,51 @@ class SKK(unittest.TestCase):
             for j in range(start,last+1):
                 self.assertEqual(first+j-start,chain[j])
 
+    def test_reserved_sectors_follow_native_bpb(self):
+        # The 2HD MFM volume reserves 74 sectors; 2D/HDD still use 73.
+        # Both root lookup and the two halves of a straddling FAT12 entry
+        # must use the BPB's reserved-sector count.
+        from mk_boot_floppy import make_volume
+        from boot_layout import IO_SIZE
+        src=(ROOT/"fm11/io/skk.inc").read_text()
+        opening=src.split("SKK_OPEN PROC NEAR",1)[1].split("SKK_OPEN ENDP",1)[0]
+        fat_next=src.split("SKK_FAT_NEXT PROC NEAR",1)[1].split("SKK_FAT_NEXT ENDP",1)[0]
+        self.assertIn("MOV AX,[SI+3]\n        MOV [SKK_RESERVED],AX",opening)
+        self.assertIn("SHL AX,1\n        ADD AX,[SKK_RESERVED]",opening)
+        self.assertIn("ADD AX,[SKK_RESERVED]",fat_next)
+        self.assertIn("ADD BX,[SKK_RESERVED]",fat_next)
+        self.assertNotRegex(opening+fat_next,r"ADD (?:AX|BX),73\b")
+        for total,spc,reserved,fats,roots,marker in (
+            (640,1,73,2,64,0xf9),
+            (2464,2,74,4,64,0xf9),
+            (20160,8,73,12,128,0xf8),
+        ):
+            with self.subTest(reserved=reserved,spc=spc):
+                ipl=bytearray(512)
+                struct.pack_into("<HBHBHHBH",ipl,11,512,spc,reserved,2,roots,total,marker,fats)
+                ipl[510:]=b"\x55\xaa"
+                block=spc*512
+                io=b"I"*IO_SIZE
+                dos=b"D"*1024
+                cmd=b"C"*512
+                first=2+sum((len(f)+block-1)//block for f in (io,dos,cmd))
+                # Cluster 341 has FAT12 offset 511, straddling a sector.
+                payload=encode({reading("かんじ"):[candidate("漢字")]})
+                raw=make_volume(bytes(ipl),io,dos,cmd,total,fats,roots,spc,marker,
+                                utilities=[("PAD.BIN",b"P"*((341-first)*block)),
+                                           ("KANJI.DIC",payload)],
+                                boot_sectors=reserved-72)
+                fat_start=struct.unpack_from("<H",raw,14)[0]
+                root=fat_start+2*fats
+                entry=root*512+4*32
+                self.assertEqual(raw[entry:entry+11],b"KANJI   DIC")
+                self.assertEqual(struct.unpack_from("<H",raw,entry+26)[0],341)
+                fat_offset=fat_start*512+511
+                expected=342 if len(payload)>block else 0xfff
+                self.assertEqual(int.from_bytes(raw[fat_offset:fat_offset+2],"little")>>4,expected)
+                data=(root+roots//16+(341-2)*spc)*512
+                self.assertEqual(raw[data:data+len(payload)],payload)
+
     def test_guest_contract(self):
         s=(ROOT/"fm11/io/skk.inc").read_text()
         f=(ROOT/"fm11/io/fep.inc").read_text()
